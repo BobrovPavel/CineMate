@@ -19,6 +19,7 @@ from cinemate.recommender.taste import MovieFeatures, build_taste_data
 logger = logging.getLogger(__name__)
 
 DEFAULT_REBUILD_SECONDS = 300.0
+DEFAULT_MAX_AGE_SECONDS = 21_600.0  # 6 hours
 _LOAD_CHUNK = 200_000
 
 
@@ -31,17 +32,28 @@ class MatrixStore:
     ``rebuild_interval`` seconds since the previous build starts a rebuild in a background
     thread, serves the old matrix meanwhile and swaps in the new one atomically. Callers that
     need their own fresh ratings must read them from the database themselves.
+
+    Independently of invalidations, a matrix older than ``max_age`` seconds (``0`` = never) is
+    rebuilt the same way, so changes made outside the API (movie genres, collections from the
+    background commands) reach the recommendations without a restart. ``clock`` is a monotonic
+    clock in seconds; tests replace it.
     """
 
     def __init__(
         self,
         session_factory: Callable[[], Session],
         rebuild_interval: float = DEFAULT_REBUILD_SECONDS,
+        max_age: float = DEFAULT_MAX_AGE_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if rebuild_interval < 0:
             raise ValueError("rebuild_interval must be >= 0")
+        if max_age < 0:
+            raise ValueError("max_age must be >= 0")
         self._session_factory = session_factory
         self._rebuild_interval = rebuild_interval
+        self._max_age = max_age
+        self._clock = clock
         self._lock = threading.Lock()  # guards the dicts below, never held while loading
         self._cached: dict[str, RatingsMatrix] = {}
         self._built_at: dict[str, float] = {}
@@ -90,9 +102,13 @@ class MatrixStore:
 
     def _maybe_start_rebuild(self, pool: str) -> None:
         """Start a background rebuild if due. Call with ``self._lock`` held."""
-        if pool not in self._stale or pool in self._rebuilding:
+        if pool in self._rebuilding:
             return
-        if time.monotonic() - self._built_at[pool] < self._rebuild_interval:
+        age = self._clock() - self._built_at[pool]
+        if pool in self._stale:
+            if age < self._rebuild_interval:
+                return
+        elif not self._max_age or age < self._max_age:
             return
         self._rebuilding.add(pool)
         threading.Thread(target=self._background_build, args=(pool,), daemon=True).start()
@@ -104,7 +120,7 @@ class MatrixStore:
             logger.exception("background rebuild of the %r ratings matrix failed", pool)
             # keep serving the old matrix; the pool stays stale and is retried after the interval
             with self._lock:
-                self._built_at[pool] = time.monotonic()
+                self._built_at[pool] = self._clock()
         finally:
             with self._lock:
                 self._rebuilding.discard(pool)
@@ -124,7 +140,7 @@ class MatrixStore:
         with self._lock:
             self._loading.discard(pool)
             self._cached[pool] = matrix
-            self._built_at[pool] = time.monotonic()
+            self._built_at[pool] = self._clock()
         return matrix
 
     def _load(self, pool: str) -> RatingsMatrix:

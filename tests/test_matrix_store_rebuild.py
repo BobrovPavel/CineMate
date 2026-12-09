@@ -305,3 +305,67 @@ def test_hybrid_setting_still_works(factory):
         result = get_recommendations(s, store, s.get(User, 1), settings=settings)
     assert result.strategy == "collaborative"
     assert {i.movie.id for i in result.items} == {6}
+
+
+class _Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_rebuilt_by_age_without_invalidation(factory):
+    _seed(factory, [(1, 10, 1)])
+    clock = _Clock()
+    store = MatrixStore(factory, rebuild_interval=0, max_age=60, clock=clock)
+    first = store.get()
+    _seed(factory, [(2, 20, -1)])  # changed behind the store's back, never invalidated
+    clock.now += 59
+    assert store.get() is first
+    clock.now += 2
+    store.get()  # due: starts the background rebuild
+    assert _wait(lambda: store.get().user_ids == [1, 2])
+
+
+def test_age_rebuild_restarts_the_clock(factory):
+    _seed(factory, [(1, 10, 1)])
+    clock = _Clock()
+    store = MatrixStore(factory, max_age=60, clock=clock)
+    store.get()
+    clock.now += 61
+    store.get()
+    assert _wait(lambda: not store._rebuilding)
+    second = store.get()
+    _seed(factory, [(2, 20, -1)])
+    clock.now += 30  # less than max_age since the rebuild
+    assert store.get() is second
+
+
+def test_max_age_zero_never_rebuilds_by_age(factory):
+    _seed(factory, [(1, 10, 1)])
+    clock = _Clock()
+    store = MatrixStore(factory, rebuild_interval=0, max_age=0, clock=clock)
+    first = store.get()
+    _seed(factory, [(2, 20, -1)])
+    clock.now += 10**9
+    time.sleep(0.05)
+    assert store.get() is first
+    assert not store._rebuilding
+
+
+def test_negative_max_age_rejected(factory):
+    with pytest.raises(ValueError, match="max_age"):
+        MatrixStore(factory, max_age=-1)
+
+
+def test_resolve_matrix_max_age_seconds():
+    from cinemate.api.app import resolve_matrix_max_age_seconds as resolve
+
+    assert resolve(None, {}) == 21600
+    assert resolve(None, {"MATRIX_MAX_AGE_SECONDS": "0"}) == 0
+    assert resolve(None, {"MATRIX_MAX_AGE_SECONDS": "90.5"}) == 90.5
+    assert resolve(5, {"MATRIX_MAX_AGE_SECONDS": "12"}) == 5
+    for bad in ("abc", "-1", "nan", "inf"):
+        with pytest.raises(ValueError, match="MATRIX_MAX_AGE_SECONDS"):
+            resolve(None, {"MATRIX_MAX_AGE_SECONDS": bad})
