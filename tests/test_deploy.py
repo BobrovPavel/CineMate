@@ -1,3 +1,4 @@
+import json
 import os
 import shlex
 import shutil
@@ -111,8 +112,7 @@ def test_backup_script_rejects_unreadable_dump(tmp_path):
     assert not list(backups.glob("*cinemate-*"))
 
 
-@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
-def test_prod_compose_config_is_valid():
+def _prod_compose_config(*args: str) -> str:
     env = {
         **os.environ,
         "POSTGRES_PASSWORD": "secret",
@@ -128,6 +128,7 @@ def test_prod_compose_config_is_valid():
             "-f",
             "docker-compose.prod.yml",
             "config",
+            *args,
         ],
         cwd=ROOT,
         env=env,
@@ -141,5 +142,21 @@ def test_prod_compose_config_is_valid():
     ):
         pytest.skip("docker compose plugin is not installed")
     assert result.returncode == 0, result.stderr
-    assert "scheduler:" in result.stdout
-    assert "target: scheduler" in result.stdout
+    return result.stdout
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_prod_compose_config_is_valid():
+    config = _prod_compose_config()
+    assert "scheduler:" in config
+    assert "target: scheduler" in config
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_scheduler_entrypoint_is_the_absolute_supercronic_path():
+    # As PID 1 supercronic re-executes itself from argv[0] without a PATH lookup, so a bare
+    # "supercronic" crash-loops with "Failed to fork exec: no such file or directory".
+    services = json.loads(_prod_compose_config("--format", "json"))["services"]
+    binary = services["scheduler"]["entrypoint"][0]
+    assert binary == "/usr/local/bin/supercronic"
+    assert f"-o {binary}" in (ROOT / "Dockerfile").read_text()  # where the image installs it
