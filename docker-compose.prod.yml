@@ -67,7 +67,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    entrypoint: ["supercronic"]
+    # Absolute path: as PID 1 supercronic re-executes itself from argv[0] without a PATH lookup,
+    # a bare "supercronic" exits with "Failed to fork exec: no such file or directory".
+    entrypoint: ["/usr/local/bin/supercronic"]
     command: ["/app/deploy/crontab"]
     environment:
       DATABASE_URL: postgresql+psycopg://cinemate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cinemate
