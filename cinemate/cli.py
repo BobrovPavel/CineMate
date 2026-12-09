@@ -13,6 +13,7 @@ from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session
 
 from cinemate import __version__
+from cinemate.backup import rotate_backups
 from cinemate.binarize import Binarizer, MovieLensBinarizer, RelativeMeanBinarizer
 from cinemate.config import RecommenderSettings
 from cinemate.datasets import (
@@ -718,6 +719,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="mark an existing database created without migrations (create_all) as up to date "
         "without changing its tables",
     )
+    rb = sub.add_parser(
+        "rotate-backups",
+        help="delete old cinemate-YYYYMMDD.dump files, keeping the newest daily and Sunday ones",
+    )
+    rb.add_argument("--dir", type=Path, required=True, help="directory with the dumps")
+    rb.add_argument(
+        "--keep-daily", type=_positive_int, default=7, help="newest dumps to keep (default 7)"
+    )
+    rb.add_argument(
+        "--keep-weekly",
+        type=_positive_int,
+        default=4,
+        help="newest Sunday dumps to keep (default 4)",
+    )
     sv = sub.add_parser("serve", help="run the web API")
     sv.add_argument("--host", default="127.0.0.1", help="bind address (default: %(default)s)")
     sv.add_argument("--port", type=int, default=8000, help="bind port (default: %(default)s)")
@@ -758,6 +773,18 @@ def _run_serve(args: argparse.Namespace) -> int:
         print(f"cinemate serve: error: {exc}", file=sys.stderr)
         return 2
     uvicorn.run(app, host=args.host, port=args.port)
+    return 0
+
+
+def _run_rotate_backups(args: argparse.Namespace) -> int:
+    try:
+        removed = rotate_backups(args.dir, args.keep_daily, args.keep_weekly)
+    except OSError as exc:
+        print(f"cinemate rotate-backups: error: {exc.strerror or exc}", file=sys.stderr)
+        return 1
+    for path in removed:
+        print(f"removed {path.name}")
+    print(f"rotate-backups: removed {len(removed)} old dump(s) from {args.dir}")
     return 0
 
 
@@ -1430,6 +1457,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_sync_catalog(args)
     if args.command == "migrate":
         return _run_migrate(args)
+    if args.command == "rotate-backups":
+        return _run_rotate_backups(args)
     if args.command == "serve":
         return _run_serve(args)
     return 0

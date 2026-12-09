@@ -1,0 +1,11 @@
+# Schedule of the `scheduler` service (supercronic, time in UTC). See docs/DEPLOY.md.
+# flock -n: a run is skipped while the previous run of the same command is still going.
+
+# every day 02:00 - database backup with rotation
+0 2 * * * flock -n /tmp/backup.lock bash /app/deploy/backup.sh
+# every day 03:00 - TMDB catalog changes
+0 3 * * * flock -n /tmp/sync-catalog.lock cinemate sync-catalog --changes --workers 8 --rps 30
+# Sundays 04:00 - refresh TMDB movie data
+0 4 * * 0 flock -n /tmp/enrich-movies.lock cinemate enrich-movies --workers 8 --rps 30
+# Sundays 05:00 - IMDb ratings
+0 5 * * 0 flock -n /tmp/import-imdb-ratings.lock cinemate import-imdb-ratings

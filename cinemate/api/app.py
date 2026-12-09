@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from cinemate.api.routes import router
 from cinemate.cli import resolve_database_url
 from cinemate.config import RecommenderSettings
-from cinemate.db.matrix_store import DEFAULT_REBUILD_SECONDS, MatrixStore
+from cinemate.db.matrix_store import DEFAULT_MAX_AGE_SECONDS, DEFAULT_REBUILD_SECONDS, MatrixStore
 from cinemate.db.migrations import ensure_schema
 from cinemate.db.models import POOLS
 from cinemate.db.session import make_engine
@@ -65,6 +65,24 @@ def resolve_cookie_secure(flag: bool, environ: Mapping[str, str] | None = None) 
     raise ValueError(f"COOKIE_SECURE: invalid value {raw!r}; use 1/true/yes/on or 0/false/no/off")
 
 
+def _resolve_seconds(
+    name: str, value: float | None, default: float, environ: Mapping[str, str] | None
+) -> float:
+    """``value``, else env ``name``, else ``default``; must be a finite number >= 0."""
+    if value is None:
+        env = os.environ if environ is None else environ
+        raw = env.get(name, "").strip()
+        if not raw:
+            return default
+        try:
+            value = float(raw)
+        except ValueError:
+            raise ValueError(f"{name}: invalid value {raw!r}") from None
+    if not value >= 0 or value == float("inf"):
+        raise ValueError(f"{name}: must be a number >= 0, got {value!r}")
+    return value
+
+
 def resolve_matrix_rebuild_seconds(
     value: float | None = None, environ: Mapping[str, str] | None = None
 ) -> float:
@@ -73,18 +91,18 @@ def resolve_matrix_rebuild_seconds(
     Defaults to 300; ``0`` rebuilds as soon as a pool is stale. Raises ``ValueError`` naming the
     variable for a value that is not a non-negative number.
     """
-    if value is None:
-        env = os.environ if environ is None else environ
-        raw = env.get("MATRIX_REBUILD_SECONDS", "").strip()
-        if not raw:
-            return DEFAULT_REBUILD_SECONDS
-        try:
-            value = float(raw)
-        except ValueError:
-            raise ValueError(f"MATRIX_REBUILD_SECONDS: invalid value {raw!r}") from None
-    if not value >= 0 or value == float("inf"):
-        raise ValueError(f"MATRIX_REBUILD_SECONDS: must be a number >= 0, got {value!r}")
-    return value
+    return _resolve_seconds("MATRIX_REBUILD_SECONDS", value, DEFAULT_REBUILD_SECONDS, environ)
+
+
+def resolve_matrix_max_age_seconds(
+    value: float | None = None, environ: Mapping[str, str] | None = None
+) -> float:
+    """Age after which a matrix is rebuilt anyway: argument → ``MATRIX_MAX_AGE_SECONDS``.
+
+    Defaults to 21600 (6 hours); ``0`` turns the periodic rebuild off. Raises ``ValueError``
+    naming the variable for a value that is not a non-negative number.
+    """
+    return _resolve_seconds("MATRIX_MAX_AGE_SECONDS", value, DEFAULT_MAX_AGE_SECONDS, environ)
 
 
 def create_app(
@@ -94,6 +112,7 @@ def create_app(
     recommender_settings: RecommenderSettings | None = None,
     tmdb_client: TmdbClient | None = None,
     matrix_rebuild_seconds: float | None = None,
+    matrix_max_age_seconds: float | None = None,
     search_source: str | None = None,
     search_local_threshold: int = LOCAL_CATALOG_MIN_SIZE,
     warm_matrices: bool = True,
@@ -105,6 +124,8 @@ def create_app(
     ``tmdb_client`` overrides the client built from env ``TMDB_API_KEY`` (tests pass a fake).
     ``matrix_rebuild_seconds`` overrides env ``MATRIX_REBUILD_SECONDS`` (default 300): the
     minimum interval between background rebuilds of a pool's ratings matrix.
+    ``matrix_max_age_seconds`` overrides env ``MATRIX_MAX_AGE_SECONDS`` (default 21600, ``0`` =
+    off): a matrix older than that is rebuilt even without new ratings.
     ``search_source`` (``auto``/``local``/``tmdb``) overrides env ``SEARCH_SOURCE``; in ``auto``
     the own catalog is used once it holds ``search_local_threshold`` movies with a TMDB pair.
     ``warm_matrices`` builds the matrices of all pools in a background thread at startup (in the
@@ -139,7 +160,9 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.matrix_store = MatrixStore(
-        session_factory, resolve_matrix_rebuild_seconds(matrix_rebuild_seconds)
+        session_factory,
+        resolve_matrix_rebuild_seconds(matrix_rebuild_seconds),
+        resolve_matrix_max_age_seconds(matrix_max_age_seconds),
     )
     app.state.recommender_settings = settings
     app.state.cookie_secure = cookie_secure

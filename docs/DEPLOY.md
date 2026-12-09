@@ -133,6 +133,7 @@ nano .env
   `-f ...` не нужны. Дальше в инструкции — полный вариант:
 
 ```bash
+mkdir -p data backups && sudo chown 10001:10001 data backups   # тома app и scheduler
 DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 $DC build
 $DC --profile tools build app
@@ -140,7 +141,7 @@ $DC run --rm app migrate
 $DC up -d
 $DC ps
 ```
-Проверка: `https://ДОМЕН/api/health` в браузере или `curl https://ДОМЕН/api/health`.
+Вместе со стеком стартует `scheduler` (расписание и копии, раздел 10). Проверка: `https://ДОМЕН/api/health` в браузере или `curl https://ДОМЕН/api/health`.
 Если сертификат не выдаётся — смотрите `$DC logs caddy` (чаще всего DNS ещё не обновился,
 включён прокси Cloudflare или закрыт порт 80/443).
 
@@ -189,7 +190,77 @@ $DC logs --tail 100 caddy
 Логи ротируются (`json-file`, 3 файла по 10 МБ на сервис). Все сервисы стартуют сами после
 перезагрузки машины (`restart: unless-stopped`).
 
+## 10. Расписание и резервные копии
+
+Сервис `scheduler` (образ приложения + `supercronic` + `postgresql-client` 16) запускается
+вместе со стеком (`$DC up -d`) и выполняет задачи из `deploy/crontab`, время **UTC**:
+
+| Когда                   | Что                                                             |
+| ----------------------- | --------------------------------------------------------------- |
+| ежедневно 02:00         | резервная копия БД (`deploy/backup.sh`)                         |
+| ежедневно 03:00         | `cinemate sync-catalog --changes --workers 8 --rps 30`          |
+| воскресенье 04:00       | `cinemate enrich-movies --workers 8 --rps 30`                   |
+| воскресенье 05:00       | `cinemate import-imdb-ratings`                                  |
+
+Если предыдущий запуск той же команды ещё идёт, новый пропускается (`flock`). Файл
+`deploy/crontab` подключён к контейнеру как том: после правки достаточно `$DC restart scheduler`.
+
+Перед первым запуском создайте каталоги для томов и отдайте их пользователю контейнера (uid
+10001), иначе Docker создаст их от root и запись не получится:
+```bash
+mkdir -p data backups
+sudo chown 10001:10001 data backups
+$DC build scheduler
+$DC up -d scheduler
+```
+
+**Логи** (вывод всех задач попадает в логи контейнера):
+```bash
+$DC logs --tail 100 scheduler
+$DC logs -f scheduler
+$DC logs scheduler | grep "backup OK"     # итоговые строки копий
+```
+
+**Запустить задачу вручную** (в работающем сервисе, с той же защитой от наложения):
+```bash
+$DC exec scheduler flock -n /tmp/backup.lock bash /app/deploy/backup.sh
+$DC exec scheduler flock -n /tmp/sync-catalog.lock cinemate sync-catalog --changes --workers 8 --rps 30
+$DC exec scheduler flock -n /tmp/enrich-movies.lock cinemate enrich-movies --workers 8 --rps 30
+$DC exec scheduler flock -n /tmp/import-imdb-ratings.lock cinemate import-imdb-ratings
+```
+
+**Резервные копии.** `deploy/backup.sh` делает `pg_dump -Fc` в `./backups/cinemate-ГГГГММДД.dump`,
+проверяет, что файл не пустой и читается `pg_restore --list` (иначе завершается с ошибкой и
+старые копии не трогает), затем оставляет 7 последних ежедневных и 4 последних воскресных копии,
+остальные удаляет. В конце в лог пишется строка `backup OK: ...`. Каталог `backups/` не
+попадает в git. В копиях есть пользовательские данные: храните их с теми же мерами
+предосторожности, что и саму БД.
+
+**Восстановление БД из копии:**
+1. Выберите копию: `ls -lh backups/`.
+2. Остановите приложение и планировщик, чтобы никто не писал в БД:
+   ```bash
+   DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+   $DC stop api frontend scheduler
+   ```
+3. Скопируйте файл в контейнер БД и восстановите:
+   ```bash
+   $DC cp backups/cinemate-20261209.dump db:/tmp/restore.dump
+   $DC exec db pg_restore -U cinemate -d cinemate --clean --if-exists --no-owner /tmp/restore.dump
+   $DC exec db rm /tmp/restore.dump
+   ```
+4. Приведите схему к актуальной версии (копия могла быть сделана на более старой):
+   `$DC run --rm app migrate`.
+5. Запустите всё и проверьте: `$DC up -d`, затем `$DC ps` и `https://ДОМЕН/api/health`.
+
+**Копии вне сервера.** Диск сервера — единственное место, где лежат копии: регулярно забирайте
+их на домашний компьютер, например (PowerShell):
+```powershell
+scp -i $HOME\.ssh\cinemate -r ubuntu@IP:~/CineMate/backups .\cinemate-backups
+```
+или настройте выгрузку в Oracle Object Storage (в рамках этой инструкции не описана).
+
 ## Не входит сюда
 
-Расписание фоновых команд и резервные копии, CI/CD и автодеплой, прокси и туннели Cloudflare,
-мониторинг — отдельные задачи.
+CI/CD и автодеплой, прокси и туннели Cloudflare, выгрузка копий во внешнее хранилище,
+оповещения о сбоях и мониторинг — отдельные задачи.

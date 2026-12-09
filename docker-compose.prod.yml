@@ -55,6 +55,27 @@ services:
   app:
     logging: *default-logging
 
+  # Runs the background commands and backups on a schedule: deploy/crontab (UTC).
+  scheduler:
+    build:
+      context: .
+      target: scheduler
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["supercronic"]
+    command: ["/app/deploy/crontab"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://cinemate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cinemate
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./data:/app/data
+      - ./backups:/backups
+      - ./deploy:/app/deploy:ro
+    logging: *default-logging
+
 volumes:
   caddy_data:
   caddy_config:
