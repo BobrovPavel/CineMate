@@ -27,6 +27,9 @@ services:
 
   db:
     restart: unless-stopped
+    # Docker gives containers 64 MB of /dev/shm; parallel query workers need more on the full
+    # catalog ("could not resize shared memory segment ... No space left on device").
+    shm_size: 1gb
     # Tuned for a machine with 12 GB of memory.
     command:
       - postgres
