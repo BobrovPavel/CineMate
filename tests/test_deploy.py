@@ -3,6 +3,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -48,9 +49,10 @@ def test_flock_skips_a_running_job(tmp_path):
     lock = tmp_path / "x.lock"
     holder = subprocess.Popen(["flock", "-n", str(lock), "sleep", "5"])
     try:
-        for _ in range(100):  # wait until the holder owns the lock
+        for _ in range(100):  # wait until the holder owns the lock (up to ~5 s)
             if subprocess.run(["flock", "-n", str(lock), "true"]).returncode != 0:
                 break
+            time.sleep(0.05)
         assert subprocess.run(["flock", "-n", str(lock), "true"]).returncode != 0
     finally:
         holder.kill()
