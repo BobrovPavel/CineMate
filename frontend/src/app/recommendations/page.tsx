@@ -57,6 +57,8 @@ type Entry = {
   reaction: FeedReaction;
   timer: ReturnType<typeof setTimeout> | null;
   committed: boolean;
+  /** "Undo" was pressed: the card must stay. */
+  cancelled: boolean;
 };
 
 export default function RecommendationsPage() {
@@ -148,6 +150,8 @@ function Feed() {
         sessionId.current = null;
         offset.current = 0;
         reacted.current = new Set();
+        // An old "Undo" must not bring a card of the previous feed back.
+        toastRef.current.dismiss();
         setItems([]);
         setHasMore(true);
       }
@@ -286,9 +290,27 @@ function Feed() {
         actionLabel: tRef.current("ui.undo"),
         onAction: () => {
           // Nothing was sent yet: no request and no event (DESIGN.md 18.3).
-          if (queue.current?.cancel() === null) return;
+          if (
+            queue.current?.cancel() === null ||
+            item.sessionId !== sessionId.current
+          ) {
+            // Too late: say so (after this toast has closed, which would close a new one).
+            setTimeout(
+              () =>
+                toastRef.current.show({
+                  message: tRef.current("feed.undoLate"),
+                }),
+              0,
+            );
+            return;
+          }
+          entry.cancelled = true;
           reacted.current.delete(id);
           setItems((prev) => restoreItem(prev, item, index));
+          if (!collapsing.current.has(id)) {
+            entries.current.delete(id);
+            rerender();
+          }
         },
       });
     },
@@ -300,7 +322,13 @@ function Feed() {
       const id = item.movie.id;
       if (entries.current.has(id)) return;
       reacted.current.add(id);
-      const entry: Entry = { item, reaction, timer: null, committed: false };
+      const entry: Entry = {
+        item,
+        reaction,
+        timer: null,
+        committed: false,
+        cancelled: false,
+      };
       entries.current.set(id, entry);
       rerender();
       // 300 ms of the active state (the pulse of "Like"), then the card collapses.
@@ -311,6 +339,10 @@ function Feed() {
         const finish = () => {
           collapsing.current.delete(id);
           entries.current.delete(id);
+          if (entry.cancelled) {
+            rerender();
+            return;
+          }
           setItems((prev) => prev.filter((p) => p.movie.id !== id));
         };
         if (reducedRef.current) {
@@ -346,9 +378,19 @@ function Feed() {
       }
       q?.flush({ keepalive: true });
     }
+    // Back from the back/forward cache: the cards that were reacted to just go away.
+    function onShow(e: PageTransitionEvent) {
+      if (!e.persisted || live.size === 0) return;
+      const ids = new Set(live.keys());
+      live.clear();
+      collapsing.current.clear();
+      setItems((prev) => prev.filter((p) => !ids.has(p.movie.id)));
+    }
     window.addEventListener("pagehide", flushAll);
+    window.addEventListener("pageshow", onShow);
     return () => {
       window.removeEventListener("pagehide", flushAll);
+      window.removeEventListener("pageshow", onShow);
       flushAll();
     };
   }, []);

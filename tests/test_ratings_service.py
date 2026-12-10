@@ -170,3 +170,14 @@ def test_card_ratings_kinopoisk_off_and_gaps(session, monkeypatch):
     assert [r.source for r in out[full.id]] == ["imdb", "tmdb"]
     assert out[bare.id] == []
     assert card_ratings(session, [], "ru") == {}
+
+
+def test_card_ratings_ru_without_kinopoisk_falls_back_to_imdb_and_tmdb(session, monkeypatch):
+    from cinemate.services.ratings import card_ratings
+
+    monkeypatch.delenv("SHOW_KINOPOISK_RATING", raising=False)
+    movie = _movie(session, tmdb_vote_average=7.0, tmdb_vote_count=10)
+    session.add(ExternalRating(movie_id=movie.id, source="imdb", value=6.5, votes=1))
+    session.flush()
+    out = card_ratings(session, [movie], "ru")[movie.id]
+    assert [r.source for r in out] == ["imdb", "tmdb"]

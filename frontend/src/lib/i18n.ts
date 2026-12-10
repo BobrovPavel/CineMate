@@ -81,6 +81,7 @@ const ru = {
   "feed.toastDislike": "Не нравится: «{title}»",
   "feed.toastWatched": "Смотрел: «{title}»",
   "feed.toastHide": "Скрыли «{title}»",
+  "feed.undoLate": "Реакция уже сохранена",
   "feed.endTitle": "Пока всё",
   "feed.endText": "Это все рекомендации на сейчас. Обновите подборку или оцените ещё фильмы.",
 
@@ -258,6 +259,7 @@ const en: Record<MessageKey, string> = {
   "feed.toastDislike": "Disliked: “{title}”",
   "feed.toastWatched": "Watched: “{title}”",
   "feed.toastHide": "Hidden “{title}”",
+  "feed.undoLate": "The reaction is already saved",
   "feed.endTitle": "That’s all for now",
   "feed.endText": "These are all the picks for now. Refresh the list or rate more movies.",
 
