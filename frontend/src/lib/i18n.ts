@@ -6,9 +6,9 @@ const ru = {
     "Рекомендации фильмов по вашему вкусу: пара минут онбординга — и список с объяснением.",
 
   "nav.label": "Основная навигация",
-  "nav.recommendations": "Подборка",
+  "nav.recommendations": "Для вас",
   "nav.search": "Поиск",
-  "nav.profile": "Мои оценки",
+  "nav.profile": "Профиль",
   "nav.language": "Язык интерфейса",
 
   "footer.data": "Данные о фильмах и оценках —",
@@ -41,7 +41,7 @@ const ru = {
   "onboarding.saveError": "Не удалось сохранить ответ. Нажмите кнопку ещё раз.",
   "onboarding.enough": "Хватит, покажи рекомендации",
 
-  "recommendations.title": "Рекомендации",
+  "recommendations.title": "Для вас",
   "recommendations.fallback":
     "Пока это просто популярное — оцените ещё несколько фильмов, и подборка станет точнее.",
   "recommendations.rateMore": "Оценить фильмы",
@@ -161,7 +161,7 @@ const en: Record<MessageKey, string> = {
   "nav.label": "Main navigation",
   "nav.recommendations": "For you",
   "nav.search": "Search",
-  "nav.profile": "My ratings",
+  "nav.profile": "Profile",
   "nav.language": "Interface language",
 
   "footer.data": "Movie data and ratings —",
@@ -194,7 +194,7 @@ const en: Record<MessageKey, string> = {
   "onboarding.saveError": "Could not save your answer. Press the button again.",
   "onboarding.enough": "Enough, show recommendations",
 
-  "recommendations.title": "Recommendations",
+  "recommendations.title": "For you",
   "recommendations.fallback":
     "For now these are just popular movies — rate a few more and the list will get more accurate.",
   "recommendations.rateMore": "Rate movies",

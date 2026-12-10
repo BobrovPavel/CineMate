@@ -1,0 +1,79 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+// DESIGN.md section 16.1: colours come only from design tokens.
+const PALETTE =
+  "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
+const PREFIXES =
+  "bg|text|border|ring|ring-offset|outline|fill|stroke|from|via|to|divide|decoration|accent|caret|shadow|placeholder";
+
+// `rose` is both a Tailwind palette name and our token, so it is only forbidden with a shade.
+const FORBIDDEN: { name: string; pattern: RegExp }[] = [
+  {
+    name: "Tailwind palette class",
+    pattern: new RegExp(
+      `(?<![\\w-])(?:${PREFIXES})-(?:(?:${PALETTE.replace("|rose", "")})-\\d{2,3}|rose-\\d{2,3})(?:/\\d+)?(?![\\w-])`,
+    ),
+  },
+  {
+    name: "black/white colour class",
+    pattern: new RegExp(`(?<![\\w-])(?:${PREFIXES})-(?:black|white)(?:/\\d+)?(?![\\w-])`),
+  },
+  { name: "hex colour", pattern: /#[0-9a-fA-F]{3,8}(?![\w-])/ },
+];
+
+export function findViolations(source: string): string[] {
+  const found: string[] = [];
+  source.split("\n").forEach((line, index) => {
+    for (const { name, pattern } of FORBIDDEN) {
+      const match = pattern.exec(line);
+      if (match) found.push(`line ${index + 1}: ${name} "${match[0]}"`);
+    }
+  });
+  return found;
+}
+
+function tsxFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return tsxFiles(path);
+    return path.endsWith(".tsx") ? [path] : [];
+  });
+}
+
+describe("findViolations", () => {
+  it.each([
+    'className="bg-gray-200"',
+    'className="text-red-900"',
+    'className="hover:bg-amber-100/50"',
+    'className="bg-black"',
+    'className="text-white"',
+    'className="bg-black/80"',
+    'const c = "#fff";',
+    'style={{ color: "#a1B2c3" }}',
+    'className="bg-rose-500"',
+  ])("flags %s", (source) => {
+    expect(findViolations(source)).not.toEqual([]);
+  });
+
+  it.each([
+    'className="bg-surface-2 text-ink"',
+    'className="text-rose bg-rose-soft"',
+    'className="bg-accent-strong text-on-accent"',
+    'href="/search#results"',
+    'className="text-ink-2 border-line"',
+  ])("allows %s", (source) => {
+    expect(findViolations(source)).toEqual([]);
+  });
+});
+
+describe("design tokens", () => {
+  it("uses no palette classes or hex colours in .tsx files", () => {
+    const violations = tsxFiles(join(__dirname, "..")).flatMap((file) =>
+      findViolations(readFileSync(file, "utf8")).map((v) => `${file}: ${v}`),
+    );
+    expect(violations).toEqual([]);
+  });
+});

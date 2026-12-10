@@ -1,45 +1,88 @@
 "use client";
 
+import { Popcorn, Search, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { Logo } from "@/components/Logo";
 import { useT } from "@/lib/LocaleProvider";
 import type { MessageKey } from "@/lib/i18n";
 
-const LINKS: { href: string; label: MessageKey }[] = [
-  { href: "/recommendations", label: "nav.recommendations" },
-  { href: "/search", label: "nav.search" },
-  { href: "/profile", label: "nav.profile" },
+const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
+  { href: "/recommendations", label: "nav.recommendations", Icon: Popcorn },
+  { href: "/search", label: "nav.search", Icon: Search },
+  { href: "/profile", label: "nav.profile", Icon: UserRound },
 ];
 
+/** Onboarding is a focus mode (no navigation); the home page shows only logo and language. */
 export function Nav() {
   const pathname = usePathname();
   const t = useT();
+  if (pathname.startsWith("/onboarding")) return null;
+  const withLinks = pathname !== "/";
   return (
-    <nav
-      aria-label={t("nav.label")}
-      className="flex items-center justify-between gap-4 border-b border-gray-200 px-4 py-3"
-    >
-      <ul className="mx-auto flex max-w-6xl flex-1 flex-wrap gap-4">
-        {LINKS.map((link) => {
-          const current = pathname === link.href;
-          return (
-            <li key={link.href}>
-              <Link
-                href={link.href}
-                aria-current={current ? "page" : undefined}
-                className={`inline-flex min-h-11 items-center px-1 ${
-                  current ? "font-semibold underline" : "text-gray-700"
-                }`}
-              >
-                {t(link.label)}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      <LanguageSwitcher />
-    </nav>
+    <>
+      <header className="glass sticky top-0 z-20 border-b">
+        <div className="mx-auto flex h-16 max-w-300 items-center justify-between gap-4 px-4 md:px-6 xl:px-8">
+          <Link href="/" aria-label="CineMate" className="inline-flex min-h-11 items-center">
+            <Logo />
+          </Link>
+          {withLinks && (
+            <nav aria-label={t("nav.label")} className="hidden flex-1 md:block">
+              <ul className="flex gap-2">
+                {LINKS.map(({ href, label }) => {
+                  const current = pathname.startsWith(href);
+                  return (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        aria-current={current ? "page" : undefined}
+                        className={`inline-flex min-h-11 items-center rounded-full px-4 text-small font-medium transition-colors duration-150 hover:bg-hover ${
+                          current ? "text-ink" : "text-ink-2"
+                        }`}
+                      >
+                        {t(label)}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          )}
+          <LanguageSwitcher />
+        </div>
+      </header>
+      {withLinks && (
+        <nav
+          aria-label={t("nav.label")}
+          className="glass fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          <ul className="grid h-16 grid-cols-3">
+            {LINKS.map(({ href, label, Icon }) => {
+              const current = pathname.startsWith(href);
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    aria-current={current ? "page" : undefined}
+                    className={`flex h-full flex-col items-center justify-center gap-0.5 text-caption font-medium ${
+                      current ? "text-ink" : "text-ink-3"
+                    }`}
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      size={24}
+                      className={current ? "text-accent" : undefined}
+                    />
+                    {t(label)}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
+    </>
   );
 }

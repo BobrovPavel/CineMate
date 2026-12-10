@@ -146,34 +146,34 @@ export default function SearchPage() {
         maxLength={100}
         autoComplete="off"
         placeholder={t("search.label")}
-        className="mb-4 min-h-12 w-full rounded-xl border border-gray-300 px-4"
+        className="mb-4 min-h-12 w-full rounded-xl border border-line-strong px-4"
       />
 
       {message && (
         <div
           role="alert"
-          className="mb-4 rounded-xl bg-red-100 p-3 text-sm text-red-900"
+          className="mb-4 rounded-xl bg-danger-soft p-3 text-sm text-danger"
         >
           {message}
         </div>
       )}
 
-      {status === "idle" && <p className="text-gray-600">{t("search.hint")}</p>}
+      {status === "idle" && <p className="text-ink-2">{t("search.hint")}</p>}
       {status === "loading" && (
-        <p role="status" aria-busy="true" className="text-gray-600">
+        <p role="status" aria-busy="true" className="text-ink-2">
           {t("search.searching")}
         </p>
       )}
       {status === "unavailable" && (
         <div
           role="alert"
-          className="rounded-xl bg-yellow-100 p-3 text-yellow-900"
+          className="rounded-xl bg-warning-soft p-3 text-warning"
         >
           {t("search.unavailable")}
         </div>
       )}
       {status === "error" && (
-        <div role="alert" className="rounded-xl bg-red-100 p-3 text-red-900">
+        <div role="alert" className="rounded-xl bg-danger-soft p-3 text-danger">
           {t("search.error")}
         </div>
       )}
@@ -201,7 +201,7 @@ export default function SearchPage() {
                   onClick={(e) => void open(e, item)}
                   aria-label={primary}
                   tabIndex={-1}
-                  className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-gray-200"
+                  className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2"
                 >
                   {item.poster_path ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -213,7 +213,7 @@ export default function SearchPage() {
                     />
                   ) : (
                     <div
-                      className="flex h-full w-full items-center justify-center p-1 text-center text-xs text-gray-500"
+                      className="flex h-full w-full items-center justify-center p-1 text-center text-xs text-ink-3"
                       role="img"
                       aria-label={t("poster.missing")}
                     >
@@ -231,11 +231,11 @@ export default function SearchPage() {
                     </Link>
                   </h2>
                   {original && (
-                    <p className="text-sm break-words text-gray-600">
+                    <p className="text-sm break-words text-ink-2">
                       ({original})
                     </p>
                   )}
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-ink-2">
                     {[
                       item.year,
                       item.tmdb_type === "tv" ? t("search.tv") : null,
@@ -244,7 +244,7 @@ export default function SearchPage() {
                       .join(" · ")}
                   </p>
                   {(current || watched.has(key)) && (
-                    <p className="text-sm font-medium text-gray-900">
+                    <p className="text-sm font-medium text-ink">
                       {[current, watched.has(key) ? t("search.watched") : null]
                         .filter(Boolean)
                         .join(" · ")}
@@ -264,7 +264,7 @@ export default function SearchPage() {
                         disabled={busy}
                         onClick={() => void act(item, action)}
                         aria-label={`${t(labelKey)}: «${primary}»`}
-                        className="min-h-11 rounded-xl bg-gray-200 px-3 text-sm text-gray-900 disabled:opacity-50"
+                        className="min-h-11 rounded-xl bg-surface-3 px-3 text-sm text-ink disabled:opacity-50"
                       >
                         {t(labelKey)}
                       </button>

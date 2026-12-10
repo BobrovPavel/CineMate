@@ -1,9 +1,21 @@
 import type { Metadata } from "next";
+import { Onest, Unbounded } from "next/font/google";
 import { Nav } from "@/components/Nav";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
 import { getServerLanguage } from "@/lib/serverLocale";
 import "./globals.css";
+
+const unbounded = Unbounded({
+  subsets: ["latin", "cyrillic"],
+  display: "swap",
+  variable: "--font-unbounded",
+});
+const onest = Onest({
+  subsets: ["latin", "cyrillic"],
+  display: "swap",
+  variable: "--font-onest",
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = translate(await getServerLanguage());
@@ -18,17 +30,17 @@ export default async function RootLayout({
   const lang = await getServerLanguage();
   const t = translate(lang);
   return (
-    <html lang={lang}>
-      <body className="flex min-h-screen flex-col antialiased">
+    <html lang={lang} className={`${unbounded.variable} ${onest.variable}`}>
+      <body className="flex min-h-screen flex-col font-sans antialiased">
         <LocaleProvider lang={lang}>
           <Nav />
           <div className="flex-1">{children}</div>
         </LocaleProvider>
-        <footer className="border-t border-gray-200 px-4 py-6 text-sm text-gray-600">
+        <footer className="border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-small text-ink-3 md:pb-6">
           <p className="mx-auto max-w-2xl">
             {t("footer.data")}{" "}
             <a
-              className="underline"
+              className="text-accent underline"
               href="https://grouplens.org/datasets/movielens/"
               target="_blank"
               rel="noopener noreferrer"
@@ -37,7 +49,7 @@ export default async function RootLayout({
             </a>
             . {t("footer.tmdbIntro")} This product uses the{" "}
             <a
-              className="underline"
+              className="text-accent underline"
               href="https://www.themoviedb.org/"
               target="_blank"
               rel="noopener noreferrer"
@@ -49,7 +61,7 @@ export default async function RootLayout({
           <p className="mx-auto mt-2 max-w-2xl">
             {t("footer.imdb")}{" "}
             <a
-              className="underline"
+              className="text-accent underline"
               href="https://www.imdb.com/"
               target="_blank"
               rel="noopener noreferrer"
