@@ -10,7 +10,7 @@ export function MovieCard({ card }: { card: OnboardingCard }) {
   const meta = [card.year, card.genres.join(", ")].filter(Boolean).join(" · ");
   return (
     <article className="flex flex-col items-center gap-3">
-      <div className="aspect-[2/3] w-full max-w-60 overflow-hidden rounded-xl bg-gray-200">
+      <div className="aspect-[2/3] w-full max-w-60 overflow-hidden rounded-xl bg-surface-2">
         {card.poster_path ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -21,7 +21,7 @@ export function MovieCard({ card }: { card: OnboardingCard }) {
           />
         ) : (
           <div
-            className="flex h-full w-full items-center justify-center p-4 text-center text-gray-500"
+            className="flex h-full w-full items-center justify-center p-4 text-center text-ink-3"
             role="img"
             aria-label={t("poster.missing")}
           >
@@ -31,9 +31,9 @@ export function MovieCard({ card }: { card: OnboardingCard }) {
       </div>
       <h2 className="text-center text-xl font-semibold">{primary}</h2>
       {secondary && (
-        <p className="text-center text-sm text-gray-600">({secondary})</p>
+        <p className="text-center text-sm text-ink-2">({secondary})</p>
       )}
-      {meta && <p className="text-center text-sm text-gray-600">{meta}</p>}
+      {meta && <p className="text-center text-sm text-ink-2">{meta}</p>}
     </article>
   );
 }
@@ -45,9 +45,9 @@ export function CardSkeleton() {
       className="flex animate-pulse flex-col items-center gap-3"
       aria-busy="true"
     >
-      <div className="aspect-[2/3] w-full max-w-60 rounded-xl bg-gray-200" />
-      <div className="h-6 w-48 rounded bg-gray-200" />
-      <div className="h-4 w-32 rounded bg-gray-200" />
+      <div className="aspect-[2/3] w-full max-w-60 rounded-xl bg-surface-2" />
+      <div className="h-6 w-48 rounded bg-surface-2" />
+      <div className="h-4 w-32 rounded bg-surface-2" />
       <span className="sr-only">{t("common.loading")}</span>
     </div>
   );

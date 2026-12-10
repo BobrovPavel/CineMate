@@ -103,7 +103,7 @@ export default function OnboardingPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-6">
-      <header className="flex items-center justify-between text-sm text-gray-600">
+      <header className="flex items-center justify-between text-sm text-ink-2">
         <span aria-live="polite">
           {status === "ready" && !finished
             ? t("onboarding.progress", {
@@ -131,7 +131,7 @@ export default function OnboardingPage() {
           <button
             type="button"
             onClick={() => void load()}
-            className="min-h-12 rounded-xl bg-black px-6 text-white"
+            className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
           >
             {t("common.retry")}
           </button>
@@ -143,7 +143,7 @@ export default function OnboardingPage() {
           <p>{t("onboarding.done")}</p>
           <Link
             href="/recommendations"
-            className="inline-flex min-h-12 items-center rounded-xl bg-black px-6 text-white"
+            className="inline-flex min-h-12 items-center rounded-xl bg-accent-strong px-6 text-on-accent"
           >
             {t("onboarding.toRecommendations")}
           </Link>
@@ -161,7 +161,7 @@ export default function OnboardingPage() {
           </div>
 
           {actionError && (
-            <div role="alert" className="text-center text-sm text-red-700">
+            <div role="alert" className="text-center text-sm text-danger">
               {t("onboarding.saveError")}
             </div>
           )}
@@ -172,7 +172,7 @@ export default function OnboardingPage() {
               aria-label={t("reaction.dislike")}
               disabled={busy}
               onClick={() => void answer("dislike")}
-              className={`${buttonBase} bg-red-100 text-red-900`}
+              className={`${buttonBase} bg-rose-soft text-rose`}
             >
               {t("reaction.dislike")}
             </button>
@@ -181,7 +181,7 @@ export default function OnboardingPage() {
               aria-label={t("reaction.notSeen")}
               disabled={busy}
               onClick={() => void answer("not_seen")}
-              className={`${buttonBase} bg-gray-200 text-gray-900`}
+              className={`${buttonBase} bg-surface-3 text-ink`}
             >
               {t("reaction.notSeen")}
             </button>
@@ -190,7 +190,7 @@ export default function OnboardingPage() {
               aria-label={t("reaction.like")}
               disabled={busy}
               onClick={() => void answer("like")}
-              className={`${buttonBase} bg-green-100 text-green-900`}
+              className={`${buttonBase} bg-accent-soft text-accent`}
             >
               {t("reaction.like")}
             </button>
@@ -199,7 +199,7 @@ export default function OnboardingPage() {
           {ratedCount >= MIN_RATED && (
             <Link
               href="/recommendations"
-              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-black px-6 text-white"
+              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-accent-strong px-6 text-on-accent"
             >
               {t("onboarding.enough")}
             </Link>

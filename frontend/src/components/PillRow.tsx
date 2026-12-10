@@ -27,7 +27,7 @@ export function PillRow({ labels }: { labels: string[] }) {
   }
 
   const arrow =
-    "hidden min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-gray-200 text-gray-900 md:flex";
+    "hidden min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-surface-3 text-ink md:flex";
   return (
     <div className="flex items-center gap-2">
       {arrows.left && (
@@ -48,7 +48,7 @@ export function PillRow({ labels }: { labels: string[] }) {
         {labels.map((label) => (
           <li
             key={label}
-            className="shrink-0 rounded-full bg-gray-100 px-3 py-1.5 text-sm whitespace-nowrap"
+            className="shrink-0 rounded-full bg-surface-2 px-3 py-1.5 text-sm whitespace-nowrap"
           >
             {label}
           </li>

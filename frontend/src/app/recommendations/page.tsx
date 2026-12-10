@@ -47,22 +47,22 @@ const BUTTONS: { reaction: Reaction; label: MessageKey; style: string }[] = [
   {
     reaction: "like",
     label: "reaction.like",
-    style: "bg-green-100 text-green-900",
+    style: "bg-accent-soft text-accent",
   },
   {
     reaction: "dislike",
     label: "reaction.dislike",
-    style: "bg-red-100 text-red-900",
+    style: "bg-rose-soft text-rose",
   },
   {
     reaction: "watched",
     label: "reaction.watched",
-    style: "bg-gray-200 text-gray-900",
+    style: "bg-surface-3 text-ink",
   },
   {
     reaction: "not_interested",
     label: "reaction.notInterested",
-    style: "bg-gray-200 text-gray-900",
+    style: "bg-surface-3 text-ink",
   },
 ];
 
@@ -267,7 +267,7 @@ export default function RecommendationsPage() {
       </h1>
 
       {status === "ready" && strategy === "fallback" && (
-        <div className="mb-4 rounded-xl bg-amber-100 p-4 text-amber-950">
+        <div className="mb-4 rounded-xl bg-warning-soft p-4 text-warning">
           {t("recommendations.fallback")}{" "}
           <Link href="/onboarding" className="font-semibold underline">
             {t("recommendations.rateMore")}
@@ -278,7 +278,7 @@ export default function RecommendationsPage() {
       {message && (
         <div
           role="alert"
-          className="mb-4 rounded-xl bg-red-100 p-3 text-sm text-red-900"
+          className="mb-4 rounded-xl bg-danger-soft p-3 text-sm text-danger"
         >
           {message}
         </div>
@@ -301,7 +301,7 @@ export default function RecommendationsPage() {
           <button
             type="button"
             onClick={() => void fetchPage(true)}
-            className="min-h-12 rounded-xl bg-black px-6 text-white"
+            className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
           >
             {t("common.retry")}
           </button>
@@ -333,7 +333,7 @@ export default function RecommendationsPage() {
                   tabIndex={-1}
                   className="block"
                 >
-                  <div className="aspect-[2/3] w-full overflow-hidden rounded-xl bg-gray-200">
+                  <div className="aspect-[2/3] w-full overflow-hidden rounded-xl bg-surface-2">
                     {item.movie.poster_path ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -344,7 +344,7 @@ export default function RecommendationsPage() {
                       />
                     ) : (
                       <div
-                        className="flex h-full w-full items-center justify-center p-4 text-center text-gray-500"
+                        className="flex h-full w-full items-center justify-center p-4 text-center text-ink-3"
                         role="img"
                         aria-label={t("poster.missing")}
                       >
@@ -361,18 +361,18 @@ export default function RecommendationsPage() {
                 </h2>
                 <p
                   title={secondary ?? undefined}
-                  className="min-h-5 truncate text-sm leading-5 text-gray-600"
+                  className="min-h-5 truncate text-sm leading-5 text-ink-2"
                 >
                   {secondary ? `(${secondary})` : null}
                 </p>
                 <p
                   title={meta || undefined}
-                  className="min-h-5 truncate text-sm leading-5 text-gray-600"
+                  className="min-h-5 truncate text-sm leading-5 text-ink-2"
                 >
                   {meta}
                 </p>
                 {item.collection && (
-                  <p className="min-h-5 truncate text-sm leading-5 text-gray-600">
+                  <p className="min-h-5 truncate text-sm leading-5 text-ink-2">
                     <Link
                       href={`/movies/${item.movie.id}`}
                       className="underline"
@@ -460,7 +460,7 @@ export default function RecommendationsPage() {
           <button
             type="button"
             onClick={loadMore}
-            className="min-h-12 rounded-xl bg-black px-6 text-white"
+            className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
           >
             {t("common.retry")}
           </button>
@@ -475,7 +475,7 @@ export default function RecommendationsPage() {
           <button
             type="button"
             onClick={() => void fetchPage(true)}
-            className="min-h-12 rounded-xl bg-black px-6 text-white"
+            className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
           >
             {t("recommendations.refresh")}
           </button>

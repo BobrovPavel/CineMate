@@ -149,14 +149,14 @@ export function HiddenCategoriesSection() {
   return (
     <section
       aria-labelledby="hidden-categories-title"
-      className="mb-4 flex flex-col gap-2 rounded-xl bg-gray-100 p-3 text-sm"
+      className="mb-4 flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm"
     >
       <h2 id="hidden-categories-title" className="text-base font-semibold">
         {t("categories.title")}
       </h2>
-      <p className="text-gray-600">{t("categories.hint")}</p>
+      <p className="text-ink-2">{t("categories.hint")}</p>
       {message && (
-        <p role="alert" className="text-red-900">
+        <p role="alert" className="text-danger">
           {message}
         </p>
       )}
@@ -193,7 +193,7 @@ export function HiddenCategoriesSection() {
                     : t("categories.showLabel", { name: c.name })
                 }
                 onClick={() => void toggle(c)}
-                className="mt-1 min-h-11 rounded-xl bg-gray-200 px-3 text-gray-900 disabled:opacity-50"
+                className="mt-1 min-h-11 rounded-xl bg-surface-3 px-3 text-ink disabled:opacity-50"
               >
                 {c.show ? t("categories.hide") : t("categories.show")}
               </button>
@@ -220,12 +220,12 @@ function MovieList({
   const t = useT();
   if (!state || state.status === "loading") {
     return (
-      <p className="py-2 text-gray-600">{t("categories.moviesLoading")}</p>
+      <p className="py-2 text-ink-2">{t("categories.moviesLoading")}</p>
     );
   }
   if (state.status === "error") {
     return (
-      <p role="alert" className="py-2 text-red-900">
+      <p role="alert" className="py-2 text-danger">
         {t("categories.moviesError")}
       </p>
     );
@@ -247,7 +247,7 @@ function MovieList({
               href={`/movies/${m.movie_id}`}
               aria-label={primary}
               tabIndex={-1}
-              className="block h-16 w-11 shrink-0 overflow-hidden rounded bg-gray-200"
+              className="block h-16 w-11 shrink-0 overflow-hidden rounded bg-surface-2"
             >
               {m.poster_path && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -266,9 +266,9 @@ function MovieList({
               >
                 {primary}
               </Link>
-              <span className="text-gray-600">
+              <span className="text-ink-2">
                 {m.year ? `${m.year} · ` : ""}
-                <span className={liked ? "text-green-800" : "text-red-800"}>
+                <span className={liked ? "text-accent" : "text-rose"}>
                   {liked ? t("reaction.like") : t("reaction.dislike")}
                 </span>
               </span>
@@ -281,7 +281,7 @@ function MovieList({
                 title: primary,
                 value: liked ? t("reaction.dislike") : t("reaction.like"),
               })}
-              className="min-h-11 shrink-0 rounded-xl bg-gray-200 px-3 text-gray-900 disabled:opacity-50"
+              className="min-h-11 shrink-0 rounded-xl bg-surface-3 px-3 text-ink disabled:opacity-50"
             >
               {liked ? t("reaction.dislike") : t("reaction.like")}
             </button>
