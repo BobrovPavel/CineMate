@@ -162,3 +162,103 @@ body {
     backdrop-filter: none;
   }
 }
+
+/* Motion (DESIGN.md section 8). Translations and scale become a plain fade under reduced motion. */
+@keyframes ui-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes ui-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+@keyframes ui-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes ui-sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@utility animate-shimmer {
+  animation: ui-shimmer 1.4s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility animate-reaction-pulse {
+  animation: ui-pulse 300ms var(--ease-standard);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility animate-fade-in {
+  animation: ui-fade 150ms var(--ease-out-soft);
+}
+
+@utility animate-rise-in {
+  animation: ui-rise 200ms var(--ease-out-soft);
+  @media (prefers-reduced-motion: reduce) {
+    animation: ui-fade 150ms var(--ease-out-soft);
+  }
+}
+
+@utility animate-sheet-in {
+  animation: ui-sheet 300ms var(--ease-out-soft);
+  @media (min-width: 768px), (prefers-reduced-motion: reduce) {
+    animation: ui-fade 200ms var(--ease-out-soft);
+  }
+}
+
+@utility animate-spin-fast {
+  animation: ui-spin 800ms linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 2s;
+  }
+}
+
+/* Press feedback: scale(0.97) in 150 ms, none under reduced motion. */
+@utility press {
+  transition:
+    transform 150ms var(--ease-standard),
+    background-color 150ms var(--ease-standard),
+    color 150ms var(--ease-standard);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled) {
+      transform: none;
+    }
+  }
+}

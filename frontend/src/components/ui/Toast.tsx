@@ -1,0 +1,114 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+export const TOAST_DURATION_MS = 5000;
+
+/** Why a toast went away: `action` means its button was pressed. */
+export type ToastCloseReason = "timeout" | "action" | "dismissed" | "replaced";
+
+export type ToastOptions = {
+  message: string;
+  /** Label of the button on the toast ("Undo", "Retry"). */
+  actionLabel?: string;
+  onAction?: () => void;
+  /** Called once, whatever the reason. The deferred reaction queue uses it to know when to send. */
+  onClose?: (reason: ToastCloseReason) => void;
+};
+
+type ToastApi = {
+  show: (options: ToastOptions) => void;
+  dismiss: () => void;
+};
+
+const ToastContext = createContext<ToastApi | null>(null);
+
+export function useToast(): ToastApi {
+  const api = useContext(ToastContext);
+  if (!api) throw new Error("useToast must be used inside ToastProvider");
+  return api;
+}
+
+type Current = ToastOptions & { id: number };
+
+/** One toast at a time, 5 seconds, announced politely (DESIGN.md sections 11 and 14). */
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [current, setCurrent] = useState<Current | null>(null);
+  const currentRef = useRef<Current | null>(null);
+  const nextId = useRef(1);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const close = useCallback((reason: ToastCloseReason) => {
+    const toast = currentRef.current;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    currentRef.current = null;
+    setCurrent(null);
+    toast?.onClose?.(reason);
+  }, []);
+
+  const show = useCallback(
+    (options: ToastOptions) => {
+      if (currentRef.current) close("replaced");
+      const toast = { ...options, id: nextId.current++ };
+      currentRef.current = toast;
+      setCurrent(toast);
+      timer.current = setTimeout(() => close("timeout"), TOAST_DURATION_MS);
+    },
+    [close],
+  );
+
+  const dismiss = useCallback(() => {
+    if (currentRef.current) close("dismissed");
+  }, [close]);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
+
+  return (
+    <ToastContext.Provider value={api}>
+      {children}
+      <div
+        aria-live="polite"
+        role="status"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-6"
+      >
+        {current && (
+          <div
+            key={current.id}
+            className="pointer-events-auto animate-rise-in flex max-w-120 items-center gap-3 rounded-lg bg-surface-3 py-2 pr-2 pl-4 text-small text-ink shadow-pop"
+          >
+            <span className="min-w-0 py-1">{current.message}</span>
+            {current.actionLabel && (
+              <button
+                type="button"
+                onClick={() => {
+                  current.onAction?.();
+                  close("action");
+                }}
+                className="press inline-flex min-h-11 shrink-0 items-center rounded-full px-3 font-semibold text-accent hover:bg-hover"
+              >
+                {current.actionLabel}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </ToastContext.Provider>
+  );
+}
