@@ -47,12 +47,18 @@ def test_flock_skips_a_running_job(tmp_path):
     if shutil.which("flock") is None:
         pytest.skip("flock is not installed")
     lock = tmp_path / "x.lock"
-    holder = subprocess.Popen(["flock", "-n", str(lock), "sleep", "5"])
+    ready = tmp_path / "ready"
+    # The holder signals through a file once it owns the lock; probing the lock before that
+    # could make the holder itself fail to acquire it.
+    holder = subprocess.Popen(
+        ["flock", "-n", str(lock), "sh", "-c", f"touch {shlex.quote(str(ready))}; sleep 5"]
+    )
     try:
-        for _ in range(100):  # wait until the holder owns the lock (up to ~5 s)
-            if subprocess.run(["flock", "-n", str(lock), "true"]).returncode != 0:
+        for _ in range(100):
+            if ready.exists():
                 break
             time.sleep(0.05)
+        assert ready.exists()
         assert subprocess.run(["flock", "-n", str(lock), "true"]).returncode != 0
     finally:
         holder.kill()
