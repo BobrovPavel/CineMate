@@ -55,3 +55,32 @@ export function collectionLine(lang: Lang, name: string, parts: number): string 
     films: plural(lang, "film", parts),
   });
 }
+
+export type ExplanationParts = {
+  /** First line, e.g. "Liked by 12 people with similar taste". */
+  lead: string;
+  /** Part of `lead` shown in the accent colour (the number and the noun). */
+  accent: string;
+  /** Second line, e.g. "they also rated «Dune» highly"; `null` when there are no titles. */
+  detail: string | null;
+};
+
+/** The collaborative explanation split for the `Explanation` card block (DESIGN.md section 11). */
+export function collaborativeParts(
+  lang: Lang,
+  likedBy: number,
+  becauseOf: string[],
+): ExplanationParts {
+  const t = translate(lang);
+  const people = plural(lang, "people", likedBy);
+  const titles = becauseOf.slice(0, 3).map((title) => `«${title}»`);
+  const joined =
+    titles.length < 2
+      ? (titles[0] ?? "")
+      : `${titles.slice(0, -1).join(", ")} ${t("explain.and")} ${titles.at(-1)}`;
+  return {
+    lead: t("explain.liked", { n: likedBy, people }),
+    accent: `${likedBy} ${people}`,
+    detail: titles.length > 0 ? t("ui.explainAlso", { titles: joined }) : null,
+  };
+}
