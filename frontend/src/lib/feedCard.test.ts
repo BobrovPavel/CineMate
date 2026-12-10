@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FeedRating } from "./api";
 import {
   activeState,
+  allExplanations,
   cardExplanation,
   cardMeta,
   cardRatings,
@@ -181,5 +182,36 @@ describe("restoreItem", () => {
   it("does not duplicate a card that is already there", () => {
     const list = [c(1), c(2)];
     expect(restoreItem(list, c(2), 0)).toBe(list);
+  });
+});
+
+describe("allExplanations", () => {
+  const item = {
+    ...base,
+    liked_by: 12,
+    because_of: [{ movie_id: 1, title: "Dune", title_ru: null }],
+    because_taste: { kind: "genre", id: "18", name: "Drama" },
+    twin: { common: 5, of: 8 },
+  };
+
+  it("lists every explanation in the priority order", () => {
+    const kinds = allExplanations(item, "collaborative", "en", titleOf).map((e) => e.kind);
+    expect(kinds).toEqual(["twin", "collaborative", "taste"]);
+  });
+
+  it("agrees with the single card explanation", () => {
+    const [first] = allExplanations(item, "collaborative", "en", titleOf);
+    expect(cardExplanation(item, "collaborative", "en", titleOf)).toEqual(first);
+  });
+
+  it("has only the franchise line in a fallback feed", () => {
+    const withNext = {
+      ...item,
+      collection: { id: 1, name: "X", parts: 3, unseen: 1, mode: "next" as const, rated_parts: [1] },
+    };
+    expect(allExplanations(withNext, "fallback", "en", titleOf).map((e) => e.kind)).toEqual([
+      "nextPart",
+    ]);
+    expect(allExplanations(item, "fallback", "en", titleOf)).toEqual([]);
   });
 });

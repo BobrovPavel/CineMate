@@ -38,7 +38,7 @@ type MovieCardProps = {
   className?: string;
 };
 
-const ICONS: Partial<Record<CardExplanation["kind"], LucideIcon>> = {
+export const EXPLANATION_ICONS: Partial<Record<CardExplanation["kind"], LucideIcon>> = {
   nextPart: Film,
   taste: Heart,
 };
@@ -139,7 +139,7 @@ export function MovieCard({
               lead={explanation.lead}
               accent={explanation.accent || undefined}
               detail={explanation.detail}
-              icon={ICONS[explanation.kind]}
+              icon={EXPLANATION_ICONS[explanation.kind]}
               className="mt-auto"
             />
           )}

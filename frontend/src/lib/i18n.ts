@@ -175,6 +175,9 @@ const ru = {
   "movie.scrollRight": "Прокрутить вправо",
   "movie.reactions": "Ваша реакция",
   "movie.saveError": "Не удалось сохранить реакцию. Попробуйте ещё раз.",
+  "movie.why": "Почему вам",
+  "movie.more": "Ещё",
+  "movie.less": "Свернуть",
 } as const;
 
 export type MessageKey = keyof typeof ru;
@@ -352,6 +355,9 @@ const en: Record<MessageKey, string> = {
   "movie.scrollRight": "Scroll right",
   "movie.reactions": "Your reaction",
   "movie.saveError": "Could not save your reaction. Please try again.",
+  "movie.why": "Why you",
+  "movie.more": "More",
+  "movie.less": "Less",
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { ru, en };

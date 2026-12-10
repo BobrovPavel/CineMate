@@ -25,3 +25,13 @@ export function formatRating(value: number, lang: Lang): string {
 export function formatVotes(votes: number, lang: Lang): string {
   return votes.toLocaleString(lang);
 }
+
+/** The rating on a 0–10 scale, whatever the source scale ("%" is a 0–100 scale). */
+export function toTenScale(value: number, scale: "10" | "%"): number {
+  return scale === "%" ? value / 10 : value;
+}
+
+/** "7,8" for a 10-point scale, "93%" for a percentage. */
+export function formatRatingValue(value: number, scale: "10" | "%", lang: Lang): string {
+  return scale === "%" ? `${Math.round(value)}%` : formatRating(value, lang);
+}

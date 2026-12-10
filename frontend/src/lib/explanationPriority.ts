@@ -23,3 +23,20 @@ export function pickExplanation<T>(
   }
   return null;
 }
+
+/**
+ * All explanations that are present, in the priority order (the movie page shows every one;
+ * a card shows only the first).
+ */
+export function pickAllExplanations<T>(
+  candidates: Partial<Record<ExplanationKind, T | null | undefined>>,
+): { kind: ExplanationKind; value: T }[] {
+  const result: { kind: ExplanationKind; value: T }[] = [];
+  for (const kind of EXPLANATION_PRIORITY) {
+    const value = candidates[kind];
+    if (value !== null && value !== undefined && value !== ("" as unknown)) {
+      result.push({ kind, value });
+    }
+  }
+  return result;
+}

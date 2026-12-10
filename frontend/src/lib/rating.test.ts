@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatRating, formatVotes, ratingTone } from "./rating";
+import { formatRating, formatRatingValue, formatVotes, ratingTone, toTenScale } from "./rating";
 
 describe("ratingTone", () => {
   it.each([
@@ -31,5 +31,17 @@ describe("formatVotes", () => {
   it("groups digits", () => {
     expect(formatVotes(6070726, "en")).toBe("6,070,726");
     expect(formatVotes(6070726, "ru").replace(/\s/g, " ")).toBe("6 070 726");
+  });
+});
+
+describe("scales", () => {
+  it("brings a percentage to the ten-point scale", () => {
+    expect(toTenScale(93, "%")).toBe(9.3);
+    expect(toTenScale(7.8, "10")).toBe(7.8);
+  });
+
+  it("formats a percentage without decimals and a ten-point value with one", () => {
+    expect(formatRatingValue(92.6, "%", "en")).toBe("93%");
+    expect(formatRatingValue(7.8, "10", "ru")).toBe("7,8");
   });
 });

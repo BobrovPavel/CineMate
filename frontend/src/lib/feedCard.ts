@@ -8,7 +8,7 @@ import {
   explainTwin,
   type ExplanationParts,
 } from "./explain";
-import { pickExplanation, type ExplanationKind } from "./explanationPriority";
+import { pickAllExplanations, type ExplanationKind } from "./explanationPriority";
 import type { MessageKey, Translate } from "./i18n";
 import type { Lang } from "./locale";
 import { formatRuntime } from "./movie";
@@ -51,31 +51,26 @@ export function cardRatings(ratings: FeedRating[]): FeedRating[] {
 
 export type CardExplanation = ExplanationParts & { kind: ExplanationKind };
 
-/** The single explanation of a card by the priority of DESIGN.md 18.5; `null` when there is none. */
-export function cardExplanation(
-  item: Pick<
-    RecommendationItem,
-    "liked_by" | "because_of" | "because_taste" | "twin" | "collection"
-  >,
+type ExplanationSource = Pick<
+  RecommendationItem,
+  "liked_by" | "because_of" | "because_taste" | "twin" | "collection"
+>;
+
+/** Every explanation of an item in the priority order of DESIGN.md 18.5 (movie page). */
+export function allExplanations(
+  item: ExplanationSource,
   strategy: "collaborative" | "fallback",
   lang: Lang,
   titleOf: (movie: RecommendationItem["because_of"][number]) => string,
-): CardExplanation | null {
+): CardExplanation[] {
   const collaborative = strategy === "collaborative";
-  const next =
-    item.collection?.mode === "next" ? item.collection.rated_parts : [];
-  const picked = pickExplanation<ExplanationParts>({
+  const next = item.collection?.mode === "next" ? item.collection.rated_parts : [];
+  return pickAllExplanations<ExplanationParts>({
     nextPart:
-      next.length > 0
-        ? { lead: explainNextPart(lang, next), accent: "", detail: null }
-        : null,
+      next.length > 0 ? { lead: explainNextPart(lang, next), accent: "", detail: null } : null,
     twin:
       collaborative && item.twin
-        ? {
-            lead: explainTwin(lang, item.twin.common, item.twin.of),
-            accent: "",
-            detail: null,
-          }
+        ? { lead: explainTwin(lang, item.twin.common, item.twin.of), accent: "", detail: null }
         : null,
     collaborative:
       collaborative && item.liked_by > 0
@@ -83,14 +78,19 @@ export function cardExplanation(
         : null,
     taste:
       collaborative && item.because_taste
-        ? {
-            lead: explainTaste(lang, item.because_taste.name),
-            accent: "",
-            detail: null,
-          }
+        ? { lead: explainTaste(lang, item.because_taste.name), accent: "", detail: null }
         : null,
-  });
-  return picked ? { kind: picked.kind, ...picked.value } : null;
+  }).map((picked) => ({ kind: picked.kind, ...picked.value }));
+}
+
+/** The single explanation of a card by the priority of DESIGN.md 18.5; `null` when there is none. */
+export function cardExplanation(
+  item: ExplanationSource,
+  strategy: "collaborative" | "fallback",
+  lang: Lang,
+  titleOf: (movie: RecommendationItem["because_of"][number]) => string,
+): CardExplanation | null {
+  return allExplanations(item, strategy, lang, titleOf)[0] ?? null;
 }
 
 /** The request behind a reaction. */

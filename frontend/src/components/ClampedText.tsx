@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 
 import { isClamped } from "@/lib/clamp";
+import { cx } from "@/lib/cx";
 import { useT } from "@/lib/LocaleProvider";
 
-/** Текст в 3 строки с «Показать больше», если он не помещается. */
-export function ClampedText({ text }: { text: string }) {
+/** Text clamped to 5 lines with a "More" button when it does not fit (movie page description). */
+export function ClampedText({ text, className }: { text: string; className?: string }) {
   const t = useT();
   const ref = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -14,11 +15,8 @@ export function ClampedText({ text }: { text: string }) {
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    const check = () => {
-      if (expanded) return;
-      setClamped(isClamped(el.scrollHeight, el.clientHeight));
-    };
+    if (!el || expanded) return;
+    const check = () => setClamped(isClamped(el.scrollHeight, el.clientHeight));
     check();
     const observer = new ResizeObserver(check);
     observer.observe(el);
@@ -29,9 +27,7 @@ export function ClampedText({ text }: { text: string }) {
     <div>
       <p
         ref={ref}
-        className={`text-sm leading-5 break-words ${
-          expanded ? "" : "line-clamp-3 min-h-15"
-        }`}
+        className={cx("break-words whitespace-pre-line", !expanded && "line-clamp-5", className)}
       >
         {text}
       </p>
@@ -40,11 +36,9 @@ export function ClampedText({ text }: { text: string }) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
-          className="mt-1 min-h-11 text-sm font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="press mt-1 inline-flex min-h-11 items-center text-small font-semibold text-accent"
         >
-          {t(
-            expanded ? "recommendations.showLess" : "recommendations.showMore",
-          )}
+          {t(expanded ? "movie.less" : "movie.more")}
         </button>
       )}
     </div>

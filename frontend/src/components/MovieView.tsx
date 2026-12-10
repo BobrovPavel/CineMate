@@ -1,57 +1,72 @@
 "use client";
 
+import { ArrowLeft, Film } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { PillRow } from "@/components/PillRow";
+import { ClampedText } from "@/components/ClampedText";
+import { EXPLANATION_ICONS } from "@/components/MovieCard";
+import { ActionStrip } from "@/components/ui/ActionStrip";
+import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { Explanation } from "@/components/ui/Explanation";
+import { Poster } from "@/components/ui/Poster";
+import { RatingBadge } from "@/components/ui/RatingBadge";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   ApiError,
   fetchMovie,
   postReactionRating,
   postReactionSeen,
-  TMDB_IMAGE_BASE,
   TMDB_PROFILE_BASE,
   type MovieDetail,
-  type SeenType,
 } from "@/lib/api";
-import type { MessageKey } from "@/lib/i18n";
+import { allExplanations, ratingSource, reactionRequest, type FeedReaction } from "@/lib/feedCard";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { backTarget, factRows, pillLabels } from "@/lib/movie";
+import {
+  feedItemFor,
+  initials,
+  isReactionSet,
+  movieMeta,
+  reactionState,
+  rollbackReaction,
+  titleInBar,
+  withReaction,
+} from "@/lib/movieView";
+import { tmdbImage } from "@/lib/tmdbImage";
+import { displayTitle } from "@/lib/titles";
+import { cx } from "@/lib/cx";
 
 type Status = "loading" | "ready" | "error" | "notFound";
-type Reaction = "like" | "dislike" | "watched" | "not_interested";
 
-const BUTTONS: { reaction: Reaction; label: MessageKey }[] = [
-  { reaction: "like", label: "reaction.like" },
-  { reaction: "dislike", label: "reaction.dislike" },
-  { reaction: "watched", label: "reaction.watched" },
-  { reaction: "not_interested", label: "reaction.notInterested" },
-];
-
-const ACTIVE: Record<Reaction, string> = {
-  like: "bg-accent-strong text-on-accent",
-  dislike: "bg-rose-soft text-rose",
-  watched: "bg-surface-3 text-ink",
-  not_interested: "bg-surface-3 text-ink",
-};
-
-function isActive(movie: MovieDetail, reaction: Reaction): boolean {
-  if (reaction === "like") return movie.user_value === 1;
-  if (reaction === "dislike") return movie.user_value === -1;
-  return movie.user_mark === reaction;
-}
+/** Height of the global header (`h-16`) the page bar sticks under. */
+const HEADER_PX = 64;
+const CAST_LIMIT = 15;
 
 export function MovieView({ movieId }: { movieId: number }) {
+  return (
+    <ToastProvider>
+      <MovieScreen movieId={movieId} />
+    </ToastProvider>
+  );
+}
+
+function MovieScreen({ movieId }: { movieId: number }) {
   const router = useRouter();
   const lang = useLocale();
   const t = useT();
+  const toast = useToast();
   const [status, setStatus] = useState<Status>("loading");
   const [movie, setMovie] = useState<MovieDetail | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const sessionId = useRef<string>("");
+  const [titleShown, setTitleShown] = useState(false);
+  const sessionId = useRef("");
+  const inFlight = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     sessionId.current = crypto.randomUUID();
@@ -79,56 +94,85 @@ export function MovieView({ movieId }: { movieId: number }) {
     };
   }, [movieId, attempt, router]);
 
-  function goBack() {
+  // The title appears in the bar once the h1 has scrolled up under it.
+  useEffect(() => {
+    if (status !== "ready") return;
+    const update = () => {
+      const el = heading.current;
+      if (el) setTitleShown(titleInBar(el.getBoundingClientRect().bottom, HEADER_PX + 44));
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [status]);
+
+  const explanations = useMemo(() => {
+    if (status !== "ready" || typeof window === "undefined") return [];
+    const found = feedItemFor(window.sessionStorage, movieId);
+    if (!found) return [];
+    return allExplanations(found.item, found.strategy, lang, (b) => displayTitle(b, lang).primary);
+  }, [status, movieId, lang]);
+
+  const goBack = () => {
     if (backTarget(window.history.length) === "history") router.back();
     else router.push("/recommendations");
-  }
+  };
 
-  async function react(reaction: Reaction) {
-    if (!movie || busy) return;
-    const previous = movie;
-    setBusy(true);
-    setMessage(null);
-    const next: MovieDetail =
-      reaction === "like" || reaction === "dislike"
-        ? { ...movie, user_value: reaction === "like" ? 1 : -1 }
-        : { ...movie, user_mark: reaction as SeenType };
-    setMovie(next);
-    try {
-      if (reaction === "like" || reaction === "dislike") {
-        await postReactionRating(movie.id, reaction === "like" ? 1 : -1, sessionId.current);
-      } else {
-        await postReactionSeen(movie.id, reaction as SeenType, sessionId.current);
+  const react = useCallback(
+    async (reaction: FeedReaction) => {
+      if (!movie || inFlight.current || isReactionSet(movie, reaction)) return;
+      inFlight.current = true;
+      const previous = movie;
+      setMovie(withReaction(movie, reaction));
+      const request = reactionRequest(reaction, movie.id, sessionId.current);
+      try {
+        if (request.kind === "rating") {
+          await postReactionRating(request.movieId, request.value, request.sessionId);
+        } else {
+          await postReactionSeen(request.movieId, request.type, request.sessionId);
+        }
+        if (reaction === "hide") {
+          toast.show({ message: t("feed.toastHide", { title: movie.display_title }) });
+        }
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) {
+          router.replace("/onboarding");
+          return;
+        }
+        setMovie((current) => (current ? rollbackReaction(current, previous, reaction) : current));
+        toast.show({
+          message: t("movie.saveError"),
+          actionLabel: t("common.retry"),
+          onAction: () => void react(reaction),
+        });
+      } finally {
+        inFlight.current = false;
       }
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
-        return;
-      }
-      setMovie(previous);
-      setMessage(t("movie.saveError"));
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    [movie, router, t, toast],
+  );
 
   const backButton = (
-    <button
-      type="button"
-      onClick={goBack}
-      className="mb-4 min-h-11 rounded-xl bg-surface-3 px-4 text-sm text-ink"
-    >
-      ← {t("movie.back")}
-    </button>
+    <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={goBack} className="-ml-2">
+      {t("movie.back")}
+    </Button>
   );
 
   if (status === "loading") {
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-6" aria-busy="true">
+      <main className="mx-auto w-full max-w-300 px-4 py-3 md:px-6 xl:px-8" aria-busy="true">
         {backButton}
-        <div className="flex animate-pulse flex-col gap-4 md:flex-row">
-          <div className="aspect-[2/3] w-full max-w-60 rounded-xl bg-surface-2" />
-          <div className="h-8 w-2/3 rounded bg-surface-2" />
+        <div className="mt-3 flex flex-col gap-6 md:flex-row md:gap-10">
+          <Skeleton className="mx-auto aspect-[2/3] w-60 shrink-0 md:mx-0 md:w-75" />
+          <div className="flex flex-1 flex-col gap-3">
+            <Skeleton className="h-9 w-2/3" />
+            <Skeleton className="h-5 w-1/3" />
+            <Skeleton className="h-20 w-full" />
+          </div>
         </div>
         <p className="sr-only">{t("common.loading")}</p>
       </main>
@@ -137,209 +181,221 @@ export function MovieView({ movieId }: { movieId: number }) {
 
   if (status !== "ready" || !movie) {
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-6">
+      <main className="mx-auto w-full max-w-300 px-4 py-3 md:px-6 xl:px-8">
         {backButton}
-        <div role="alert" className="flex flex-col items-center gap-4 py-10 text-center">
-          <p>{status === "notFound" ? t("movie.notFound") : t("movie.loadError")}</p>
-          {status === "notFound" ? (
-            <Link
-              href="/recommendations"
-              className="min-h-12 rounded-xl bg-accent-strong px-6 py-3 text-on-accent"
-            >
-              {t("movie.toFeed")}
-            </Link>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAttempt((n) => n + 1)}
-              className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
-            >
-              {t("common.retry")}
-            </button>
-          )}
-        </div>
+        {status === "notFound" ? (
+          <EmptyState
+            icon={Film}
+            title={t("movie.notFound")}
+            action={
+              <Link
+                href="/recommendations"
+                className="press inline-flex h-11 items-center rounded-full bg-accent-strong px-5 text-on-accent"
+              >
+                {t("movie.toFeed")}
+              </Link>
+            }
+          />
+        ) : (
+          <ErrorState text={t("movie.loadError")} onRetry={() => setAttempt((n) => n + 1)} />
+        )}
       </main>
     );
   }
 
-  const facts = factRows(movie, lang, t);
-  const pills = pillLabels(movie.genres, movie.keywords);
-  const cast = movie.cast.slice(0, 15);
+  const facts = factRows(movie, lang, t).filter((f) => f.key !== "movie.genres");
+  const chips = pillLabels(movie.genres, movie.keywords);
+  const cast = movie.cast.slice(0, CAST_LIMIT);
+  const kind = movie.type;
+  const strip = (className: string) => (
+    <ActionStrip
+      className={className}
+      label={movie.display_title}
+      state={reactionState(movie)}
+      onLike={() => void react("like")}
+      onDislike={() => void react("dislike")}
+      onWatched={() => void react("watched")}
+      onHide={() => void react("hide")}
+    />
+  );
+  const meta = movieMeta(movie, lang, t);
+
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-6">
-      {backButton}
-      <article className="flex flex-col gap-6">
-        <div className="flex flex-col gap-6 md:flex-row md:justify-between">
-          <div className="flex min-w-0 flex-col gap-4 md:flex-1">
-            <header>
-              <h1 className="text-2xl font-semibold break-words">{movie.display_title}</h1>
+    <main className="relative isolate overflow-clip pb-44 md:pb-12">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-136 overflow-hidden">
+        {movie.poster_path && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={tmdbImage(movie.poster_path, "w92")}
+            alt=""
+            className="poster-glow absolute inset-0 size-full scale-125 object-cover"
+            style={{ opacity: "var(--glow-opacity)" }}
+          />
+        )}
+        <div className="absolute inset-0 bg-linear-to-b from-transparent to-canvas to-85%" />
+        <div className="film-grain absolute inset-0" />
+      </div>
+
+      <div className="mx-auto w-full max-w-300 px-4 md:px-6 xl:px-8">
+        <div
+          className={cx(
+            "sticky top-16 z-10 -mx-4 flex h-11 items-center gap-2 border-b px-4 md:-mx-6 md:px-6 xl:-mx-8 xl:px-8",
+            titleShown ? "glass" : "border-transparent",
+          )}
+        >
+          {backButton}
+          <p
+            aria-hidden={!titleShown}
+            className={cx(
+              "min-w-0 truncate text-small font-semibold transition-opacity duration-200",
+              titleShown ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {movie.display_title}
+          </p>
+        </div>
+
+        <article className="mt-4 flex flex-col gap-8 md:mt-6 md:flex-row md:gap-10">
+          <div className="mx-auto w-60 shrink-0 md:mx-0 md:w-75">
+            <Poster
+              path={movie.poster_path}
+              title={movie.display_title}
+              kind={kind}
+              width={300}
+              maxWidth={300}
+              priority
+              className="shadow-card-hover"
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-6">
+            <header className="flex flex-col gap-2">
+              <h1
+                ref={heading}
+                className="font-display text-h1 font-semibold break-words text-ink"
+              >
+                {movie.display_title}
+              </h1>
               {movie.second_title && (
-                <p className="text-ink-2 break-words">{movie.second_title}</p>
+                <p className="text-body break-words text-ink-2">{movie.second_title}</p>
               )}
-              {movie.tagline && <p className="mt-1 text-sm text-ink-2 italic">{movie.tagline}</p>}
+              {meta && <p className="text-small text-ink-2">{meta}</p>}
+              {movie.tagline && (
+                <p className="text-small text-ink-2 italic">{movie.tagline}</p>
+              )}
             </header>
+
             {movie.ratings.length > 0 && (
               <section aria-label={t("movie.ratings")}>
-                <ul className="flex flex-wrap gap-3">
+                <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
                   {movie.ratings.map((r) => (
-                    <li key={r.source} className="min-w-32 rounded-xl bg-surface-2 p-3">
-                      <p className="text-sm text-ink-2">{r.label}</p>
-                      <p className="text-xl font-semibold">
-                        {r.scale === "%" ? `${Math.round(r.value)}%` : r.value.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                        {r.scale === "10" && (
-                          <span className="text-sm font-normal text-ink-2"> / 10</span>
+                    <li key={r.source} className="shrink-0">
+                      <RatingBadge
+                        variant="tile"
+                        source={ratingSource(r, lang)}
+                        value={r.value}
+                        scale={r.scale}
+                        votes={r.votes}
+                        href={r.url}
+                        className="min-w-28"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <div className="hidden md:block">{strip("max-w-md -ml-2")}</div>
+
+            {explanations.length > 0 && (
+              <section className="flex flex-col gap-2">
+                <h2 className="text-h2 font-semibold">{t("movie.why")}</h2>
+                {explanations.map((e) => (
+                  <Explanation
+                    key={e.kind}
+                    lead={e.lead}
+                    accent={e.accent || undefined}
+                    detail={e.detail}
+                    icon={EXPLANATION_ICONS[e.kind]}
+                  />
+                ))}
+              </section>
+            )}
+
+            {movie.overview && (
+              <section className="flex flex-col gap-1">
+                <h2 className="text-h2 font-semibold">{t("movie.overview")}</h2>
+                <ClampedText text={movie.overview} className="text-body-lg" />
+              </section>
+            )}
+
+            {cast.length > 0 && (
+              <section>
+                <h2 className="mb-3 text-h2 font-semibold">{t("movie.cast")}</h2>
+                <ul className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
+                  {cast.map((p) => (
+                    <li key={p.id} className="w-20 shrink-0 text-center">
+                      <div className="mx-auto size-16 overflow-hidden rounded-full bg-surface-3">
+                        {p.profile_path ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={`${TMDB_PROFILE_BASE}${p.profile_path}`}
+                            alt={t("movie.photoAlt", { name: p.name })}
+                            loading="lazy"
+                            decoding="async"
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="flex size-full items-center justify-center text-small font-semibold text-ink-2"
+                          >
+                            {initials(p.name)}
+                          </span>
                         )}
-                      </p>
-                      <div
-                        className="my-1 h-1.5 overflow-hidden rounded bg-surface-3"
-                        role="meter"
-                        aria-label={r.label}
-                        aria-valuemin={0}
-                        aria-valuemax={r.scale === "%" ? 100 : 10}
-                        aria-valuenow={r.value}
-                      >
-                        <div
-                          className="h-full bg-accent"
-                          style={{
-                            width: `${Math.max(0, Math.min(100, r.scale === "%" ? r.value : r.value * 10))}%`,
-                          }}
-                        />
                       </div>
-                      {r.votes !== null && (
-                        <p className="text-xs text-ink-2">
-                          {t("movie.votes", { n: r.votes.toLocaleString(lang) })}
-                        </p>
-                      )}
-                      {r.url && (
-                        <a
-                          href={r.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={t("movie.ratingLink", { source: r.label })}
-                          className="text-xs underline"
-                        >
-                          {r.label} ↗
-                        </a>
+                      <p className="mt-1 text-small font-medium break-words text-ink">{p.name}</p>
+                      {p.character && (
+                        <p className="text-caption break-words text-ink-2">{p.character}</p>
                       )}
                     </li>
                   ))}
                 </ul>
               </section>
             )}
+
             {facts.length > 0 && (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                {facts.map((f) => (
-                  <div key={f.key} className="contents">
-                    <dt className="text-ink-2">{t(f.key)}</dt>
-                    <dd className="break-words">{f.value}</dd>
-                  </div>
-                ))}
-              </dl>
+              <section>
+                <h2 className="mb-3 text-h2 font-semibold">{t("movie.facts")}</h2>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-small">
+                  {facts.map((f) => (
+                    <div key={f.key} className="min-w-0">
+                      <dt className="text-ink-2">{t(f.key)}</dt>
+                      <dd className="break-words text-ink">{f.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+
+            {chips.length > 0 && (
+              <section aria-label={t("movie.tags")}>
+                <ul className="flex flex-wrap gap-2">
+                  {chips.map((label) => (
+                    <li key={label}>
+                      <Chip>{label}</Chip>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
           </div>
-          <div className="relative aspect-[2/3] w-full max-w-60 shrink-0 self-center overflow-hidden rounded-xl bg-surface-2 md:self-start">
-            {movie.poster_path ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`${TMDB_IMAGE_BASE}${movie.poster_path}`}
-                alt={t("poster.alt", { title: movie.display_title })}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div
-                className="flex h-full w-full items-center justify-center p-4 text-center text-ink-3"
-                role="img"
-                aria-label={t("poster.missing")}
-              >
-                {t("poster.missing")}
-              </div>
-            )}
-            {movie.certification && (
-              <span
-                aria-label={t("movie.ageRating", { value: movie.certification })}
-                className="absolute top-2 right-2 rounded-md bg-image-shade px-2 py-1 text-sm font-semibold text-on-image"
-              >
-                {movie.certification}
-              </span>
-            )}
-          </div>
-        </div>
+        </article>
+      </div>
 
-        {movie.overview && (
-          <section>
-            <h2 className="mb-1 text-lg font-semibold">{t("movie.overview")}</h2>
-            <p className="whitespace-pre-line">{movie.overview}</p>
-          </section>
-        )}
-
-        {pills.length > 0 && (
-          <section aria-label={t("movie.tags")}>
-            <PillRow labels={pills} />
-          </section>
-        )}
-
-        {cast.length > 0 && (
-          <section>
-            <h2 className="mb-2 text-lg font-semibold">{t("movie.cast")}</h2>
-            <ul className="flex gap-3 overflow-x-auto pb-2">
-              {cast.map((p) => (
-                <li key={p.id} className="w-24 shrink-0">
-                  <div className="aspect-[2/3] overflow-hidden rounded-lg bg-surface-2">
-                    {p.profile_path ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={`${TMDB_PROFILE_BASE}${p.profile_path}`}
-                        alt={t("movie.photoAlt", { name: p.name })}
-                        className="h-full w-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div
-                        className="flex h-full w-full items-center justify-center p-1 text-center text-xs text-ink-3"
-                        role="img"
-                        aria-label={t("poster.missing")}
-                      >
-                        {t("poster.none")}
-                      </div>
-                    )}
-                  </div>
-                  <p className="mt-1 text-sm font-medium break-words">{p.name}</p>
-                  {p.character && (
-                    <p className="text-xs break-words text-ink-2">{p.character}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <section aria-label={t("movie.reactions")}>
-          {message && (
-            <div role="alert" className="mb-3 rounded-xl bg-danger-soft p-3 text-sm text-danger">
-              {message}
-            </div>
-          )}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {BUTTONS.map((b) => {
-              const active = isActive(movie, b.reaction);
-              return (
-                <button
-                  key={b.reaction}
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={active}
-                  onClick={() => void react(b.reaction)}
-                  className={`min-h-11 rounded-xl px-2 text-sm font-semibold disabled:opacity-50 ${
-                    active ? ACTIVE[b.reaction] : "bg-surface-3 text-ink"
-                  }`}
-                >
-                  {t(b.label)}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      </article>
+      <div className="glass fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 border-t px-2 md:hidden">
+        {strip("mx-auto max-w-md")}
+      </div>
     </main>
   );
 }
