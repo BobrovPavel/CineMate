@@ -44,14 +44,19 @@ const ru = {
   "reaction.watched": "Уже смотрел",
   "reaction.notInterested": "Не интересует",
 
-  "onboarding.progress": "{current} из {total}",
+  "onboarding.progress": "{current} / {total}",
   "onboarding.skip": "Пропустить",
   "onboarding.loadError":
     "Не удалось загрузить карточки. Проверьте соединение и попробуйте ещё раз.",
-  "onboarding.done": "Карточки закончились.",
+  "onboarding.done": "Готово! Собираем подборку…",
   "onboarding.toRecommendations": "Перейти к рекомендациям",
-  "onboarding.saveError": "Не удалось сохранить ответ. Нажмите кнопку ещё раз.",
-  "onboarding.enough": "Хватит, покажи рекомендации",
+  "onboarding.saveError": "Не удалось сохранить ответ. Проверьте интернет и нажмите «Повторить».",
+  "onboarding.enough": "Хватит, покажи подборку",
+  "onboarding.undo": "Вернуть",
+  "onboarding.hint": "Свайп вправо — нравится, влево — нет",
+  "onboarding.likeLabel": "НРАВИТСЯ",
+  "onboarding.nopeLabel": "НЕТ",
+  "onboarding.deck": "Колода карточек",
 
   "recommendations.title": "Для вас",
   "recommendations.fallback":
@@ -209,14 +214,19 @@ const en: Record<MessageKey, string> = {
   "reaction.watched": "Already seen",
   "reaction.notInterested": "Not interested",
 
-  "onboarding.progress": "{current} of {total}",
+  "onboarding.progress": "{current} / {total}",
   "onboarding.skip": "Skip",
   "onboarding.loadError":
     "Could not load the cards. Check your connection and try again.",
-  "onboarding.done": "No more cards.",
+  "onboarding.done": "Done! Building your picks…",
   "onboarding.toRecommendations": "Go to recommendations",
-  "onboarding.saveError": "Could not save your answer. Press the button again.",
-  "onboarding.enough": "Enough, show recommendations",
+  "onboarding.saveError": "Could not save your answer. Check your connection and press Retry.",
+  "onboarding.enough": "Enough, show my picks",
+  "onboarding.undo": "Undo",
+  "onboarding.hint": "Swipe right to like, left to pass",
+  "onboarding.likeLabel": "LIKE",
+  "onboarding.nopeLabel": "NOPE",
+  "onboarding.deck": "Card deck",
 
   "recommendations.title": "For you",
   "recommendations.fallback":
