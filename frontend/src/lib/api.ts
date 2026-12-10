@@ -58,17 +58,20 @@ export function fetchOnboarding(limit = 20): Promise<OnboardingCard[]> {
 export function postRating(
   movieId: number,
   value: 1 | -1,
+  keepalive = false,
 ): Promise<WriteResult> {
   return apiFetch("/api/ratings", {
     method: "POST",
     body: JSON.stringify({ movie_id: movieId, value }),
+    keepalive,
   });
 }
 
-export function postNotSeen(movieId: number): Promise<WriteResult> {
+export function postNotSeen(movieId: number, keepalive = false): Promise<WriteResult> {
   return apiFetch("/api/seen", {
     method: "POST",
     body: JSON.stringify({ movie_id: movieId, type: "not_seen" }),
+    keepalive,
   });
 }
 
