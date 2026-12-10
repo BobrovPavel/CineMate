@@ -422,6 +422,16 @@ URL базы данных выбирается так: аргумент `--datab
 
    Сайт: <http://localhost:3000>.
 
+   Проверки фронтенда, те же, что в CI (задача `frontend`), из каталога `frontend`:
+
+   ```
+   npm ci
+   npm run lint
+   npm run typecheck
+   npm test
+   npm run build
+   ```
+
 ### Переменные окружения
 
 | Переменная            | Где используется                                   | По умолчанию                |
