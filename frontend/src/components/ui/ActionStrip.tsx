@@ -89,7 +89,7 @@ export function ActionStrip({
     <div
       role="group"
       aria-label={label ?? t("ui.actions")}
-      className={cx("grid grid-cols-4 gap-1", className)}
+      className={cx("grid grid-cols-4 gap-0", className)}
     >
       {cells.map(({ key, Icon, text, active, activeClass, fillIcon, onClick, toggle }) => (
         <button
@@ -109,7 +109,7 @@ export function ActionStrip({
             fill={active && fillIcon ? "currentColor" : "none"}
             className={cx(active && key === "like" && "animate-reaction-pulse")}
           />
-          <span className="max-w-full truncate px-1 text-caption font-medium">{t(text)}</span>
+          <span className="max-w-full truncate text-caption font-medium">{t(text)}</span>
         </button>
       ))}
     </div>

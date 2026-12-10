@@ -69,7 +69,7 @@ from cinemate.services.categories import (
 from cinemate.services.events import log_impressions, log_reaction
 from cinemate.services.feed_cache import MAX_FEED, FeedCache, FeedSnapshot, take_page
 from cinemate.services.onboarding import onboarding_for_user
-from cinemate.services.ratings import movie_ratings
+from cinemate.services.ratings import card_ratings, movie_ratings
 from cinemate.services.recommendations import (
     EXCLUDING_MARKS,
     RecommendationsResult,
@@ -246,6 +246,7 @@ def _recommendation_items(
     session: Session, request: Request, result: RecommendationsResult
 ) -> list[tuple[int, RecommendationItem]]:
     genres = _genre_names(session, request, [i.movie.id for i in result.items])
+    ratings = card_ratings(session, [i.movie for i in result.items], language_from_request(request))
     return [
         (
             item.movie.id,
@@ -279,6 +280,8 @@ def _recommendation_items(
                     if item.collection
                     else None
                 ),
+                ratings=[RatingSourceOut(**vars(r)) for r in ratings.get(item.movie.id, [])],
+                type="tv" if item.movie.tmdb_type == "tv" else "movie",
             ),
         )
         for item in result.items

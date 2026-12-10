@@ -76,6 +76,14 @@ const ru = {
   "recommendations.showMore": "Показать больше",
   "recommendations.showLess": "Свернуть",
 
+  "feed.basedOn": "Подобрано по {n} {ratings}",
+  "feed.toastLike": "Нравится: «{title}»",
+  "feed.toastDislike": "Не нравится: «{title}»",
+  "feed.toastWatched": "Смотрел: «{title}»",
+  "feed.toastHide": "Скрыли «{title}»",
+  "feed.endTitle": "Пока всё",
+  "feed.endText": "Это все рекомендации на сейчас. Обновите подборку или оцените ещё фильмы.",
+
   "explain.liked": "Понравилось {n} {people} с похожим вкусом",
   "explain.also": "; они же высоко оценили {titles}",
   "explain.and": "и",
@@ -245,6 +253,14 @@ const en: Record<MessageKey, string> = {
   "recommendations.showMore": "Show more",
   "recommendations.showLess": "Show less",
 
+  "feed.basedOn": "Picked from {n} {ratings}",
+  "feed.toastLike": "Liked: “{title}”",
+  "feed.toastDislike": "Disliked: “{title}”",
+  "feed.toastWatched": "Watched: “{title}”",
+  "feed.toastHide": "Hidden “{title}”",
+  "feed.endTitle": "That’s all for now",
+  "feed.endText": "These are all the picks for now. Refresh the list or rate more movies.",
+
   "explain.liked": "Liked by {n} {people} with similar taste",
   "explain.also": "; they also rated {titles} highly",
   "explain.and": "and",
@@ -355,6 +371,10 @@ export const PLURALS = {
   people: {
     ru: { one: "человеку", other: "людям" },
     en: { one: "person", other: "people" },
+  },
+  rating: {
+    ru: { one: "оценке", other: "оценкам" },
+    en: { one: "rating", other: "ratings" },
   },
   season: {
     ru: { one: "сезон", few: "сезона", many: "сезонов", other: "сезона" },
