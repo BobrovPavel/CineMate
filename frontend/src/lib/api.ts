@@ -45,7 +45,7 @@ export type OnboardingCard = {
 
 export type WriteResult = { ok: boolean; rated_count: number };
 
-export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
+export const TMDB_IMAGE_BASE = "/tmdb/t/p/w500";
 
 export function openSession(): Promise<{ user_id: number }> {
   return apiFetch("/api/session", { method: "POST" });
@@ -297,7 +297,7 @@ export type MovieDetail = {
   user_mark: SeenType | null;
 };
 
-export const TMDB_PROFILE_BASE = "https://image.tmdb.org/t/p/w185";
+export const TMDB_PROFILE_BASE = "/tmdb/t/p/w185";
 
 export function fetchMovie(id: number): Promise<MovieDetail> {
   return apiFetch(`/api/movies/${id}`);
