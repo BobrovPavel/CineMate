@@ -83,6 +83,7 @@ export type RecommendationItem = {
     year: number | null;
     poster_path: string | null;
     genres: string[];
+    runtime: number | null;
   };
   score: number;
   liked_by: number;
@@ -97,6 +98,18 @@ export type RecommendationItem = {
     mode: "first" | "next" | "best";
     rated_parts: number[];
   } | null;
+  /** At most two ratings for the card, already in display order. */
+  ratings: FeedRating[];
+  type: "movie" | "tv";
+};
+
+export type FeedRating = {
+  source: string;
+  label: string;
+  value: number;
+  scale: "10" | "%";
+  votes: number | null;
+  url: string | null;
 };
 
 export type RecommendationsResponse = {
@@ -125,10 +138,12 @@ export function postReactionRating(
   movieId: number,
   value: 1 | -1,
   sessionId: string,
+  keepalive = false,
 ): Promise<WriteResult> {
   return apiFetch("/api/ratings", {
     method: "POST",
     body: JSON.stringify({ movie_id: movieId, value, session_id: sessionId }),
+    keepalive,
   });
 }
 
@@ -136,10 +151,12 @@ export function postReactionSeen(
   movieId: number,
   type: SeenType,
   sessionId: string,
+  keepalive = false,
 ): Promise<WriteResult> {
   return apiFetch("/api/seen", {
     method: "POST",
     body: JSON.stringify({ movie_id: movieId, type, session_id: sessionId }),
+    keepalive,
   });
 }
 

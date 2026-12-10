@@ -97,3 +97,41 @@ def movie_ratings(session: Session, movie: Movie, pool: str, language: str) -> l
         )
     order = ["kinopoisk", "imdb", "tmdb", "cinemate"]
     return [cards[k] for k in order if k in cards]
+
+
+def card_ratings(
+    session: Session, movies: list[Movie], language: str
+) -> dict[int, list[RatingOut]]:
+    """Up to two ratings per movie for a feed card, in one query for all ``movies``.
+
+    For Russian: Kinopoisk (if shown), IMDb, then TMDB; otherwise IMDb, then TMDB. The first two
+    that exist are kept. Links are omitted: the card links to the movie page.
+    """
+    stored: dict[tuple[int, str], ExternalRating] = {}
+    ids = [m.id for m in movies]
+    if ids:
+        stored = {
+            (r.movie_id, r.source): r
+            for r in session.scalars(select(ExternalRating).where(ExternalRating.movie_id.in_(ids)))
+        }
+    order = ["imdb", "tmdb"]
+    if show_kinopoisk_rating(language):
+        order.insert(0, "kinopoisk")
+    out: dict[int, list[RatingOut]] = {}
+    for movie in movies:
+        cards: dict[str, RatingOut] = {}
+        if movie.tmdb_vote_count and movie.tmdb_vote_average is not None and movie.tmdb_type:
+            cards["tmdb"] = RatingOut(
+                "tmdb", "TMDB", movie.tmdb_vote_average, "10", movie.tmdb_vote_count, None
+            )
+        imdb = stored.get((movie.id, "imdb"))
+        if imdb is not None:
+            cards["imdb"] = RatingOut("imdb", "IMDb", imdb.value, "10", imdb.votes, None)
+        kinopoisk = stored.get((movie.id, "kinopoisk"))
+        if kinopoisk is not None:
+            label = "Кинопоиск" if language == "ru" else "Kinopoisk"
+            cards["kinopoisk"] = RatingOut(
+                "kinopoisk", label, kinopoisk.value, "10", kinopoisk.votes or None, None
+            )
+        out[movie.id] = [cards[k] for k in order if k in cards][:2]
+    return out

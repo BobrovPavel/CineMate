@@ -296,3 +296,31 @@ def test_exhausted_feed_has_no_more(feed_client):
     body = feed_client.get("/api/recommendations?limit=50").json()
     assert body["has_more"] is False
     assert body["next_offset"] == len(body["items"])
+
+
+def test_items_carry_ratings_and_type(app, client):
+    from cinemate.db.models import ExternalRating
+
+    with app.state.session_factory() as session:
+        movie = session.get(Movie, 7)
+        movie.tmdb_type = "tv"
+        movie.tmdb_vote_average, movie.tmdb_vote_count = 7.5, 100
+        session.add(ExternalRating(movie_id=7, source="imdb", value=8.1, votes=5000))
+        session.add(ExternalRating(movie_id=7, source="kinopoisk", value=7.8, votes=900))
+        session.commit()
+    for movie_id in range(1, 7):
+        client.post("/api/ratings", json={"movie_id": movie_id, "value": 1})
+    ru = client.get("/api/recommendations", headers={"Accept-Language": "ru"}).json()["items"]
+    en = client.get("/api/recommendations", headers={"Accept-Language": "en"}).json()["items"]
+    ru7 = next(i for i in ru if i["movie"]["id"] == 7)
+    en7 = next(i for i in en if i["movie"]["id"] == 7)
+    assert ru7["type"] == "tv"
+    assert [r["source"] for r in ru7["ratings"]] == ["kinopoisk", "imdb"]
+    assert [r["source"] for r in en7["ratings"]] == ["imdb", "tmdb"]
+
+
+def test_item_without_ratings_is_a_movie_with_empty_ratings(client):
+    for movie_id in range(1, 7):
+        client.post("/api/ratings", json={"movie_id": movie_id, "value": 1})
+    items = client.get("/api/recommendations").json()["items"]
+    assert items and all(i["type"] == "movie" and i["ratings"] == [] for i in items)

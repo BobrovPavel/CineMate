@@ -1,93 +1,142 @@
 "use client";
 
-import Link from "next/link";
+import { Popcorn } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
-import { ClampedText } from "@/components/ClampedText";
-import { CardSkeleton } from "@/components/MovieCard";
+import { MovieCard, MovieCardSkeleton } from "@/components/MovieCard";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   ApiError,
+  fetchMe,
   fetchRecommendations,
   postReactionRating,
   postReactionSeen,
-  TMDB_IMAGE_BASE,
   type RecommendationItem,
-  type SeenType,
 } from "@/lib/api";
-import {
-  collectionLine,
-  explainCollaborative,
-  explainTaste,
-  explainNextPart,
-  explainTwin,
-} from "@/lib/explain";
+import { cx } from "@/lib/cx";
 import {
   canRequestPage,
   clearFeed,
   loadFeed,
   mergePage,
   needsRefill,
+  restoreItem,
   saveFeed,
 } from "@/lib/feed";
-import type { MessageKey } from "@/lib/i18n";
-import { displayTitle } from "@/lib/titles";
+import {
+  ACTIVE_MS,
+  activeState,
+  cardExplanation,
+  cardMeta,
+  cardRatings,
+  COLLAPSE_MS,
+  reactionRequest,
+  TOAST_KEY,
+  type FeedReaction,
+  type ReactionRequest,
+} from "@/lib/feedCard";
+import { plural } from "@/lib/i18n";
 import { useLocale, useT } from "@/lib/LocaleProvider";
+import { ReactionQueue, type SendOptions } from "@/lib/reactionQueue";
+import { displayTitle } from "@/lib/titles";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 
 const LIMIT = 20;
-const LEAVE_MS = 250;
 const PRELOAD_MARGIN = "600px 0px";
+const GRID = "grid grid-cols-1 md:grid-cols-3 md:gap-x-6 xl:grid-cols-4";
 
 type Status = "loading" | "ready" | "error";
 type MoreState = "idle" | "loading" | "error";
-type Reaction = "like" | "dislike" | "watched" | "not_interested";
 type Shown = RecommendationItem & { sessionId: string };
-
-const BUTTONS: { reaction: Reaction; label: MessageKey; style: string }[] = [
-  {
-    reaction: "like",
-    label: "reaction.like",
-    style: "bg-accent-soft text-accent",
-  },
-  {
-    reaction: "dislike",
-    label: "reaction.dislike",
-    style: "bg-rose-soft text-rose",
-  },
-  {
-    reaction: "watched",
-    label: "reaction.watched",
-    style: "bg-surface-3 text-ink",
-  },
-  {
-    reaction: "not_interested",
-    label: "reaction.notInterested",
-    style: "bg-surface-3 text-ink",
-  },
-];
+/** A reaction between the click and the moment the card is gone. */
+type Entry = {
+  item: Shown;
+  reaction: FeedReaction;
+  timer: ReturnType<typeof setTimeout> | null;
+  committed: boolean;
+  /** "Undo" was pressed: the card must stay. */
+  cancelled: boolean;
+};
 
 export default function RecommendationsPage() {
+  return (
+    <ToastProvider>
+      <Feed />
+    </ToastProvider>
+  );
+}
+
+function Feed() {
   const router = useRouter();
   const locale = useLocale();
   const t = useT();
+  const toast = useToast();
+  const reducedMotion = useReducedMotion();
   const [status, setStatus] = useState<Status>("loading");
   const [strategy, setStrategy] = useState<"collaborative" | "fallback">(
     "collaborative",
   );
   const [items, setItems] = useState<Shown[]>([]);
-  const [leaving, setLeaving] = useState<Set<number>>(new Set());
-  const [message, setMessage] = useState<string | null>(null);
+  const [ratedCount, setRatedCount] = useState<number | null>(null);
   const [more, setMore] = useState<MoreState>("idle");
   const [hasMore, setHasMore] = useState(true);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
   const started = useRef(false);
   const inflight = useRef(false);
   const sessionId = useRef<string | null>(null);
   const offset = useRef(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
-  // Movies reacted to in this page lifetime; never re-added by a later page.
+  // Movies reacted to in this page lifetime; never re-added by a later page or the saved feed.
   const reacted = useRef<Set<number>>(new Set());
+  const entries = useRef<Map<number, Entry>>(new Map());
+  const collapsing = useRef<Set<number>>(new Set());
   const latest = useRef({ items, hasMore, strategy, ready: false });
   latest.current = { items, hasMore, strategy, ready: status === "ready" };
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const reducedRef = useRef(reducedMotion);
+  reducedRef.current = reducedMotion;
+
+  // Sends one reaction; a failure offers "Retry" (silent after `keepalive`: nobody would see it).
+  const deliver = useCallback(
+    (request: ReactionRequest, options: SendOptions): Promise<unknown> => {
+      const send =
+        request.kind === "rating"
+          ? postReactionRating(
+              request.movieId,
+              request.value,
+              request.sessionId,
+              options.keepalive,
+            )
+          : postReactionSeen(
+              request.movieId,
+              request.type,
+              request.sessionId,
+              options.keepalive,
+            );
+      return send.catch((e: unknown) => {
+        if (options.keepalive) return;
+        if (e instanceof ApiError && e.status === 401) {
+          router.replace("/onboarding");
+          return;
+        }
+        toastRef.current.show({
+          message: tRef.current("recommendations.reactError"),
+          actionLabel: tRef.current("common.retry"),
+          onAction: () => void deliver(request, { keepalive: false }),
+        });
+      });
+    },
+    [router],
+  );
+  const queue = useRef<ReactionQueue<ReactionRequest> | null>(null);
+  if (queue.current === null)
+    queue.current = new ReactionQueue<ReactionRequest>(deliver);
 
   // One request at a time. ``reset`` starts a new feed session.
   const fetchPage = useCallback(
@@ -101,6 +150,8 @@ export default function RecommendationsPage() {
         sessionId.current = null;
         offset.current = 0;
         reacted.current = new Set();
+        // An old "Undo" must not bring a card of the previous feed back.
+        toastRef.current.dismiss();
         setItems([]);
         setHasMore(true);
       }
@@ -152,6 +203,9 @@ export default function RecommendationsPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    fetchMe()
+      .then((me) => setRatedCount(me.rated_count))
+      .catch(() => {});
     const saved = loadFeed<Shown>(window.sessionStorage);
     if (saved) {
       sessionId.current = saved.sessionId;
@@ -173,7 +227,7 @@ export default function RecommendationsPage() {
       if (!cur.ready || sessionId.current === null) return;
       saveFeed<Shown>(window.sessionStorage, {
         sessionId: sessionId.current,
-        items: cur.items,
+        items: cur.items.filter((i) => !reacted.current.has(i.movie.id)),
         offset: offset.current,
         hasMore: cur.hasMore,
         strategy: cur.strategy,
@@ -205,10 +259,11 @@ export default function RecommendationsPage() {
   // Next page when the sentinel (~600 px before the end of the list) scrolls into view.
   useEffect(() => {
     const node = sentinel.current;
-    if (!node || !canLoad || typeof IntersectionObserver === "undefined") return;
+    if (!node || !canLoad || typeof IntersectionObserver === "undefined")
+      return;
     const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) loadMore();
+      (observed) => {
+        if (observed.some((e) => e.isIntersecting)) loadMore();
       },
       { rootMargin: PRELOAD_MARGIN },
     );
@@ -221,221 +276,200 @@ export default function RecommendationsPage() {
     if (canLoad && needsRefill(items.length)) loadMore();
   }, [canLoad, items.length, loadMore]);
 
-  async function react(item: Shown, reaction: Reaction) {
-    const id = item.movie.id;
-    if (leaving.has(id)) return;
-    setMessage(null);
-    setLeaving((s) => new Set(s).add(id));
-    try {
-      if (reaction === "like" || reaction === "dislike") {
-        await postReactionRating(
-          id,
-          reaction === "like" ? 1 : -1,
-          item.sessionId,
-        );
-      } else {
-        await postReactionSeen(id, reaction as SeenType, item.sessionId);
-      }
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
-        return;
-      }
-      setLeaving((s) => {
-        const next = new Set(s);
-        next.delete(id);
-        return next;
+  // The card leaves: the reaction goes to the deferred queue and "Undo" is offered.
+  const commit = useCallback(
+    (entry: Entry, index: number) => {
+      if (entry.committed) return;
+      entry.committed = true;
+      const { item, reaction } = entry;
+      const id = item.movie.id;
+      const title = displayTitle(item.movie, locale).primary;
+      queue.current?.enqueue(reactionRequest(reaction, id, item.sessionId));
+      toastRef.current.show({
+        message: tRef.current(TOAST_KEY[reaction], { title }),
+        actionLabel: tRef.current("ui.undo"),
+        onAction: () => {
+          // Nothing was sent yet: no request and no event (DESIGN.md 18.3).
+          if (
+            queue.current?.cancel() === null ||
+            item.sessionId !== sessionId.current
+          ) {
+            // Too late: say so (after this toast has closed, which would close a new one).
+            setTimeout(
+              () =>
+                toastRef.current.show({
+                  message: tRef.current("feed.undoLate"),
+                }),
+              0,
+            );
+            return;
+          }
+          entry.cancelled = true;
+          reacted.current.delete(id);
+          setItems((prev) => restoreItem(prev, item, index));
+          if (!collapsing.current.has(id)) {
+            entries.current.delete(id);
+            rerender();
+          }
+        },
       });
-      setMessage(t("recommendations.reactError"));
-      return;
+    },
+    [locale],
+  );
+
+  const react = useCallback(
+    (item: Shown, reaction: FeedReaction) => {
+      const id = item.movie.id;
+      if (entries.current.has(id)) return;
+      reacted.current.add(id);
+      const entry: Entry = {
+        item,
+        reaction,
+        timer: null,
+        committed: false,
+        cancelled: false,
+      };
+      entries.current.set(id, entry);
+      rerender();
+      // 300 ms of the active state (the pulse of "Like"), then the card collapses.
+      entry.timer = setTimeout(() => {
+        entry.timer = null;
+        const index = latest.current.items.findIndex((i) => i.movie.id === id);
+        commit(entry, Math.max(index, 0));
+        const finish = () => {
+          collapsing.current.delete(id);
+          entries.current.delete(id);
+          if (entry.cancelled) {
+            rerender();
+            return;
+          }
+          setItems((prev) => prev.filter((p) => p.movie.id !== id));
+        };
+        if (reducedRef.current) {
+          finish();
+          return;
+        }
+        collapsing.current.add(id);
+        rerender();
+        setTimeout(finish, COLLAPSE_MS);
+      }, ACTIVE_MS);
+    },
+    [commit],
+  );
+
+  // Leaving the page: reactions still in their 300 ms are committed, then everything is sent.
+  useEffect(() => {
+    const live = entries.current;
+    const q = queue.current;
+    function flushAll() {
+      for (const entry of live.values()) {
+        if (entry.timer) clearTimeout(entry.timer);
+        entry.timer = null;
+        if (!entry.committed) {
+          entry.committed = true;
+          q?.enqueue(
+            reactionRequest(
+              entry.reaction,
+              entry.item.movie.id,
+              entry.item.sessionId,
+            ),
+          );
+        }
+      }
+      q?.flush({ keepalive: true });
     }
-    reacted.current.add(id);
-    window.setTimeout(() => {
-      setItems((prev) => prev.filter((p) => p.movie.id !== id));
-      setLeaving((s) => {
-        const next = new Set(s);
-        next.delete(id);
-        return next;
-      });
-    }, LEAVE_MS);
-  }
+    // Back from the back/forward cache: the cards that were reacted to just go away.
+    function onShow(e: PageTransitionEvent) {
+      if (!e.persisted || live.size === 0) return;
+      const ids = new Set(live.keys());
+      live.clear();
+      collapsing.current.clear();
+      setItems((prev) => prev.filter((p) => !ids.has(p.movie.id)));
+    }
+    window.addEventListener("pagehide", flushAll);
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      window.removeEventListener("pagehide", flushAll);
+      window.removeEventListener("pageshow", onShow);
+      flushAll();
+    };
+  }, []);
+
+  const ratings = ratedCount ?? 0;
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-6">
-      <h1 className="mb-4 text-2xl font-semibold">
-        {t("recommendations.title")}
-      </h1>
-
-      {status === "ready" && strategy === "fallback" && (
-        <div className="mb-4 rounded-xl bg-warning-soft p-4 text-warning">
-          {t("recommendations.fallback")}{" "}
-          <Link href="/onboarding" className="font-semibold underline">
-            {t("recommendations.rateMore")}
-          </Link>
-        </div>
+    <main className="mx-auto w-full max-w-300 px-4 py-6 md:px-6 xl:px-8">
+      <h1 className="text-h1 font-semibold">{t("recommendations.title")}</h1>
+      {ratedCount !== null && ratedCount > 0 && (
+        <p className="mt-1 mb-4 text-small text-ink-2">
+          {t("feed.basedOn", {
+            n: ratings,
+            ratings: plural(locale, "rating", ratings),
+          })}
+        </p>
       )}
-
-      {message && (
-        <div
-          role="alert"
-          className="mb-4 rounded-xl bg-danger-soft p-3 text-sm text-danger"
-        >
-          {message}
-        </div>
-      )}
+      {(ratedCount === null || ratedCount === 0) && <div className="mb-4" />}
 
       {status === "loading" && (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className={cx(GRID, "gap-y-3 md:gap-y-6")}>
           {Array.from({ length: 4 }, (_, i) => (
-            <CardSkeleton key={i} />
+            <MovieCardSkeleton key={i} />
           ))}
         </div>
       )}
 
       {status === "error" && (
-        <div
-          role="alert"
-          className="flex flex-col items-center gap-4 py-10 text-center"
-        >
-          <p>{t("recommendations.loadError")}</p>
-          <button
-            type="button"
-            onClick={() => void fetchPage(true)}
-            className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
-          >
-            {t("common.retry")}
-          </button>
-        </div>
-      )}
-
-      {status === "ready" && items.length === 0 && !hasMore && (
-        <p className="py-10 text-center">{t("recommendations.empty")}</p>
+        <ErrorState
+          text={t("recommendations.loadError")}
+          onRetry={() => void fetchPage(true)}
+        />
       )}
 
       {status === "ready" && items.length > 0 && (
-        <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {items.map((item) => {
-            const gone = leaving.has(item.movie.id);
+        <ul className={GRID}>
+          {items.map((item, index) => {
+            const id = item.movie.id;
+            const entry = entries.current.get(id);
+            const gone = collapsing.current.has(id);
             const { primary, secondary } = displayTitle(item.movie, locale);
-            const meta = [item.movie.year, item.movie.genres.join(", ")]
-              .filter(Boolean)
-              .join(" · ");
             return (
               <li
-                key={item.movie.id}
-                className={`flex h-full min-w-0 flex-col gap-3 transition duration-200 ${
-                  gone ? "scale-95 opacity-0" : "opacity-100"
-                }`}
+                key={id}
+                className={cx(
+                  "grid min-w-0 transition-[grid-template-rows,opacity] duration-200",
+                  gone
+                    ? "grid-rows-[0fr] opacity-0"
+                    : "grid-rows-[1fr] opacity-100",
+                )}
               >
-                <Link
-                  href={`/movies/${item.movie.id}`}
-                  aria-label={primary}
-                  tabIndex={-1}
-                  className="block"
-                >
-                  <div className="aspect-[2/3] w-full overflow-hidden rounded-xl bg-surface-2">
-                    {item.movie.poster_path ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={`${TMDB_IMAGE_BASE}${item.movie.poster_path}`}
-                        alt={t("poster.alt", { title: primary })}
-                        className="h-full w-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div
-                        className="flex h-full w-full items-center justify-center p-4 text-center text-ink-3"
-                        role="img"
-                        aria-label={t("poster.missing")}
-                      >
-                        {t("poster.missing")}
-                      </div>
-                    )}
-                  </div>
-                </Link>
-                <h2
-                  title={primary}
-                  className="line-clamp-2 min-h-14 text-lg leading-7 font-semibold break-words"
-                >
-                  <Link href={`/movies/${item.movie.id}`}>{primary}</Link>
-                </h2>
-                <p
-                  title={secondary ?? undefined}
-                  className="min-h-5 truncate text-sm leading-5 text-ink-2"
-                >
-                  {secondary ? `(${secondary})` : null}
-                </p>
-                <p
-                  title={meta || undefined}
-                  className="min-h-5 truncate text-sm leading-5 text-ink-2"
-                >
-                  {meta}
-                </p>
-                {item.collection && (
-                  <p className="min-h-5 truncate text-sm leading-5 text-ink-2">
-                    <Link
-                      href={`/movies/${item.movie.id}`}
-                      className="underline"
-                      title={collectionLine(
-                        locale,
-                        item.collection.name,
-                        item.collection.parts,
-                      )}
-                    >
-                      {collectionLine(
-                        locale,
-                        item.collection.name,
-                        item.collection.parts,
-                      )}
-                    </Link>
-                  </p>
-                )}
-                {item.collection?.mode === "next" &&
-                  item.collection.rated_parts.length > 0 && (
-                    <ClampedText
-                      text={explainNextPart(
-                        locale,
-                        item.collection.rated_parts,
-                      )}
-                    />
+                <div
+                  className={cx(
+                    "min-h-0 pb-3 md:pb-6",
+                    gone && "overflow-hidden",
                   )}
-                {strategy === "collaborative" && item.twin && (
-                  <ClampedText
-                    text={explainTwin(locale, item.twin.common, item.twin.of)}
-                  />
-                )}
-                {strategy === "collaborative" && !item.twin && (
-                  <ClampedText
-                    text={explainCollaborative(
+                >
+                  <MovieCard
+                    id={id}
+                    title={primary}
+                    secondaryTitle={secondary}
+                    posterPath={item.movie.poster_path}
+                    kind={item.type}
+                    meta={cardMeta(item, t)}
+                    ratings={cardRatings(item.ratings)}
+                    explanation={cardExplanation(
+                      item,
+                      strategy,
                       locale,
-                      item.liked_by,
-                      item.because_of.map(
-                        (b) => displayTitle(b, locale).primary,
-                      ),
+                      (b) => displayTitle(b, locale).primary,
                     )}
+                    state={activeState(entry?.reaction)}
+                    priority={index < 2}
+                    className="h-full"
+                    onLike={() => react(item, "like")}
+                    onDislike={() => react(item, "dislike")}
+                    onWatched={() => react(item, "watched")}
+                    onHide={() => react(item, "hide")}
                   />
-                )}
-                {strategy === "collaborative" && item.because_taste && (
-                  <ClampedText
-                    text={explainTaste(locale, item.because_taste.name)}
-                  />
-                )}
-                <div className="mt-auto grid grid-cols-2 gap-2">
-                  {BUTTONS.map((b) => (
-                    <button
-                      key={b.reaction}
-                      type="button"
-                      aria-label={t("recommendations.buttonLabel", {
-                        action: t(b.label),
-                        title: primary,
-                      })}
-                      disabled={gone}
-                      onClick={() => void react(item, b.reaction)}
-                      className={`min-h-11 min-w-11 rounded-xl px-2 text-sm font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 ${b.style}`}
-                    >
-                      {t(b.label)}
-                    </button>
-                  ))}
                 </div>
               </li>
             );
@@ -444,42 +478,32 @@ export default function RecommendationsPage() {
       )}
 
       {status === "ready" && more === "loading" && (
-        <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className={cx(GRID, "mt-3 gap-y-3 md:mt-0 md:gap-y-6")}>
           {Array.from({ length: 4 }, (_, i) => (
-            <CardSkeleton key={i} />
+            <MovieCardSkeleton key={i} />
           ))}
         </div>
       )}
 
       {status === "ready" && more === "error" && (
-        <div
-          role="alert"
-          className="flex flex-col items-center gap-4 py-10 text-center"
-        >
-          <p>{t("recommendations.moreError")}</p>
-          <button
-            type="button"
-            onClick={loadMore}
-            className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
-          >
-            {t("common.retry")}
-          </button>
-        </div>
+        <ErrorState text={t("recommendations.moreError")} onRetry={loadMore} />
       )}
 
-      {status === "ready" && hasMore && <div ref={sentinel} aria-hidden="true" />}
+      {status === "ready" && hasMore && (
+        <div ref={sentinel} aria-hidden="true" />
+      )}
 
-      {status === "ready" && !hasMore && items.length > 0 && (
-        <div className="flex flex-col items-center gap-4 py-10 text-center">
-          <p>{t("recommendations.end")}</p>
-          <button
-            type="button"
-            onClick={() => void fetchPage(true)}
-            className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
-          >
-            {t("recommendations.refresh")}
-          </button>
-        </div>
+      {status === "ready" && !hasMore && (
+        <EmptyState
+          icon={Popcorn}
+          title={t("feed.endTitle")}
+          text={t("feed.endText")}
+          action={
+            <Button variant="primary" onClick={() => void fetchPage(true)}>
+              {t("recommendations.refresh")}
+            </Button>
+          }
+        />
       )}
     </main>
   );

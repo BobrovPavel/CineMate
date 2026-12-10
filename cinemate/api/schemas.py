@@ -135,6 +135,8 @@ class RecommendationItem(BaseModel):
     because_taste: BecauseTaste | None = None
     twin: Twin | None = None
     collection: CollectionOut | None = None
+    ratings: list[RatingSourceOut] = []
+    type: Literal["movie", "tv"] = "movie"
 
 
 class RecommendationsOut(BaseModel):

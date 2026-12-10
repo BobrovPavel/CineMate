@@ -1,53 +1,189 @@
 "use client";
 
-import { TMDB_IMAGE_BASE, type OnboardingCard } from "@/lib/api";
-import { displayTitle } from "@/lib/titles";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import Link from "next/link";
+import type { ReactNode } from "react";
 
-export function MovieCard({ card }: { card: OnboardingCard }) {
-  const t = useT();
-  const { primary, secondary } = displayTitle(card, useLocale());
-  const meta = [card.year, card.genres.join(", ")].filter(Boolean).join(" · ");
+import { Explanation } from "@/components/ui/Explanation";
+import { Poster } from "@/components/ui/Poster";
+import { RatingBadge } from "@/components/ui/RatingBadge";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ActionStrip, type ReactionState } from "@/components/ui/ActionStrip";
+import type { FeedRating } from "@/lib/api";
+import { cx } from "@/lib/cx";
+import { ratingSource, type CardExplanation } from "@/lib/feedCard";
+import { useLocale, useT } from "@/lib/LocaleProvider";
+import { Film, Heart, type LucideIcon } from "lucide-react";
+
+export type MovieCardVariant = "horizontal" | "vertical" | "responsive";
+
+type MovieCardProps = {
+  id: number;
+  title: string;
+  /** Original title shown under the main one, in the request language. */
+  secondaryTitle?: string | null;
+  posterPath: string | null;
+  kind: "movie" | "tv";
+  meta: string;
+  ratings: FeedRating[];
+  explanation: CardExplanation | null;
+  state?: ReactionState;
+  disabled?: boolean;
+  onLike: () => void;
+  onDislike: () => void;
+  onWatched: () => void;
+  onHide: () => void;
+  /** `responsive`: horizontal below 768 px, vertical from there (the feed). */
+  variant?: MovieCardVariant;
+  priority?: boolean;
+  className?: string;
+};
+
+const ICONS: Partial<Record<CardExplanation["kind"], LucideIcon>> = {
+  nextPart: Film,
+  taste: Heart,
+};
+
+/** The movie card of the feed (DESIGN.md section 11): poster, title, meta, ratings, one explanation. */
+export function MovieCard({
+  id,
+  title,
+  secondaryTitle,
+  posterPath,
+  kind,
+  meta,
+  ratings,
+  explanation,
+  state,
+  disabled,
+  onLike,
+  onDislike,
+  onWatched,
+  onHide,
+  variant = "responsive",
+  priority = false,
+  className,
+}: MovieCardProps) {
+  const lang = useLocale();
+  const horizontal = variant === "horizontal";
+  const vertical = variant === "vertical";
+  const href = `/movies/${id}`;
   return (
-    <article className="flex flex-col items-center gap-3">
-      <div className="aspect-[2/3] w-full max-w-60 overflow-hidden rounded-xl bg-surface-2">
-        {card.poster_path ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={`${TMDB_IMAGE_BASE}${card.poster_path}`}
-            alt={t("poster.alt", { title: primary })}
-            className="h-full w-full object-cover"
-            draggable={false}
-          />
-        ) : (
-          <div
-            className="flex h-full w-full items-center justify-center p-4 text-center text-ink-3"
-            role="img"
-            aria-label={t("poster.missing")}
-          >
-            {t("poster.missing")}
-          </div>
-        )}
-      </div>
-      <h2 className="text-center text-xl font-semibold">{primary}</h2>
-      {secondary && (
-        <p className="text-center text-sm text-ink-2">({secondary})</p>
+    <article
+      aria-label={title}
+      className={cx(
+        "flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-3",
+        "[@media(hover:hover)]:hover:shadow-card-hover",
+        className,
       )}
-      {meta && <p className="text-center text-sm text-ink-2">{meta}</p>}
+    >
+      <div
+        className={cx(
+          "flex min-w-0 flex-1 gap-3",
+          horizontal
+            ? "flex-row"
+            : vertical
+              ? "flex-col"
+              : "flex-row md:flex-col",
+        )}
+      >
+        <Link
+          href={href}
+          tabIndex={-1}
+          aria-hidden="true"
+          className={cx(
+            "group block shrink-0",
+            horizontal ? "w-24" : vertical ? "w-full" : "w-24 md:w-full",
+          )}
+        >
+          <Poster
+            path={posterPath}
+            title={title}
+            kind={kind}
+            decorative
+            priority={priority}
+            width={horizontal ? 96 : 230}
+            maxWidth={horizontal ? 96 : 360}
+            className="[@media(hover:hover)]:transition-transform [@media(hover:hover)]:group-hover:scale-[1.02]"
+          />
+        </Link>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="min-w-0">
+            <h2 className="line-clamp-2 text-title font-semibold break-words text-ink">
+              <Link href={href} title={title}>
+                {title}
+              </Link>
+            </h2>
+            {secondaryTitle && (
+              <p
+                className="truncate text-small text-ink-2"
+                title={secondaryTitle}
+              >
+                {secondaryTitle}
+              </p>
+            )}
+          </div>
+          {meta && <p className="text-small text-ink-2">{meta}</p>}
+          {ratings.length > 0 && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {ratings.map((r) => (
+                <RatingBadge
+                  key={r.source}
+                  source={ratingSource(r, lang)}
+                  value={r.value}
+                />
+              ))}
+            </div>
+          )}
+          {explanation && (
+            <Explanation
+              lead={explanation.lead}
+              accent={explanation.accent || undefined}
+              detail={explanation.detail}
+              icon={ICONS[explanation.kind]}
+              className="mt-auto"
+            />
+          )}
+        </div>
+      </div>
+      <ActionStrip
+        className="-mx-2"
+        label={title}
+        state={state}
+        disabled={disabled}
+        onLike={onLike}
+        onDislike={onDislike}
+        onWatched={onWatched}
+        onHide={onHide}
+      />
     </article>
   );
 }
 
-export function CardSkeleton() {
+/** Placeholder of the card of the same shape and size. */
+export function MovieCardSkeleton({
+  className,
+}: {
+  className?: string;
+}): ReactNode {
   const t = useT();
   return (
     <div
-      className="flex animate-pulse flex-col items-center gap-3"
       aria-busy="true"
+      className={cx(
+        "flex flex-col gap-3 rounded-lg border border-line bg-surface p-3",
+        className,
+      )}
     >
-      <div className="aspect-[2/3] w-full max-w-60 rounded-xl bg-surface-2" />
-      <div className="h-6 w-48 rounded bg-surface-2" />
-      <div className="h-4 w-32 rounded bg-surface-2" />
+      <div className="flex gap-3 md:flex-col">
+        <Skeleton className="aspect-[2/3] w-24 shrink-0 md:w-full" />
+        <div className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-6 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+          <Skeleton className="h-5 w-2/5" />
+          <Skeleton className="h-14 w-full" />
+        </div>
+      </div>
+      <Skeleton className="h-13 w-full" />
       <span className="sr-only">{t("common.loading")}</span>
     </div>
   );
