@@ -66,12 +66,15 @@ export function MovieCard({
   const lang = useLocale();
   const horizontal = variant === "horizontal";
   const vertical = variant === "vertical";
+  const aligned = variant === "responsive";
   const href = `/movies/${id}`;
   return (
     <article
       aria-label={title}
       className={cx(
         "flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-3",
+        // Feed on desktop: the six parts sit on the rows of the parent grid, so neighbours line up.
+        aligned && "sg:row-span-6 sg:grid sg:grid-cols-1 sg:grid-rows-subgrid sg:gap-0",
         "[@media(hover:hover)]:hover:shadow-card-hover",
         className,
       )}
@@ -79,6 +82,7 @@ export function MovieCard({
       <div
         className={cx(
           "flex min-w-0 flex-1 gap-3",
+          aligned && "sg:contents",
           horizontal
             ? "flex-row"
             : vertical
@@ -92,6 +96,7 @@ export function MovieCard({
           aria-hidden="true"
           className={cx(
             "group block shrink-0",
+            aligned && "sg:row-start-1",
             horizontal ? "w-24" : vertical ? "w-full" : "w-24 md:w-full",
           )}
         >
@@ -106,8 +111,8 @@ export function MovieCard({
             className="[@media(hover:hover)]:transition-transform [@media(hover:hover)]:group-hover:scale-[1.02]"
           />
         </Link>
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="min-w-0">
+        <div className={cx("flex min-w-0 flex-1 flex-col gap-2", aligned && "sg:contents")}>
+          <div className={cx("min-w-0", aligned && "sg:row-start-2 sg:mt-3")}>
             <h2 className="line-clamp-2 text-title font-semibold break-words text-ink">
               <Link href={href} title={title}>
                 {title}
@@ -122,9 +127,16 @@ export function MovieCard({
               </p>
             )}
           </div>
-          {meta && <p className="text-small text-ink-2">{meta}</p>}
+          {meta && (
+            <p className={cx("text-small text-ink-2", aligned && "sg:row-start-3 sg:mt-2")}>{meta}</p>
+          )}
           {ratings.length > 0 && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <div
+              className={cx(
+                "flex flex-wrap gap-x-4 gap-y-1",
+                aligned && "sg:row-start-4 sg:mt-2",
+              )}
+            >
               {ratings.map((r) => (
                 <RatingBadge
                   key={r.source}
@@ -140,13 +152,13 @@ export function MovieCard({
               accent={explanation.accent || undefined}
               detail={explanation.detail}
               icon={EXPLANATION_ICONS[explanation.kind]}
-              className="mt-auto"
+              className={cx("mt-auto", aligned && "sg:row-start-5 sg:mt-2")}
             />
           )}
         </div>
       </div>
       <ActionStrip
-        className="-mx-2"
+        className={cx("-mx-2", aligned && "sg:row-start-6 sg:mt-3")}
         label={title}
         state={state}
         disabled={disabled}

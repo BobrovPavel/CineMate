@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* Desktop feed: cards share the rows of the parent grid (CSS subgrid), older browsers keep the plain layout. */
+@custom-variant sg {
+  @media (width >= 48rem) {
+    @supports (grid-template-rows: subgrid) {
+      @slot;
+    }
+  }
+}
+
 :root {
   color-scheme: dark;
   --canvas: #0b0b10;
