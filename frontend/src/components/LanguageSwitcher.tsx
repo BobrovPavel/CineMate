@@ -116,15 +116,15 @@ export function LanguageSwitcher() {
               aria-selected={language.code === lang}
               onClick={() => choose(language.code)}
               className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-small ${
-                language.code === lang ? "bg-accent-soft font-semibold text-accent" : "text-ink"
-              } ${
-                index === state.active
-                  ? language.code === lang
-                    ? "bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]"
-                    : "bg-hover"
-                  : ""
+                language.code === lang
+                  ? `font-semibold text-accent ${
+                      index === state.active
+                        ? "bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]"
+                        : "bg-accent-soft"
+                    }`
+                  : `text-ink ${index === state.active ? "bg-hover" : ""}`
               }`}
-            >
+>
               <span aria-hidden="true">{language.flag}</span>
               <span>{language.label}</span>
             </li>
