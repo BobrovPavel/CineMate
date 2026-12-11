@@ -96,3 +96,14 @@ export function clearFeed(store: Store): void {
     // ignore
   }
 }
+
+/** Puts a card taken back by "Undo" at its old place (clamped); does nothing if it is shown. */
+export function restoreItem<T extends { movie: { id: number } }>(
+  current: T[],
+  item: T,
+  index: number,
+): T[] {
+  if (current.some((c) => c.movie.id === item.movie.id)) return current;
+  const at = Math.min(Math.max(index, 0), current.length);
+  return [...current.slice(0, at), item, ...current.slice(at)];
+}

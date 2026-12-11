@@ -66,10 +66,10 @@ describe("translate", () => {
   it("подставляет значения", () => {
     expect(
       translate("en")("onboarding.progress", { current: 2, total: 20 }),
-    ).toBe("2 of 20");
+    ).toBe("2 / 20");
     expect(
       translate("ru")("onboarding.progress", { current: 2, total: 20 }),
-    ).toBe("2 из 20");
+    ).toBe("2 / 20");
   });
 
   it("неизвестный плейсхолдер остаётся как есть", () => {

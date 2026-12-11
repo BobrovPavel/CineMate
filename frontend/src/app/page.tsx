@@ -11,7 +11,7 @@ export default async function Home() {
       <p className="text-lg">{t("home.lead")}</p>
       <Link
         href="/onboarding"
-        className="inline-flex min-h-12 items-center justify-center rounded-lg bg-black px-6 text-white"
+        className="inline-flex min-h-12 items-center justify-center rounded-lg bg-accent-strong px-6 text-on-accent"
       >
         {t("home.start")}
       </Link>

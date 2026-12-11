@@ -137,3 +137,47 @@ def test_merge_keeps_external_ratings(session):
     merge_movies(session, keep_id=keep.id, drop_id=drop.id)
     rows = {r.source: (r.value, r.votes) for r in session.query(ExternalRating)}
     assert rows == {"imdb": (7.0, 1), "kinopoisk": (6.5, None)}
+
+
+def test_card_ratings_ru_prefers_kinopoisk_and_imdb(session, monkeypatch):
+    from cinemate.services.ratings import card_ratings
+
+    monkeypatch.delenv("SHOW_KINOPOISK_RATING", raising=False)
+    movie = _full(session)
+    ru = card_ratings(session, [movie], "ru")[movie.id]
+    assert [r.source for r in ru] == ["kinopoisk", "imdb"]
+    assert ru[0].label == "Кинопоиск" and ru[0].url is None
+
+
+def test_card_ratings_other_languages_imdb_and_tmdb(session, monkeypatch):
+    from cinemate.services.ratings import card_ratings
+
+    monkeypatch.delenv("SHOW_KINOPOISK_RATING", raising=False)
+    movie = _full(session)
+    en = card_ratings(session, [movie], "en")[movie.id]
+    assert [(r.source, r.value) for r in en] == [("imdb", 8.3), ("tmdb", 7.9)]
+
+
+def test_card_ratings_kinopoisk_off_and_gaps(session, monkeypatch):
+    from cinemate.services.ratings import card_ratings
+
+    monkeypatch.setenv("SHOW_KINOPOISK_RATING", "off")
+    full = _full(session)
+    bare = Movie(title="Bare")
+    session.add(bare)
+    session.flush()
+    out = card_ratings(session, [full, bare], "ru")
+    assert [r.source for r in out[full.id]] == ["imdb", "tmdb"]
+    assert out[bare.id] == []
+    assert card_ratings(session, [], "ru") == {}
+
+
+def test_card_ratings_ru_without_kinopoisk_falls_back_to_imdb_and_tmdb(session, monkeypatch):
+    from cinemate.services.ratings import card_ratings
+
+    monkeypatch.delenv("SHOW_KINOPOISK_RATING", raising=False)
+    movie = _movie(session, tmdb_vote_average=7.0, tmdb_vote_count=10)
+    session.add(ExternalRating(movie_id=movie.id, source="imdb", value=6.5, votes=1))
+    session.flush()
+    out = card_ratings(session, [movie], "ru")[movie.id]
+    assert [r.source for r in out] == ["imdb", "tmdb"]

@@ -1,10 +1,17 @@
 "use client";
 
-import Link from "next/link";
+import { Heart, Undo2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
-import { CardSkeleton, MovieCard } from "@/components/MovieCard";
+import {
+  LeavingCard,
+  SwipeCard,
+  CARD_INFO_HEIGHT,
+} from "@/components/onboarding/SwipeCard";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   fetchOnboarding,
   openSession,
@@ -12,25 +19,79 @@ import {
   postRating,
   type OnboardingCard,
 } from "@/lib/api";
+import {
+  FLY_OUT_MS,
+  answerForKey,
+  answeredCount,
+  canShowEnough,
+  type Answer,
+  type AnswerKind,
+} from "@/lib/deck";
+import { DeckSession } from "@/lib/deckSession";
+import { cx } from "@/lib/cx";
 import { useT } from "@/lib/LocaleProvider";
+import type { SendOptions } from "@/lib/reactionQueue";
+import { tmdbImage } from "@/lib/tmdbImage";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 
-const MIN_RATED = 5;
 const CARDS_LIMIT = 20;
-const SWIPE_THRESHOLD = 60;
+/** How long to wait for the last answer before leaving the page anyway. */
+const LEAVE_WAIT_MS = 3000;
 
 type Status = "loading" | "ready" | "error";
+type Leaving = {
+  id: number;
+  card: OnboardingCard;
+  kind: AnswerKind;
+  dx: number;
+};
+
+function sendAnswer(answer: Answer, { keepalive }: SendOptions) {
+  return answer.kind === "not_seen"
+    ? postNotSeen(answer.movieId, keepalive)
+    : postRating(answer.movieId, answer.kind === "like" ? 1 : -1, keepalive);
+}
 
 export default function OnboardingPage() {
+  return (
+    <ToastProvider>
+      <Onboarding />
+    </ToastProvider>
+  );
+}
+
+function Onboarding() {
   const router = useRouter();
   const t = useT();
+  const toast = useToast();
+  const reducedMotion = useReducedMotion();
   const [status, setStatus] = useState<Status>("loading");
   const [cards, setCards] = useState<OnboardingCard[]>([]);
-  const [index, setIndex] = useState(0);
-  const [ratedCount, setRatedCount] = useState(0);
-  const [actionError, setActionError] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [session, setSession] = useState<DeckSession | null>(null);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
   const started = useRef(false);
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const leavingId = useRef(0);
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  // Sends one answer; a failure offers "Retry". After `keepalive` (the page is going away)
+  // nobody would see the toast, so that failure is silent.
+  const deliver = useCallback(
+    (answer: Answer, options: SendOptions): Promise<unknown> => {
+      return sendAnswer(answer, options).catch(() => {
+        if (options.keepalive) return;
+        toastRef.current.show({
+          message: tRef.current("onboarding.saveError"),
+          actionLabel: tRef.current("common.retry"),
+          onAction: () => void deliver(answer, { keepalive: false }),
+        });
+      });
+    },
+    [],
+  );
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -38,12 +99,18 @@ export default function OnboardingPage() {
       await openSession();
       const loaded = await fetchOnboarding(CARDS_LIMIT);
       setCards(loaded);
-      setIndex(0);
+      setSession(
+        new DeckSession(
+          loaded.map((c) => c.movie_id),
+          deliver,
+          rerender,
+        ),
+      );
       setStatus("ready");
     } catch {
       setStatus("error");
     }
-  }, []);
+  }, [deliver]);
 
   useEffect(() => {
     // Guard against the double effect run in dev (StrictMode) creating two sessions.
@@ -52,160 +119,265 @@ export default function OnboardingPage() {
     void load();
   }, [load]);
 
-  const finished = status === "ready" && index >= cards.length;
+  useEffect(() => {
+    if (!session) return;
+    const detach = session.attachPageHide(window);
+    return () => {
+      detach();
+      session.flushForExit();
+    };
+  }, [session]);
+
+  // Sends the last answer and waits for it (briefly), so the next page sees it.
+  const leave = useCallback(async () => {
+    if (!session || session.leaving) return;
+    await session.finish(LEAVE_WAIT_MS);
+    router.push("/recommendations");
+  }, [session, router]);
+
+  const total = cards.length;
+  const ready = status === "ready" && session !== null;
+  const deck = session?.deck;
+  const finished = ready && (total === 0 || session.finished);
+  const closing = ready && (session.leaving || finished);
+  const current = ready && !closing && deck ? cards[deck.index] : undefined;
 
   useEffect(() => {
-    if (finished) router.push("/recommendations");
-  }, [finished, router]);
-
-  const current = status === "ready" ? cards[index] : undefined;
+    if (finished) void leave();
+  }, [finished, leave]);
 
   const answer = useCallback(
-    async (kind: "like" | "dislike" | "not_seen") => {
-      if (!current || busy) return;
-      setBusy(true);
-      setActionError(false);
-      try {
-        const result =
-          kind === "not_seen"
-            ? await postNotSeen(current.movie_id)
-            : await postRating(current.movie_id, kind === "like" ? 1 : -1);
-        setRatedCount(result.rated_count);
-        setIndex((i) => i + 1);
-      } catch {
-        setActionError(true);
-      } finally {
-        setBusy(false);
+    (kind: AnswerKind, dx = 0) => {
+      if (!session) return;
+      const card = cards[session.deck.index];
+      if (!session.answer(kind) || !card) return;
+      if (!reducedMotion) {
+        const id = ++leavingId.current;
+        setLeaving({ id, card, kind, dx });
+        setTimeout(
+          () => setLeaving((l) => (l?.id === id ? null : l)),
+          FLY_OUT_MS,
+        );
       }
     },
-    [current, busy],
+    [session, cards, reducedMotion],
   );
 
-  function onTouchStart(e: React.TouchEvent) {
-    const t = e.touches[0];
-    touchStart.current = { x: t.clientX, y: t.clientY };
-  }
+  const undo = useCallback(() => {
+    if (session?.undo()) setLeaving(null);
+  }, [session]);
 
-  function onTouchEnd(e: React.TouchEvent) {
-    const start = touchStart.current;
-    touchStart.current = null;
-    if (!start) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    if (Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dx) < Math.abs(dy) * 1.5)
-      return;
-    void answer(dx > 0 ? "like" : "dislike");
-  }
+  useEffect(() => {
+    if (!current) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      const kind = answerForKey(e.key);
+      if (!kind) return;
+      e.preventDefault();
+      answer(kind);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [current, answer]);
 
-  const buttonBase =
-    "min-h-14 flex-1 rounded-xl px-3 text-base font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2";
+  const answered = deck ? answeredCount(deck) : 0;
+  const index = deck?.index ?? 0;
+  const progress = ready && total > 0 ? Math.min(index + 1, total) : 0;
+  const glowCards = ready ? cards.slice(Math.max(0, index - 1), index + 2) : [];
+  const showDeck = ready && total > 0 && (current || leaving);
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-6">
-      <header className="flex items-center justify-between text-sm text-gray-600">
-        <span aria-live="polite">
-          {status === "ready" && !finished
-            ? t("onboarding.progress", {
-                current: Math.min(index + 1, cards.length),
-                total: cards.length,
-              })
-            : " "}
-        </span>
-        <Link
-          href="/recommendations"
-          className="min-h-11 content-center underline"
-        >
-          {t("onboarding.skip")}
-        </Link>
-      </header>
+    <div className="relative isolate flex min-h-dvh flex-col overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10"
+      >
+        {glowCards.map((card) =>
+          card.poster_path ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={card.movie_id}
+              src={tmdbImage(card.poster_path, "w92")}
+              alt=""
+              className="poster-glow absolute inset-x-0 top-0 h-3/4 w-full scale-125 object-cover"
+              style={{
+                opacity:
+                  card.movie_id === current?.movie_id
+                    ? "var(--glow-opacity)"
+                    : 0,
+              }}
+            />
+          ) : null,
+        )}
+        <div className="absolute inset-0 bg-linear-to-b from-transparent to-canvas to-85%" />
+        <div className="film-grain absolute inset-0" />
+      </div>
 
-      {status === "loading" && <CardSkeleton />}
-
-      {status === "error" && (
-        <div
-          role="alert"
-          className="flex flex-col items-center gap-4 py-10 text-center"
-        >
-          <p>{t("onboarding.loadError")}</p>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="min-h-12 rounded-xl bg-black px-6 text-white"
-          >
-            {t("common.retry")}
-          </button>
-        </div>
-      )}
-
-      {status === "ready" && cards.length === 0 && (
-        <div className="flex flex-col items-center gap-4 py-10 text-center">
-          <p>{t("onboarding.done")}</p>
-          <Link
-            href="/recommendations"
-            className="inline-flex min-h-12 items-center rounded-xl bg-black px-6 text-white"
-          >
-            {t("onboarding.toRecommendations")}
-          </Link>
-        </div>
-      )}
-
-      {current && (
-        <>
-          <div
-            onTouchStart={onTouchStart}
-            onTouchEnd={onTouchEnd}
-            className="touch-pan-y"
-          >
-            <MovieCard card={current} />
-          </div>
-
-          {actionError && (
-            <div role="alert" className="text-center text-sm text-red-700">
-              {t("onboarding.saveError")}
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 pt-3 pb-6">
+        <header className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-24">
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={Undo2}
+                disabled={!session?.canUndo}
+                onClick={undo}
+                className={cx(answered === 0 && "invisible")}
+              >
+                {t("onboarding.undo")}
+              </Button>
             </div>
-          )}
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              aria-label={t("reaction.dislike")}
-              disabled={busy}
-              onClick={() => void answer("dislike")}
-              className={`${buttonBase} bg-red-100 text-red-900`}
+            <span
+              aria-live="polite"
+              className="font-display text-small font-semibold"
             >
-              {t("reaction.dislike")}
-            </button>
-            <button
-              type="button"
-              aria-label={t("reaction.notSeen")}
-              disabled={busy}
-              onClick={() => void answer("not_seen")}
-              className={`${buttonBase} bg-gray-200 text-gray-900`}
-            >
-              {t("reaction.notSeen")}
-            </button>
-            <button
-              type="button"
-              aria-label={t("reaction.like")}
-              disabled={busy}
-              onClick={() => void answer("like")}
-              className={`${buttonBase} bg-green-100 text-green-900`}
-            >
-              {t("reaction.like")}
-            </button>
+              {ready && !closing
+                ? t("onboarding.progress", { current: progress, total })
+                : " "}
+            </span>
+            <div className="flex min-w-24 justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={closing}
+                onClick={() => void leave()}
+              >
+                {t("onboarding.skip")}
+              </Button>
+            </div>
           </div>
+          <div
+            role="progressbar"
+            aria-label={t("onboarding.progress", { current: progress, total })}
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={index}
+            className="h-1 overflow-hidden rounded-full bg-surface-3"
+          >
+            <div
+              className="h-full rounded-full bg-accent transition-[width] duration-200"
+              style={{ width: total ? `${(index / total) * 100}%` : "0%" }}
+            />
+          </div>
+        </header>
 
-          {ratedCount >= MIN_RATED && (
-            <Link
-              href="/recommendations"
-              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-black px-6 text-white"
+        {status === "loading" && (
+          <div className="flex flex-1 items-center justify-center">
+            <div
+              aria-busy="true"
+              className="mx-auto w-(--w) animate-pulse rounded-xl bg-surface-2 [--w:min(360px,calc(100vw-2rem),calc((100dvh-340px)/1.5))]"
+              style={{ height: `calc(var(--w) * 1.5 + ${CARD_INFO_HEIGHT}px)` }}
             >
-              {t("onboarding.enough")}
-            </Link>
-          )}
-        </>
-      )}
-    </main>
+              <span className="sr-only">{t("common.loading")}</span>
+            </div>
+          </div>
+        )}
+
+        {status === "error" && (
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-4 py-10 text-center"
+          >
+            <p>{t("onboarding.loadError")}</p>
+            <Button variant="primary" onClick={() => void load()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        )}
+
+        {ready && closing && !leaving && (
+          <p role="status" className="py-10 text-center text-title">
+            {t("onboarding.done")}
+          </p>
+        )}
+
+        {showDeck && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3">
+            <div
+              role="group"
+              aria-label={t("onboarding.deck")}
+              className="relative w-(--w) [--w:min(360px,calc(100vw-2rem),calc((100dvh-340px)/1.5))]"
+              style={{ height: `calc(var(--w) * 1.5 + ${CARD_INFO_HEIGHT}px)` }}
+            >
+              {current &&
+                [2, 1, 0].map((depth) => {
+                  const card = cards[index + depth];
+                  return card ? (
+                    <SwipeCard
+                      key={card.movie_id}
+                      card={card}
+                      depth={depth}
+                      priority={index + depth === 0}
+                      reducedMotion={reducedMotion}
+                      onSwipe={answer}
+                    />
+                  ) : null;
+                })}
+              {leaving && (
+                <LeavingCard
+                  key={leaving.id}
+                  card={leaving.card}
+                  kind={leaving.kind}
+                  startDx={leaving.dx}
+                />
+              )}
+            </div>
+            <p
+              className={cx(
+                "text-small text-ink-3",
+                answered > 0 && "invisible",
+              )}
+              aria-hidden={answered > 0}
+            >
+              {t("onboarding.hint")}
+            </p>
+          </div>
+        )}
+
+        {current && deck && (
+          <>
+            {canShowEnough(deck) && (
+              <Button
+                variant="secondary"
+                size="lg"
+                className="self-center"
+                onClick={() => void leave()}
+              >
+                {t("onboarding.enough")}
+              </Button>
+            )}
+
+            <div className="flex items-center justify-center gap-5">
+              <IconButton
+                label={t("reaction.dislike")}
+                title={t("reaction.dislike")}
+                icon={X}
+                iconSize={28}
+                className="size-16!"
+                onClick={() => answer("dislike")}
+              />
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => answer("not_seen")}
+              >
+                {t("reaction.notSeen")}
+              </Button>
+              <IconButton
+                label={t("reaction.like")}
+                title={t("reaction.like")}
+                icon={Heart}
+                iconSize={28}
+                className="size-16! bg-accent-strong! text-on-accent"
+                onClick={() => answer("like")}
+              />
+            </div>
+          </>
+        )}
+      </main>
+    </div>
   );
 }

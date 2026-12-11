@@ -80,7 +80,7 @@ export function LanguageSwitcher() {
         aria-controls={state.open ? listId : undefined}
         aria-label={`${t("nav.language")}: ${current.name}`}
         onClick={() => dispatch({ type: "toggle", current: lang })}
-        className="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg px-2 text-sm text-gray-800"
+        className="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full px-3 text-small text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
       >
         <GlobeIcon />
         <span>{current.label}</span>
@@ -105,7 +105,7 @@ export function LanguageSwitcher() {
           aria-activedescendant={`${listId}-${LANGUAGES[state.active].code}`}
           tabIndex={-1}
           ref={listRef}
-          className="absolute right-0 z-10 mt-1 max-w-[calc(100vw-2rem)] min-w-32 rounded-lg border border-gray-200 bg-white py-1 shadow-lg outline-none"
+          className="absolute right-0 z-10 mt-1 max-w-[calc(100vw-2rem)] min-w-32 rounded-lg border border-line bg-surface-3 py-1 shadow-pop outline-none"
         >
           {LANGUAGES.map((language, index) => (
             <li
@@ -115,13 +115,13 @@ export function LanguageSwitcher() {
               lang={language.code}
               aria-selected={language.code === lang}
               onClick={() => choose(language.code)}
-              className={`flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm ${
-                language.code === lang ? "bg-black font-semibold text-white" : "text-gray-800"
+              className={`flex min-h-11 cursor-pointer items-center gap-2 px-3 text-small ${
+                language.code === lang ? "bg-accent-soft font-semibold text-accent" : "text-ink"
               } ${
                 index === state.active
                   ? language.code === lang
-                    ? "ring-2 ring-inset ring-gray-400"
-                    : "bg-gray-100"
+                    ? "ring-2 ring-inset ring-line-strong"
+                    : "bg-hover"
                   : ""
               }`}
             >

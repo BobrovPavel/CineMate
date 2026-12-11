@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  collaborativeParts,
   collectionLine,
   explainCollaborative,
   explainNextPart,
@@ -120,5 +121,21 @@ describe("collectionLine", () => {
       "Серия «Гарри Поттер» · 2 фильма",
     );
     expect(collectionLine("en", "Saga", 1)).toBe("Saga Collection · 1 film");
+  });
+});
+
+describe("collaborativeParts", () => {
+  it("splits the line, the accent part and the detail", () => {
+    expect(collaborativeParts("en", 12, ["Dune", "Arrival"])).toEqual({
+      lead: "Liked by 12 people with similar taste",
+      accent: "12 people",
+      detail: "they also rated «Dune» and «Arrival» highly",
+    });
+  });
+
+  it("has no detail without titles and agrees the noun in Russian", () => {
+    const parts = collaborativeParts("ru", 1, []);
+    expect(parts.detail).toBeNull();
+    expect(parts.accent).toBe("1 человеку");
   });
 });

@@ -99,7 +99,7 @@ export default function ProfilePage() {
     <main className="mx-auto w-full max-w-2xl px-4 py-6">
       <h1 className="mb-4 text-2xl font-semibold">{t("profile.title")}</h1>
 
-      <section className="mb-4 flex flex-col gap-2 rounded-xl bg-gray-100 p-3 text-sm">
+      <section className="mb-4 flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
         {confirming ? (
           <div
             role="alertdialog"
@@ -112,7 +112,7 @@ export default function ProfilePage() {
                 type="button"
                 disabled={restarting}
                 onClick={() => void restart()}
-                className="min-h-11 rounded-xl bg-black px-4 text-white disabled:opacity-50"
+                className="min-h-11 rounded-xl bg-accent-strong px-4 text-on-accent disabled:opacity-50"
               >
                 {t("profile.restart")}
               </button>
@@ -120,7 +120,7 @@ export default function ProfilePage() {
                 type="button"
                 disabled={restarting}
                 onClick={() => setConfirming(false)}
-                className="min-h-11 rounded-xl bg-gray-200 px-4 text-gray-900 disabled:opacity-50"
+                className="min-h-11 rounded-xl bg-surface-3 px-4 text-ink disabled:opacity-50"
               >
                 {t("profile.restartCancel")}
               </button>
@@ -131,7 +131,7 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              className="min-h-11 rounded-xl bg-gray-200 px-4 text-gray-900"
+              className="min-h-11 rounded-xl bg-surface-3 px-4 text-ink"
             >
               {t("profile.restart")}
             </button>
@@ -144,7 +144,7 @@ export default function ProfilePage() {
       {message && (
         <div
           role="alert"
-          className="mb-4 rounded-xl bg-red-100 p-3 text-sm text-red-900"
+          className="mb-4 rounded-xl bg-danger-soft p-3 text-sm text-danger"
         >
           {message}
         </div>
@@ -154,10 +154,10 @@ export default function ProfilePage() {
         <ul className="flex flex-col gap-3" aria-busy="true">
           {Array.from({ length: 5 }, (_, i) => (
             <li key={i} className="flex animate-pulse gap-3">
-              <div className="h-24 w-16 shrink-0 rounded-lg bg-gray-200" />
+              <div className="h-24 w-16 shrink-0 rounded-lg bg-surface-2" />
               <div className="flex flex-1 flex-col gap-2 py-2">
-                <div className="h-5 w-2/3 rounded bg-gray-200" />
-                <div className="h-4 w-1/3 rounded bg-gray-200" />
+                <div className="h-5 w-2/3 rounded bg-surface-2" />
+                <div className="h-4 w-1/3 rounded bg-surface-2" />
               </div>
             </li>
           ))}
@@ -174,7 +174,7 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => void load()}
-            className="min-h-12 rounded-xl bg-black px-6 text-white"
+            className="min-h-12 rounded-xl bg-accent-strong px-6 text-on-accent"
           >
             {t("common.retry")}
           </button>
@@ -186,7 +186,7 @@ export default function ProfilePage() {
           <p>{t("profile.empty")}</p>
           <Link
             href="/onboarding"
-            className="min-h-12 rounded-xl bg-black px-6 py-3 text-white"
+            className="min-h-12 rounded-xl bg-accent-strong px-6 py-3 text-on-accent"
           >
             {t("profile.rate")}
           </Link>
@@ -208,7 +208,7 @@ export default function ProfilePage() {
                   href={`/movies/${item.movie_id}`}
                   aria-label={primary}
                   tabIndex={-1}
-                  className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-gray-200"
+                  className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2"
                 >
                   {item.poster_path ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -220,7 +220,7 @@ export default function ProfilePage() {
                     />
                   ) : (
                     <div
-                      className="flex h-full w-full items-center justify-center p-1 text-center text-xs text-gray-500"
+                      className="flex h-full w-full items-center justify-center p-1 text-center text-xs text-ink-3"
                       role="img"
                       aria-label={t("poster.missing")}
                     >
@@ -233,13 +233,13 @@ export default function ProfilePage() {
                     <Link href={`/movies/${item.movie_id}`}>{primary}</Link>
                   </h2>
                   {secondary && (
-                    <p className="text-sm break-words text-gray-600">
+                    <p className="text-sm break-words text-ink-2">
                       ({secondary})
                     </p>
                   )}
-                  {meta && <p className="text-sm text-gray-600">{meta}</p>}
+                  {meta && <p className="text-sm text-ink-2">{meta}</p>}
                   <p
-                    className={`text-sm font-medium ${liked ? "text-green-800" : "text-red-800"}`}
+                    className={`text-sm font-medium ${liked ? "text-accent" : "text-rose"}`}
                   >
                     {liked ? t("reaction.like") : t("reaction.dislike")}
                   </p>
@@ -252,7 +252,7 @@ export default function ProfilePage() {
                     title: primary,
                     value: liked ? t("reaction.dislike") : t("reaction.like"),
                   })}
-                  className="min-h-11 shrink-0 rounded-xl bg-gray-200 px-3 text-sm text-gray-900 disabled:opacity-50"
+                  className="min-h-11 shrink-0 rounded-xl bg-surface-3 px-3 text-sm text-ink disabled:opacity-50"
                 >
                   {liked ? t("reaction.dislike") : t("reaction.like")}
                 </button>

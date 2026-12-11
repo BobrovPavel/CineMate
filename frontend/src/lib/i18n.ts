@@ -6,9 +6,9 @@ const ru = {
     "Рекомендации фильмов по вашему вкусу: пара минут онбординга — и список с объяснением.",
 
   "nav.label": "Основная навигация",
-  "nav.recommendations": "Подборка",
+  "nav.recommendations": "Для вас",
   "nav.search": "Поиск",
-  "nav.profile": "Мои оценки",
+  "nav.profile": "Профиль",
   "nav.language": "Язык интерфейса",
 
   "footer.data": "Данные о фильмах и оценках —",
@@ -20,6 +20,18 @@ const ru = {
     "Ответим на вопрос, что посмотреть сегодня: пара минут онбординга — и список из 10–20 фильмов с объяснением.",
   "home.start": "Начать",
 
+  "ui.close": "Закрыть",
+  "ui.clear": "Очистить",
+  "ui.search": "Поиск",
+  "ui.searchPlaceholder": "Фильм или сериал",
+  "ui.undo": "Отменить",
+  "ui.moreLines": "Показать полностью",
+  "ui.actions": "Реакции",
+  "ui.seriesBadge": "Сериал",
+  "ui.errorTitle": "Что-то пошло не так",
+  "ui.explainAlso": "они же высоко оценили {titles}",
+  "reaction.seenShort": "Смотрел",
+  "reaction.hide": "Скрыть",
   "common.loading": "Загрузка…",
   "common.retry": "Повторить",
   "poster.alt": "Постер фильма «{title}»",
@@ -32,16 +44,21 @@ const ru = {
   "reaction.watched": "Уже смотрел",
   "reaction.notInterested": "Не интересует",
 
-  "onboarding.progress": "{current} из {total}",
+  "onboarding.progress": "{current} / {total}",
   "onboarding.skip": "Пропустить",
   "onboarding.loadError":
     "Не удалось загрузить карточки. Проверьте соединение и попробуйте ещё раз.",
-  "onboarding.done": "Карточки закончились.",
+  "onboarding.done": "Готово! Собираем подборку…",
   "onboarding.toRecommendations": "Перейти к рекомендациям",
-  "onboarding.saveError": "Не удалось сохранить ответ. Нажмите кнопку ещё раз.",
-  "onboarding.enough": "Хватит, покажи рекомендации",
+  "onboarding.saveError": "Не удалось сохранить ответ. Проверьте интернет и нажмите «Повторить».",
+  "onboarding.enough": "Хватит, покажи подборку",
+  "onboarding.undo": "Вернуть",
+  "onboarding.hint": "Свайп вправо — нравится, влево — нет",
+  "onboarding.likeLabel": "НРАВИТСЯ",
+  "onboarding.nopeLabel": "НЕТ",
+  "onboarding.deck": "Колода карточек",
 
-  "recommendations.title": "Рекомендации",
+  "recommendations.title": "Для вас",
   "recommendations.fallback":
     "Пока это просто популярное — оцените ещё несколько фильмов, и подборка станет точнее.",
   "recommendations.rateMore": "Оценить фильмы",
@@ -58,6 +75,15 @@ const ru = {
   "recommendations.buttonLabel": "{action}: {title}",
   "recommendations.showMore": "Показать больше",
   "recommendations.showLess": "Свернуть",
+
+  "feed.basedOn": "Подобрано по {n} {ratings}",
+  "feed.toastLike": "Нравится: «{title}»",
+  "feed.toastDislike": "Не нравится: «{title}»",
+  "feed.toastWatched": "Смотрел: «{title}»",
+  "feed.toastHide": "Скрыли «{title}»",
+  "feed.undoLate": "Реакция уже сохранена",
+  "feed.endTitle": "Пока всё",
+  "feed.endText": "Это все рекомендации на сейчас. Обновите подборку или оцените ещё фильмы.",
 
   "explain.liked": "Понравилось {n} {people} с похожим вкусом",
   "explain.also": "; они же высоко оценили {titles}",
@@ -149,6 +175,9 @@ const ru = {
   "movie.scrollRight": "Прокрутить вправо",
   "movie.reactions": "Ваша реакция",
   "movie.saveError": "Не удалось сохранить реакцию. Попробуйте ещё раз.",
+  "movie.why": "Почему вам",
+  "movie.more": "Ещё",
+  "movie.less": "Свернуть",
 } as const;
 
 export type MessageKey = keyof typeof ru;
@@ -161,7 +190,7 @@ const en: Record<MessageKey, string> = {
   "nav.label": "Main navigation",
   "nav.recommendations": "For you",
   "nav.search": "Search",
-  "nav.profile": "My ratings",
+  "nav.profile": "Profile",
   "nav.language": "Interface language",
 
   "footer.data": "Movie data and ratings —",
@@ -173,6 +202,18 @@ const en: Record<MessageKey, string> = {
     "We answer what to watch today: a couple of minutes of onboarding, then a list of 10–20 movies with explanations.",
   "home.start": "Start",
 
+  "ui.close": "Close",
+  "ui.clear": "Clear",
+  "ui.search": "Search",
+  "ui.searchPlaceholder": "Movie or series",
+  "ui.undo": "Undo",
+  "ui.moreLines": "Show all",
+  "ui.actions": "Reactions",
+  "ui.seriesBadge": "Series",
+  "ui.errorTitle": "Something went wrong",
+  "ui.explainAlso": "they also rated {titles} highly",
+  "reaction.seenShort": "Watched",
+  "reaction.hide": "Hide",
   "common.loading": "Loading…",
   "common.retry": "Retry",
   "poster.alt": "Poster of “{title}”",
@@ -185,16 +226,21 @@ const en: Record<MessageKey, string> = {
   "reaction.watched": "Already seen",
   "reaction.notInterested": "Not interested",
 
-  "onboarding.progress": "{current} of {total}",
+  "onboarding.progress": "{current} / {total}",
   "onboarding.skip": "Skip",
   "onboarding.loadError":
     "Could not load the cards. Check your connection and try again.",
-  "onboarding.done": "No more cards.",
+  "onboarding.done": "Done! Building your picks…",
   "onboarding.toRecommendations": "Go to recommendations",
-  "onboarding.saveError": "Could not save your answer. Press the button again.",
-  "onboarding.enough": "Enough, show recommendations",
+  "onboarding.saveError": "Could not save your answer. Check your connection and press Retry.",
+  "onboarding.enough": "Enough, show my picks",
+  "onboarding.undo": "Undo",
+  "onboarding.hint": "Swipe right to like, left to pass",
+  "onboarding.likeLabel": "LIKE",
+  "onboarding.nopeLabel": "NOPE",
+  "onboarding.deck": "Card deck",
 
-  "recommendations.title": "Recommendations",
+  "recommendations.title": "For you",
   "recommendations.fallback":
     "For now these are just popular movies — rate a few more and the list will get more accurate.",
   "recommendations.rateMore": "Rate movies",
@@ -210,6 +256,15 @@ const en: Record<MessageKey, string> = {
   "recommendations.buttonLabel": "{action}: {title}",
   "recommendations.showMore": "Show more",
   "recommendations.showLess": "Show less",
+
+  "feed.basedOn": "Picked from {n} {ratings}",
+  "feed.toastLike": "Liked: “{title}”",
+  "feed.toastDislike": "Disliked: “{title}”",
+  "feed.toastWatched": "Watched: “{title}”",
+  "feed.toastHide": "Hidden “{title}”",
+  "feed.undoLate": "The reaction is already saved",
+  "feed.endTitle": "That’s all for now",
+  "feed.endText": "These are all the picks for now. Refresh the list or rate more movies.",
 
   "explain.liked": "Liked by {n} {people} with similar taste",
   "explain.also": "; they also rated {titles} highly",
@@ -300,6 +355,9 @@ const en: Record<MessageKey, string> = {
   "movie.scrollRight": "Scroll right",
   "movie.reactions": "Your reaction",
   "movie.saveError": "Could not save your reaction. Please try again.",
+  "movie.why": "Why you",
+  "movie.more": "More",
+  "movie.less": "Less",
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { ru, en };
@@ -321,6 +379,10 @@ export const PLURALS = {
   people: {
     ru: { one: "человеку", other: "людям" },
     en: { one: "person", other: "people" },
+  },
+  rating: {
+    ru: { one: "оценке", other: "оценкам" },
+    en: { one: "rating", other: "ratings" },
   },
   season: {
     ru: { one: "сезон", few: "сезона", many: "сезонов", other: "сезона" },

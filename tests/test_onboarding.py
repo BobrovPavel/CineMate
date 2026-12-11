@@ -1,5 +1,6 @@
 import pytest
 from scipy.sparse import csr_matrix
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from cinemate.db.matrix_store import MatrixStore
@@ -93,3 +94,85 @@ def test_onboarding_does_not_load_movies_outside_pool(factory):
         loaded = {m.id for m in s.identity_map.values() if isinstance(m, Movie)}
     assert len(movies) == 2
     assert loaded == {m.id for m in movies}
+
+
+def _seed_varied(s, n_movies=40, n_users=12):
+    s.add_all(User(id=u) for u in range(1, n_users + 2))
+    s.add_all(Movie(id=m, title=f"m{m}", genres=[f"g{m % 4}"]) for m in range(1, n_movies + 1))
+    s.flush()
+    from cinemate.db.models import Genre, MovieGenre
+
+    s.add_all(Genre(id=g, name_en=f"g{g}", name_ru=f"g{g}") for g in range(1, 5))
+    s.flush()
+    s.add_all(MovieGenre(movie_id=m, genre_id=m % 4 + 1) for m in range(1, n_movies + 1))
+    for u in range(1, n_users + 1):
+        for m in range(1, n_movies + 1):
+            if (u * m) % 3 == 0 or m <= u:
+                s.add(Rating(user_id=u, movie_id=m, value=1 if (u + m * m) % 5 < 3 else -1))
+    s.commit()
+
+
+def _legacy(session, store, user, n):
+    from cinemate.db.features import genre_ids_by_movie
+
+    r = store.get(user.pool)
+    done = set(session.scalars(select(Rating.movie_id).where(Rating.user_id == user.id)))
+    done |= set(session.scalars(select(SeenMark.movie_id).where(SeenMark.user_id == user.id)))
+    g = genre_ids_by_movie(session, r.movie_ids)
+    genres = [g.get(m, []) for m in r.movie_ids]
+    exclude = {i for i, m in enumerate(r.movie_ids) if m in done}
+    return [r.movie_ids[i] for i in pick_onboarding_movies(r.matrix, genres, n=n, exclude=exclude)]
+
+
+def test_cached_path_matches_pick_onboarding_movies(factory):
+    with factory() as s:
+        _seed_varied(s)
+        s.add(SeenMark(user_id=13, movie_id=3, type="watched"))
+        s.commit()
+    store = MatrixStore(factory)
+    with factory() as s:
+        for uid in (1, 5, 11, 13):
+            user = s.get(User, uid)
+            got = [m.id for m in onboarding_for_user(s, store, user, n=15)]
+            assert got == _legacy(s, store, user, 15)
+            assert got
+
+
+def test_candidates_recomputed_after_rebuild(factory):
+    with factory() as s:
+        _seed_varied(s)
+    store = MatrixStore(factory)
+    with factory() as s:
+        user = s.get(User, 13)
+        before = [m.id for m in onboarding_for_user(s, store, user, n=10)]
+        s.query(Rating).filter(Rating.movie_id == before[0]).delete()
+        s.commit()
+        store.rebuild_now()
+        after = [m.id for m in onboarding_for_user(s, store, user, n=10)]
+        assert after == _legacy(s, store, user, 10)
+        assert before[0] not in after
+
+
+def test_repeat_request_makes_no_genre_or_bulk_queries(factory):
+    from sqlalchemy import event
+
+    with factory() as s:
+        _seed_varied(s)
+    store = MatrixStore(factory)
+    statements: list[tuple[str, object]] = []
+    engine = factory.kw["bind"]
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append((statement, parameters))
+
+    with factory() as s:
+        user = s.get(User, 13)
+        onboarding_for_user(s, store, user, n=10)
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            onboarding_for_user(s, store, user, n=10)
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+    assert statements
+    assert not any("movie_genres" in st for st, _ in statements)
+    assert all(len(p) < 100 for _, p in statements)
