@@ -105,7 +105,7 @@ export function LanguageSwitcher() {
           aria-activedescendant={`${listId}-${LANGUAGES[state.active].code}`}
           tabIndex={-1}
           ref={listRef}
-          className="absolute right-0 z-10 mt-1 max-w-[calc(100vw-2rem)] min-w-32 rounded-lg border border-line bg-surface-3 py-1 shadow-pop outline-none"
+          className="absolute right-0 z-10 mt-1 max-w-[calc(100vw-2rem)] min-w-32 rounded-lg border border-line bg-surface-3 p-1 shadow-pop outline-none"
         >
           {LANGUAGES.map((language, index) => (
             <li
@@ -115,12 +115,12 @@ export function LanguageSwitcher() {
               lang={language.code}
               aria-selected={language.code === lang}
               onClick={() => choose(language.code)}
-              className={`flex min-h-11 cursor-pointer items-center gap-2 px-3 text-small ${
+              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-small ${
                 language.code === lang ? "bg-accent-soft font-semibold text-accent" : "text-ink"
               } ${
                 index === state.active
                   ? language.code === lang
-                    ? "ring-2 ring-inset ring-line-strong"
+                    ? "bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]"
                     : "bg-hover"
                   : ""
               }`}

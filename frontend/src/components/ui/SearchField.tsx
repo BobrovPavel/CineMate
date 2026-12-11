@@ -18,7 +18,7 @@ export function SearchField({ value, onValueChange, placeholder, className, ...r
     <div
       role="search"
       className={cx(
-        "flex h-12 items-center gap-2 rounded-full border border-transparent bg-surface-2 pr-1 pl-4 text-ink-3 transition-colors duration-150 focus-within:border-accent",
+        "flex h-12 items-center gap-2 rounded-full border border-transparent bg-surface-2 pr-1 pl-4 text-ink-3 transition-colors duration-150 focus-within:ring-2 focus-within:ring-accent",
         className,
       )}
     >
