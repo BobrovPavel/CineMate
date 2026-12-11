@@ -97,6 +97,7 @@ def test_search_results_language_and_shape(client, tmdb):
         "poster_path": "/l.jpg",
         "movie_id": None,
         "user_value": None,
+        "ratings": [],
     }
     client.get("/api/search", params={"q": "other"}, headers={"Accept-Language": "en-US"})
     assert tmdb.searches[-1][1] == "en-US"
@@ -113,6 +114,19 @@ def test_search_marks_catalog_movie_and_rating_by_type(client, app):
     assert (first["movie_id"], first["user_value"]) == (movie_id, -1)
     # same tmdb_id but another type is another work
     assert (second["movie_id"], second["user_value"]) == (None, None)
+
+
+def test_search_gives_ratings_of_catalog_movies(client, app):
+    with app.state.session_factory() as s:
+        movie = Movie(
+            title="L", tmdb_type="movie", tmdb_id=10, tmdb_vote_average=7.5, tmdb_vote_count=100
+        )
+        s.add(movie)
+        s.commit()
+    first, second = client.get("/api/search", params={"q": "leviathan"}).json()
+    assert [r["source"] for r in first["ratings"]] == ["tmdb"]
+    assert first["ratings"][0]["value"] == 7.5
+    assert second["ratings"] == []
 
 
 def test_search_is_cached(client, tmdb):

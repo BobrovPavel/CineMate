@@ -1,0 +1,108 @@
+"use client";
+
+import { Heart, ThumbsDown } from "lucide-react";
+import Link from "next/link";
+
+import { IconButton } from "@/components/ui/IconButton";
+import { Poster } from "@/components/ui/Poster";
+import { RatingBadge } from "@/components/ui/RatingBadge";
+import type { FeedRating } from "@/lib/api";
+import { cx } from "@/lib/cx";
+import { cardRatings, ratingSource } from "@/lib/feedCard";
+import { useLocale, useT } from "@/lib/LocaleProvider";
+
+type MovieRowProps = {
+  title: string;
+  /** Original title under the main one. */
+  secondaryTitle?: string | null;
+  posterPath: string | null;
+  kind: "movie" | "tv";
+  meta: string;
+  ratings: FeedRating[];
+  /** Link to the movie page; `onOpen` runs first (a TMDB result is added to the catalog on open). */
+  href: string;
+  onOpen?: (event: React.MouseEvent) => void;
+  value: 1 | -1 | null;
+  disabled?: boolean;
+  onLike: () => void;
+  onDislike: () => void;
+  className?: string;
+};
+
+/** The `compact` movie card of search (DESIGN.md sections 11 and 18.4): rating under the meta, like and dislike on the right. */
+export function MovieRow({
+  title,
+  secondaryTitle,
+  posterPath,
+  kind,
+  meta,
+  ratings,
+  href,
+  onOpen,
+  value,
+  disabled,
+  onLike,
+  onDislike,
+  className,
+}: MovieRowProps) {
+  const lang = useLocale();
+  const t = useT();
+  const shown = cardRatings(ratings);
+  return (
+    <article
+      aria-label={title}
+      className={cx(
+        "flex min-h-22 min-w-0 items-center gap-3 border-b border-line py-2",
+        className,
+      )}
+    >
+      <Link
+        href={href}
+        onClick={onOpen}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="block w-12 shrink-0"
+      >
+        <Poster path={posterPath} title={title} kind={kind} decorative width={48} />
+      </Link>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <h2 className="line-clamp-2 text-body font-semibold break-words text-ink">
+          <Link href={href} onClick={onOpen} title={title}>
+            {title}
+          </Link>
+        </h2>
+        {secondaryTitle && (
+          <p className="truncate text-small text-ink-2" title={secondaryTitle}>
+            {secondaryTitle}
+          </p>
+        )}
+        {meta && <p className="text-small text-ink-2">{meta}</p>}
+        {shown.length > 0 && (
+          <div className="flex flex-wrap gap-x-3">
+            {shown.map((r) => (
+              <RatingBadge key={r.source} source={ratingSource(r, lang)} value={r.value} />
+            ))}
+          </div>
+        )}
+      </div>
+      <div role="group" aria-label={title} className="flex shrink-0 gap-1">
+        <IconButton
+          label={`${t("reaction.like")}: «${title}»`}
+          icon={Heart}
+          pressed={value === 1}
+          disabled={disabled}
+          onClick={onLike}
+          className={value === 1 ? "bg-accent-soft" : undefined}
+        />
+        <IconButton
+          label={`${t("reaction.dislike")}: «${title}»`}
+          icon={ThumbsDown}
+          pressed={value === -1}
+          disabled={disabled}
+          onClick={onDislike}
+          className={value === -1 ? "bg-rose-soft text-rose!" : undefined}
+        />
+      </div>
+    </article>
+  );
+}

@@ -23,6 +23,7 @@ class ProfileItem(BaseModel):
     year: int | None
     poster_path: str | None
     value: int
+    genres: list[str]
 
 
 class OnboardingCard(BaseModel):
@@ -180,6 +181,7 @@ class SearchResultOut(BaseModel):
     poster_path: str | None
     movie_id: int | None
     user_value: int | None
+    ratings: list[RatingSourceOut]
 
 
 class ResolveIn(BaseModel):

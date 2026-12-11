@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Heart, ThumbsDown } from "lucide-react";
 import Link from "next/link";
 
 import {
@@ -9,7 +10,6 @@ import {
   fetchCategoryPrefs,
   postCategoryPref,
   postRating,
-  TMDB_IMAGE_BASE,
   type CategoryMovie,
   type CategoryPref,
 } from "@/lib/api";
@@ -22,6 +22,10 @@ import {
   withRatingChange,
   withShow,
 } from "@/lib/categories";
+import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { IconButton } from "@/components/ui/IconButton";
+import { Poster } from "@/components/ui/Poster";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { displayTitle } from "@/lib/titles";
 
@@ -147,56 +151,58 @@ export function HiddenCategoriesSection() {
   if (prefs === null && message === null) return null;
 
   return (
-    <section
-      aria-labelledby="hidden-categories-title"
-      className="mb-4 flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm"
-    >
-      <h2 id="hidden-categories-title" className="text-base font-semibold">
+    <section aria-labelledby="hidden-categories-title" className="mt-10 flex flex-col gap-3">
+      <h2 id="hidden-categories-title" className="text-title font-semibold text-ink">
         {t("categories.title")}
       </h2>
-      <p className="text-ink-2">{t("categories.hint")}</p>
+      <p className="text-small text-ink-2">{t("categories.hint")}</p>
       {message && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="rounded-md bg-danger-soft p-3 text-small text-danger">
           {message}
         </p>
       )}
-      {prefs !== null && prefs.length === 0 && <p>{t("categories.empty")}</p>}
+      {prefs !== null && prefs.length === 0 && (
+        <p className="text-small text-ink-2">{t("categories.empty")}</p>
+      )}
       {prefs !== null && prefs.length > 0 && (
         <ul className="flex flex-col gap-2">
           {prefs.map((c) => (
-            <li key={categoryId(c)} className="min-w-0">
-              <details
-                onToggle={(e) =>
-                  onToggleOpen(c, (e.currentTarget as HTMLDetailsElement).open)
-                }
-              >
-                <summary className="flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-3">
-                  <span className="min-w-0 break-words">
-                    {c.name} — {categoryCount(locale, c)} ({stateLabel(c)})
-                  </span>
-                </summary>
-                <MovieList
-                  state={
-                    lists[categoryId(c)] ?? lists[`${categoryId(c)}:error`]
+            <li key={categoryId(c)} className="min-w-0 rounded-lg border border-line bg-surface">
+              <div className="flex min-w-0 items-center gap-2 p-2 pl-3">
+                <details
+                  className="min-w-0 flex-1"
+                  onToggle={(e) =>
+                    onToggleOpen(c, (e.currentTarget as HTMLDetailsElement).open)
                   }
-                  category={c}
-                  pending={ratingPending}
-                  onChange={(m) => void changeRating(c, m)}
-                />
-              </details>
-              <button
-                type="button"
-                disabled={pending.has(categoryId(c))}
-                aria-label={
-                  c.show
-                    ? t("categories.hideLabel", { name: c.name })
-                    : t("categories.showLabel", { name: c.name })
-                }
-                onClick={() => void toggle(c)}
-                className="mt-1 min-h-11 rounded-xl bg-surface-3 px-3 text-ink disabled:opacity-50"
-              >
-                {c.show ? t("categories.hide") : t("categories.show")}
-              </button>
+                >
+                  <summary className="flex min-h-11 min-w-0 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1">
+                    <Chip selected={c.show}>{c.name}</Chip>
+                    <span className="min-w-0 text-small break-words text-ink-2">
+                      {categoryCount(locale, c)} · {stateLabel(c)}
+                    </span>
+                  </summary>
+                  <MovieList
+                    state={lists[categoryId(c)] ?? lists[`${categoryId(c)}:error`]}
+                    category={c}
+                    pending={ratingPending}
+                    onChange={(m) => void changeRating(c, m)}
+                  />
+                </details>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={pending.has(categoryId(c))}
+                  aria-label={
+                    c.show
+                      ? t("categories.hideLabel", { name: c.name })
+                      : t("categories.showLabel", { name: c.name })
+                  }
+                  onClick={() => void toggle(c)}
+                  className="shrink-0 self-start"
+                >
+                  {c.show ? t("categories.hide") : t("categories.show")}
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
@@ -245,46 +251,35 @@ function MovieList({
           <li key={m.movie_id} className="flex min-w-0 items-center gap-3">
             <Link
               href={`/movies/${m.movie_id}`}
-              aria-label={primary}
               tabIndex={-1}
-              className="block h-16 w-11 shrink-0 overflow-hidden rounded bg-surface-2"
+              aria-hidden="true"
+              className="block w-10 shrink-0"
             >
-              {m.poster_path && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={`${TMDB_IMAGE_BASE}${m.poster_path}`}
-                  alt={t("poster.alt", { title: primary })}
-                  className="h-full w-full object-cover"
-                  loading="lazy"
-                />
-              )}
+              <Poster path={m.poster_path} title={primary} decorative width={40} />
             </Link>
             <div className="flex min-w-0 flex-1 flex-col">
               <Link
                 href={`/movies/${m.movie_id}`}
-                className="font-semibold break-words"
+                className="font-semibold break-words text-ink"
               >
                 {primary}
               </Link>
-              <span className="text-ink-2">
+              <span className="text-small text-ink-2">
                 {m.year ? `${m.year} · ` : ""}
                 <span className={liked ? "text-accent" : "text-rose"}>
                   {liked ? t("reaction.like") : t("reaction.dislike")}
                 </span>
               </span>
             </div>
-            <button
-              type="button"
+            <IconButton
+              icon={liked ? ThumbsDown : Heart}
               disabled={pending.has(`${categoryId(category)}:${m.movie_id}`)}
               onClick={() => onChange(m)}
-              aria-label={t("profile.changeTo", {
+              label={t("profile.changeTo", {
                 title: primary,
                 value: liked ? t("reaction.dislike") : t("reaction.like"),
               })}
-              className="min-h-11 shrink-0 rounded-xl bg-surface-3 px-3 text-ink disabled:opacity-50"
-            >
-              {liked ? t("reaction.dislike") : t("reaction.like")}
-            </button>
+            />
           </li>
         );
       })}

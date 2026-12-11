@@ -142,12 +142,15 @@ def me(
 
 @router.get("/profile", response_model=list[ProfileItem])
 def profile(
+    request: Request,
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
 ) -> list[ProfileItem]:
-    """Ratings of the current user, newest first."""
+    """Ratings of the current user, newest first; genres in the request language."""
     items = []
-    for rating in reversed(get_ratings(session, user)):
+    ratings = list(reversed(get_ratings(session, user)))
+    genres = _genre_names(session, request, [r.movie_id for r in ratings])
+    for rating in ratings:
         movie = session.get(Movie, rating.movie_id)
         if movie is None:
             continue
@@ -159,6 +162,7 @@ def profile(
                 year=movie.year,
                 poster_path=movie.poster_path,
                 value=rating.value,
+                genres=genres.get(movie.id, []),
             )
         )
     return items
@@ -481,6 +485,12 @@ def search(
             )
     except TmdbError as exc:
         raise HTTPException(status_code=502, detail="ошибка TMDB") from exc
+    language_code = language_from_request(request)
+    ids = [r.movie_id for r in results if r.movie_id is not None]
+    movies = (
+        {m.id: m for m in session.scalars(select(Movie).where(Movie.id.in_(ids)))} if ids else {}
+    )
+    ratings = card_ratings(session, list(movies.values()), language_code)
     return [
         SearchResultOut(
             tmdb_type=r.item.tmdb_type,
@@ -491,6 +501,7 @@ def search(
             poster_path=r.item.poster_path,
             movie_id=r.movie_id,
             user_value=r.user_value,
+            ratings=[RatingSourceOut(**vars(x)) for x in ratings.get(r.movie_id, [])],
         )
         for r in results
     ]
