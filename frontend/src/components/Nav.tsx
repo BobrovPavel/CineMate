@@ -6,8 +6,10 @@ import { usePathname } from "next/navigation";
 
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useT } from "@/lib/LocaleProvider";
 import type { MessageKey } from "@/lib/i18n";
+import type { Theme } from "@/lib/theme";
 import { isReturning, useRatedCount } from "@/lib/useRatedCount";
 
 const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
@@ -18,7 +20,7 @@ const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
 
 /** Onboarding is a focus mode (no navigation); the home page shows only logo and language
  *  until the visitor has ratings (DESIGN.md section 18.6). */
-export function Nav() {
+export function Nav({ theme }: { theme: Theme }) {
   const pathname = usePathname();
   const t = useT();
   const rated = useRatedCount();
@@ -57,7 +59,10 @@ export function Nav() {
               </ul>
             </nav>
           )}
-          <LanguageSwitcher />
+          <div className="flex shrink-0 items-center gap-1">
+            <ThemeSwitcher initial={theme} />
+            <LanguageSwitcher />
+          </div>
         </div>
       </header>
       {withLinks && (

@@ -81,6 +81,46 @@
   --glow-opacity: 0.25;
 }
 
+/* "Same as system": the light tokens again, only while the system asks for light.
+   Keep in sync with [data-theme="light"] above. */
+@media (prefers-color-scheme: light) {
+  [data-theme="system"] {
+    color-scheme: light;
+    --canvas: #f6f6f9;
+    --surface: #ffffff;
+    --surface-2: #efeff4;
+    --surface-3: #e4e4ec;
+    --line: rgb(18 18 25 / 0.08);
+    --line-strong: rgb(18 18 25 / 0.16);
+    --ink: #121219;
+    --ink-2: #555567;
+    --ink-3: #66667a;
+    --accent: #5b46e5;
+    --accent-strong: #5b46e5;
+    --on-accent: #ffffff;
+    --accent-soft: rgb(91 70 229 / 0.1);
+    --rose: #c5303f;
+    --rose-soft: rgb(197 48 63 / 0.1);
+    --rating-high: #137038;
+    --rating-mid: #555567;
+    --rating-low: #bc2737;
+    --success: #137038;
+    --success-soft: rgb(19 112 56 / 0.1);
+    --warning: #8a5800;
+    --warning-soft: rgb(138 88 0 / 0.1);
+    --danger: #bc2737;
+    --danger-soft: rgb(188 39 55 / 0.1);
+    --hover: rgb(18 18 25 / 0.04);
+    --glass: rgb(246 246 249 / 0.72);
+    --on-image: #f3f3f7;
+    --image-shade: rgb(0 0 0 / 0.85);
+    --scrim: rgb(0 0 0 / 0.4);
+    --pop-shadow: 0 8px 24px rgb(18 18 25 / 0.12);
+    --hover-shadow: 0 12px 32px rgb(18 18 25 / 0.16);
+    --glow-opacity: 0.25;
+  }
+}
+
 @theme inline {
   --color-*: initial;
 
