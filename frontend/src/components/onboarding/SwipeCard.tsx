@@ -13,14 +13,17 @@ import {
 } from "@/lib/deck";
 import { cx } from "@/lib/cx";
 import { useLocale, useT } from "@/lib/LocaleProvider";
-import { displayTitle } from "@/lib/titles";
+import { displayGenres, displayTitle } from "@/lib/titles";
 
 export const CARD_INFO_HEIGHT = 76;
 const POSTER_WIDTH = 360;
 
 function CardFace({ card, priority }: { card: OnboardingCard; priority: boolean }) {
-  const { primary, secondary } = displayTitle(card, useLocale());
-  const meta = [card.year, card.genres.slice(0, 3).join(", ")].filter(Boolean).join(" · ");
+  const locale = useLocale();
+  const { primary, secondary } = displayTitle(card, locale);
+  const meta = [card.year, displayGenres(card, locale).slice(0, 3).join(", ")]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
       <Poster

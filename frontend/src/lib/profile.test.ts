@@ -14,6 +14,12 @@ const item = (id: number, value: 1 | -1, genres: string[] = []): ProfileItem => 
 });
 
 describe("profileStats", () => {
+  it("любимый жанр на языке интерфейса", () => {
+    const withRu = { ...item(1, 1, ["Drama"]), genres_ru: ["драма"] };
+    expect(profileStats([withRu], "ru").favoriteGenre).toBe("драма");
+    expect(profileStats([withRu], "en").favoriteGenre).toBe("Drama");
+  });
+
   it("считает оценки и лайки", () => {
     const stats = profileStats([item(1, 1), item(2, -1), item(3, 1)]);
     expect(stats).toMatchObject({ total: 3, liked: 2 });

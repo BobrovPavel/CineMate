@@ -167,10 +167,10 @@ def profile(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
 ) -> list[ProfileItem]:
-    """Ratings of the current user, newest first; genres in the request language."""
+    """Ratings of the current user, newest first; genres in both languages."""
     items = []
     ratings = list(reversed(get_ratings(session, user)))
-    genres = _genre_names(session, request, [r.movie_id for r in ratings])
+    genres = _genre_names(session, [r.movie_id for r in ratings])
     for rating in ratings:
         movie = session.get(Movie, rating.movie_id)
         if movie is None:
@@ -183,7 +183,8 @@ def profile(
                 year=movie.year,
                 poster_path=movie.poster_path,
                 value=rating.value,
-                genres=genres.get(movie.id, []),
+                genres=genres.get(movie.id, NO_GENRES)[0],
+                genres_ru=genres.get(movie.id, NO_GENRES)[1],
             )
         )
     return items
@@ -199,7 +200,7 @@ def onboarding(
 ) -> list[OnboardingCard]:
     """Cards to rate during onboarding; already rated or marked movies are excluded."""
     movies = onboarding_for_user(session, store, user, n=limit)
-    genres = _genre_names(session, request, [m.id for m in movies])
+    genres = _genre_names(session, [m.id for m in movies])
     return [
         OnboardingCard(
             movie_id=movie.id,
@@ -207,7 +208,8 @@ def onboarding(
             title_ru=movie.title_ru,
             year=movie.year,
             poster_path=movie.poster_path,
-            genres=genres.get(movie.id, []),
+            genres=genres.get(movie.id, NO_GENRES)[0],
+            genres_ru=genres.get(movie.id, NO_GENRES)[1],
         )
         for movie in movies
     ]
@@ -248,12 +250,19 @@ def seen(
     return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
 
 
-def _genre_names(session: Session, request: Request, movie_ids: list[int]) -> dict[int, list[str]]:
-    """Genre names of the movies in the language of the request."""
-    return genre_names_by_movie(session, movie_ids, language_from_request(request))
+Genres = tuple[list[str], list[str]]
+NO_GENRES: Genres = ([], [])
 
 
-def _card(movie: Movie, genres: list[str]) -> MovieCard:
+def _genre_names(session: Session, movie_ids: list[int]) -> dict[int, Genres]:
+    """Genre names of the movies in both languages ``(en, ru)``; the client picks the language,
+    so a cached answer still switches with the interface."""
+    en = genre_names_by_movie(session, movie_ids, "en")
+    ru = genre_names_by_movie(session, movie_ids, "ru")
+    return {movie_id: (names, ru.get(movie_id, [])) for movie_id, names in en.items()}
+
+
+def _card(movie: Movie, genres: Genres) -> MovieCard:
     return MovieCard(
         id=movie.id,
         title=movie.title,
@@ -262,7 +271,8 @@ def _card(movie: Movie, genres: list[str]) -> MovieCard:
         year=movie.year,
         overview=movie.overview,
         poster_path=movie.poster_path,
-        genres=genres,
+        genres=genres[0],
+        genres_ru=genres[1],
         runtime=movie.runtime,
     )
 
@@ -270,13 +280,13 @@ def _card(movie: Movie, genres: list[str]) -> MovieCard:
 def _recommendation_items(
     session: Session, request: Request, result: RecommendationsResult
 ) -> list[tuple[int, RecommendationItem]]:
-    genres = _genre_names(session, request, [i.movie.id for i in result.items])
+    genres = _genre_names(session, [i.movie.id for i in result.items])
     ratings = card_ratings(session, [i.movie for i in result.items], language_from_request(request))
     return [
         (
             item.movie.id,
             RecommendationItem(
-                movie=_card(item.movie, genres.get(item.movie.id, [])),
+                movie=_card(item.movie, genres.get(item.movie.id, NO_GENRES)),
                 score=item.score,
                 liked_by=item.liked_by,
                 because_of=[
@@ -414,7 +424,6 @@ def category_prefs(
         store,
         user,
         settings=settings_for_variant(settings, assign_variant(settings, user.id)),
-        language=language_from_request(request),
     )
     return [CategoryPrefOut(**vars(view)) for view in views]
 
@@ -543,7 +552,7 @@ def resolve_movie(
         raise HTTPException(status_code=404, detail="movie not found") from exc
     except TmdbError as exc:
         raise HTTPException(status_code=502, detail="ошибка TMDB") from exc
-    return _card(movie, _genre_names(session, request, [movie.id]).get(movie.id, []))
+    return _card(movie, _genre_names(session, [movie.id]).get(movie.id, NO_GENRES))
 
 
 MAX_KEYWORDS = 30
@@ -611,7 +620,7 @@ def movie_detail(
         movie,
         certification_country_for(language),
     )
-    card = _card(movie, _genre_names(session, request, [movie.id]).get(movie.id, []))
+    card = _card(movie, _genre_names(session, [movie.id]).get(movie.id, NO_GENRES))
     primary, second = _titles(movie, language)
     is_tv = movie.tmdb_type == "tv"
     keywords = session.scalars(

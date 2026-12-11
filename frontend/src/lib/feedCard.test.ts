@@ -32,7 +32,7 @@ describe("cardMeta", () => {
     genres: ["фантастика", "драма", "приключения"],
   };
   it("joins year, runtime and at most two genres", () => {
-    expect(cardMeta({ type: "movie", movie }, ru)).toBe(
+    expect(cardMeta({ type: "movie", movie }, ru, "ru")).toBe(
       "2021 · 2 ч 35 мин · фантастика, драма",
     );
   });
@@ -41,14 +41,21 @@ describe("cardMeta", () => {
       cardMeta(
         { type: "tv", movie: { year: null, runtime: null, genres: [] } },
         en,
+        "en",
       ),
     ).toBe("Series");
     expect(
       cardMeta(
         { type: "movie", movie: { year: 1999, runtime: null, genres: [] } },
         en,
+        "en",
       ),
     ).toBe("1999");
+  });
+  it("picks the genres of the interface language from the same card", () => {
+    const both = { ...movie, genres: ["Sci-Fi", "Drama"], genres_ru: ["фантастика", "драма"] };
+    expect(cardMeta({ type: "movie", movie: both }, ru, "ru")).toBe("2021 · 2 ч 35 мин · фантастика, драма");
+    expect(cardMeta({ type: "movie", movie: both }, en, "en")).toBe("2021 · 2 h 35 min · Sci-Fi, Drama");
   });
 });
 

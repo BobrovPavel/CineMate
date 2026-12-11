@@ -32,10 +32,10 @@ def feed(factory, **changes):
     return [i.movie.id for i in result.items]
 
 
-def prefs(factory, language="en", **changes):
+def prefs(factory, **changes):
     with factory() as s:
         return get_category_prefs(
-            s, MatrixStore(factory), s.get(User, 1), settings=settings(**changes), language=language
+            s, MatrixStore(factory), s.get(User, 1), settings=settings(**changes)
         )
 
 
@@ -97,23 +97,23 @@ def test_collection_triggers_with_three_dislikes(factory):
     )
 
 
-def test_genre_needs_five_dislikes_and_is_named_in_the_language(factory):
+def test_genre_needs_five_dislikes_and_is_named_in_both_languages(factory):
     only_genre = dict(hide_dislikes_studio=99, hide_dislikes_collection=99, hide_dislikes_anime=99)
     build(factory, dislikes=4, company=False)
     assert prefs(factory, **only_genre) == []
     with factory() as s:
         s.add(Rating(user_id=1, movie_id=MARVEL[4], value=-1))
         s.commit()
-    [view] = prefs(factory, language="ru", **only_genre)
-    assert (view.kind, view.key, view.name, view.disliked, view.rated, view.show) == (
+    [view] = prefs(factory, **only_genre)
+    assert (view.kind, view.key, view.name, view.name_ru, view.disliked, view.rated, view.show) == (
         "genre",
         "28",
+        "Action",
         "боевик",
         5,
         5,
         False,
     )
-    assert prefs(factory, language="en", **only_genre)[0].name == "Action"
 
 
 def test_counts_n_of_n_and_names(factory):

@@ -1,4 +1,5 @@
 import type { ProfileItem } from "./api";
+import { displayGenres } from "./titles";
 
 export type ProfileStats = {
   total: number;
@@ -8,13 +9,13 @@ export type ProfileStats = {
 };
 
 /** Counts for the stat tiles. Ties go to the genre met first (the list is newest first). */
-export function profileStats(items: ProfileItem[]): ProfileStats {
+export function profileStats(items: ProfileItem[], lang: string = "en"): ProfileStats {
   const counts = new Map<string, number>();
   let liked = 0;
   for (const item of items) {
     if (item.value !== 1) continue;
     liked += 1;
-    for (const genre of new Set(item.genres)) {
+    for (const genre of new Set(displayGenres(item, lang))) {
       counts.set(genre, (counts.get(genre) ?? 0) + 1);
     }
   }

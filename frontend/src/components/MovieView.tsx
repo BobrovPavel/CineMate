@@ -38,7 +38,7 @@ import {
   withReaction,
 } from "@/lib/movieView";
 import { tmdbImage } from "@/lib/tmdbImage";
-import { displayTitle } from "@/lib/titles";
+import { displayGenres, displayTitle } from "@/lib/titles";
 import { cx } from "@/lib/cx";
 
 type Status = "loading" | "ready" | "error" | "notFound";
@@ -204,7 +204,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
   }
 
   const facts = factRows(movie, lang, t).filter((f) => f.key !== "movie.genres");
-  const chips = pillLabels(movie.genres, movie.keywords);
+  const chips = pillLabels(displayGenres(movie, lang), movie.keywords);
   const cast = movie.cast.slice(0, CAST_LIMIT);
   const kind = movie.type;
   const strip = (className: string) => (

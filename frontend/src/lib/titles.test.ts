@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { displayTitle } from "./titles";
+import { displayGenres, displayName, displayTitle } from "./titles";
 
 const movie = { title: "Home Alone", title_ru: "Один дома" };
 
@@ -31,5 +31,29 @@ describe("displayTitle", () => {
       primary: "Аватар",
       secondary: null,
     });
+  });
+});
+
+describe("displayGenres", () => {
+  const genres = { genres: ["Drama", "History"], genres_ru: ["драма", "история"] };
+
+  it("ru: русские жанры, en: английские — из одного и того же ответа", () => {
+    expect(displayGenres(genres, "ru")).toEqual(["драма", "история"]);
+    expect(displayGenres(genres, "ru-RU")).toEqual(["драма", "история"]);
+    expect(displayGenres(genres, "en")).toEqual(["Drama", "History"]);
+  });
+
+  it("кэш без genres_ru или с пустым списком: английские", () => {
+    expect(displayGenres({ genres: ["Drama"] }, "ru")).toEqual(["Drama"]);
+    expect(displayGenres({ genres: ["Drama"], genres_ru: [] }, "ru")).toEqual(["Drama"]);
+  });
+});
+
+describe("displayName", () => {
+  it("название категории на языке интерфейса", () => {
+    const category = { name: "Action", name_ru: "боевик" };
+    expect(displayName(category, "ru")).toBe("боевик");
+    expect(displayName(category, "en")).toBe("Action");
+    expect(displayName({ name: "Marvel" }, "ru")).toBe("Marvel");
   });
 });

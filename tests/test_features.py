@@ -235,7 +235,7 @@ def test_migration_translates_old_genres(tmp_path):
     assert found == {1: [12, 10751], 3: [18, 10764], 4: [80], 5: [12, 28, 878]}
 
 
-def test_api_genres_follow_request_language():
+def test_api_genres_in_both_languages():
     app = create_app("sqlite:///:memory:")
     with app.state.session_factory() as session:
         session.add(Movie(id=1, title="A"))
@@ -244,9 +244,7 @@ def test_api_genres_follow_request_language():
         session.commit()
     with TestClient(app) as client:
         client.post("/api/session")
-        assert client.get("/api/movies/1", headers={"accept-language": "en"}).json()["genres"] == [
-            "Drama",
-            "Comedy",
-        ]
-        ru = client.get("/api/movies/1", headers={"accept-language": "ru"}).json()
-        assert ru["genres"] == ["драма", "комедия"]
+        for lang in ("en", "ru"):  # both languages whatever the request language
+            body = client.get("/api/movies/1", headers={"accept-language": lang}).json()
+            assert body["genres"] == ["Drama", "Comedy"]
+            assert body["genres_ru"] == ["драма", "комедия"]

@@ -1,6 +1,7 @@
 import type { Lang } from "./locale";
 import type { MessageKey, Translate } from "./i18n";
 import { plural } from "./i18n";
+import { displayGenres } from "./titles";
 
 export type PersonRef = { id: number; name: string };
 
@@ -14,6 +15,7 @@ export type FactsSource = {
   budget: number | null;
   revenue: number | null;
   genres: string[];
+  genres_ru?: string[];
   studios: string[];
   countries: string[];
   directors: PersonRef[];
@@ -96,7 +98,7 @@ export function factRows(movie: FactsSource, lang: Lang, t: Translate): Fact[] {
     ["movie.budget", !isTv && movie.budget ? formatMoney(movie.budget, lang) : null],
     ["movie.revenue", !isTv && movie.revenue ? formatMoney(movie.revenue, lang) : null],
     ["movie.format", t(isTv ? "movie.formatTv" : "movie.formatMovie")],
-    ["movie.genres", movie.genres.join(", ")],
+    ["movie.genres", displayGenres(movie, lang).join(", ")],
     [isTv ? "movie.seasons" : "movie.duration", duration],
   );
   return rows.filter((r): r is [MessageKey, string] => Boolean(r[1])).map(([key, value]) => ({ key, value }));

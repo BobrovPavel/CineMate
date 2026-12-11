@@ -12,6 +12,7 @@ import { pickAllExplanations, type ExplanationKind } from "./explanationPriority
 import type { MessageKey, Translate } from "./i18n";
 import type { Lang } from "./locale";
 import { formatRuntime } from "./movie";
+import { displayGenres } from "./titles";
 
 /** Most genres written in the meta line of a card. */
 export const CARD_GENRES = 2;
@@ -25,15 +26,16 @@ export type FeedReaction = "like" | "dislike" | "watched" | "hide";
 /** "2021 · 2 h 35 min · Sci-Fi, Drama"; a series starts with "Series". Parts without data are left out. */
 export function cardMeta(
   item: Pick<RecommendationItem, "type"> & {
-    movie: Pick<RecommendationItem["movie"], "year" | "runtime" | "genres">;
+    movie: Pick<RecommendationItem["movie"], "year" | "runtime" | "genres" | "genres_ru">;
   },
   t: Translate,
+  lang: string,
 ): string {
   const parts: (string | number | null)[] = [
     item.type === "tv" ? t("ui.seriesBadge") : null,
     item.movie.year,
     formatRuntime(item.movie.runtime, t),
-    item.movie.genres.slice(0, CARD_GENRES).join(", ") || null,
+    displayGenres(item.movie, lang).slice(0, CARD_GENRES).join(", ") || null,
   ];
   return parts.filter((part) => part !== null && part !== "").join(" · ");
 }

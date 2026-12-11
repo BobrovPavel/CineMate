@@ -24,6 +24,7 @@ class ProfileItem(BaseModel):
     poster_path: str | None
     value: int
     genres: list[str]
+    genres_ru: list[str]
 
 
 class ShowcasePosterOut(BaseModel):
@@ -44,6 +45,7 @@ class OnboardingCard(BaseModel):
     year: int | None
     poster_path: str | None
     genres: list[str]
+    genres_ru: list[str]
 
 
 class MovieCard(BaseModel):
@@ -55,6 +57,7 @@ class MovieCard(BaseModel):
     overview: str | None
     poster_path: str | None
     genres: list[str]
+    genres_ru: list[str]
     runtime: int | None
 
 
@@ -213,6 +216,7 @@ class CategoryPrefOut(BaseModel):
     kind: Literal["collection", "studio", "genre", "anime"]
     key: str
     name: str
+    name_ru: str
     disliked: int
     rated: int
     show: bool

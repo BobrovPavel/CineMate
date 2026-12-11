@@ -27,7 +27,7 @@ import { Chip } from "@/components/ui/Chip";
 import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
 import { useLocale, useT } from "@/lib/LocaleProvider";
-import { displayTitle } from "@/lib/titles";
+import { displayName, displayTitle } from "@/lib/titles";
 
 type MoviesState = {
   status: "loading" | "ready" | "error";
@@ -176,7 +176,7 @@ export function HiddenCategoriesSection() {
                   }
                 >
                   <summary className="flex min-h-11 min-w-0 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1">
-                    <Chip selected={c.show}>{c.name}</Chip>
+                    <Chip selected={c.show}>{displayName(c, locale)}</Chip>
                     <span className="min-w-0 text-small break-words text-ink-2">
                       {categoryCount(locale, c)} · {stateLabel(c)}
                     </span>
@@ -194,8 +194,8 @@ export function HiddenCategoriesSection() {
                   disabled={pending.has(categoryId(c))}
                   aria-label={
                     c.show
-                      ? t("categories.hideLabel", { name: c.name })
-                      : t("categories.showLabel", { name: c.name })
+                      ? t("categories.hideLabel", { name: displayName(c, locale) })
+                      : t("categories.showLabel", { name: displayName(c, locale) })
                   }
                   onClick={() => void toggle(c)}
                   className="shrink-0 self-start"
