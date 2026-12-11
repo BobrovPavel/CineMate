@@ -85,7 +85,7 @@ export function MovieRow({
           </div>
         )}
       </div>
-      <div role="group" aria-label={title} className="flex shrink-0 gap-1">
+      <div role="group" aria-label={t("ui.actions")} className="flex shrink-0 gap-1">
         <IconButton
           label={`${t("reaction.like")}: «${title}»`}
           icon={Heart}

@@ -55,9 +55,14 @@ function Search() {
     setRecent(loadRecent(window.localStorage));
   }, []);
 
-  function remember(list: string[]) {
+  function store(list: string[]) {
     setRecent(list);
     saveRecent(window.localStorage, list);
+  }
+
+  /** A query is kept only once the user commits to it (Enter, open or rate a result). */
+  function commit() {
+    if (isSearchable(query)) store(addRecent(recent, normalizeQuery(query)));
   }
 
   useEffect(() => {
@@ -73,11 +78,6 @@ function Search() {
         const found = await searchMovies(normalizeQuery(query), controller.signal);
         setResults(found);
         setStatus("ready");
-        setRecent((prev) => {
-          const next = addRecent(prev, query);
-          saveRecent(window.localStorage, next);
-          return next;
-        });
       } catch (e) {
         if (controller.signal.aborted) return;
         if (e instanceof ApiError && e.status === 401) {
@@ -106,6 +106,7 @@ function Search() {
 
   /** Open the movie page; a result not yet in our catalog is added first. */
   async function open(event: React.MouseEvent, item: SearchResult) {
+    commit();
     if (item.movie_id !== null) return;
     event.preventDefault();
     const key = resultKey(item);
@@ -129,6 +130,7 @@ function Search() {
   async function rate(item: SearchResult, value: 1 | -1) {
     const key = resultKey(item);
     if (pending.has(key) || item.user_value === value) return;
+    commit();
     track(key, true);
     try {
       let movieId = item.movie_id;
@@ -152,7 +154,12 @@ function Search() {
   return (
     <main className="mx-auto w-full max-w-200 px-4 pb-6 md:px-6">
       <div className="glass sticky top-16 z-10 -mx-4 border-b px-4 py-3 md:-mx-6 md:px-6">
-        <div ref={field}>
+        <div
+          ref={field}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+          }}
+        >
           <SearchField
             value={query}
             onValueChange={setQuery}
@@ -180,7 +187,7 @@ function Search() {
                       <button
                         type="button"
                         aria-label={t("search.removeRecent", { query: q })}
-                        onClick={() => remember(removeRecent(recent, q))}
+                        onClick={() => store(removeRecent(recent, q))}
                         className="press inline-flex h-8 w-8 items-center justify-center rounded-r-full bg-surface-3 text-ink-3 hover:bg-hover hover:text-ink"
                       >
                         <X size={14} aria-hidden="true" />
