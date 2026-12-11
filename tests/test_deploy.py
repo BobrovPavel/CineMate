@@ -135,6 +135,8 @@ def _prod_compose_config(*args: str) -> str:
             "docker-compose.yml",
             "-f",
             "docker-compose.prod.yml",
+            "--profile",
+            "tools",
             "config",
             *args,
         ],
@@ -168,3 +170,25 @@ def test_scheduler_entrypoint_is_the_absolute_supercronic_path():
     binary = services["scheduler"]["entrypoint"][0]
     assert binary == "/usr/local/bin/supercronic"
     assert f"-o {binary}" in (ROOT / "Dockerfile").read_text()  # where the image installs it
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_prod_images_come_from_ghcr_at_the_requested_tag(monkeypatch):
+    monkeypatch.setenv("CINEMATE_TAG", "sha-0123456789ab")
+    services = json.loads(_prod_compose_config("--format", "json"))["services"]
+    expected = {
+        "api": "cinemate-app",
+        "app": "cinemate-app",
+        "scheduler": "cinemate-scheduler",
+        "frontend": "cinemate-frontend",
+    }
+    for service, image in expected.items():
+        assert services[service]["image"] == f"ghcr.io/bobrovpavel/{image}:sha-0123456789ab"
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_prod_images_default_to_the_main_tag(monkeypatch):
+    monkeypatch.delenv("CINEMATE_TAG", raising=False)
+    services = json.loads(_prod_compose_config("--format", "json"))["services"]
+    for service in ("api", "app", "scheduler", "frontend"):
+        assert services[service]["image"].endswith(":main")

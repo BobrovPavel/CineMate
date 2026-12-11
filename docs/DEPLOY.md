@@ -11,7 +11,7 @@ Ampere A1 (Arm), суммарно 2 OCPU и 12 ГБ памяти, 200 ГБ ди�
 Неиспользуемую машину Oracle может отозвать: если за 7 дней одновременно 95-й перцентиль CPU,
 сеть и память ниже 20 %. Настройки PostgreSQL из `docker-compose.prod.yml` (`shared_buffers=3GB`)
 заодно держат память выше порога. Все образы (`python:3.12-slim`, `node:22-alpine`,
-`postgres:16`, `caddy:2`) есть для `linux/arm64`, поэтому образы проще собирать прямо на сервере.
+`postgres:16`, `caddy:2`) есть для `linux/arm64`, поэтому готовые образы из CI (шаг 8) работают на сервере без эмуляции.
 
 ## 1. Oracle Cloud
 
@@ -172,8 +172,33 @@ $DC restart api    # API держит матрицу оценок в памят�
 
 ## 8. Обновление версии
 
+Образы собирает GitHub Actions (arm64) после влития в `main` и публикует в GHCR:
+`ghcr.io/bobrovpavel/cinemate-app`, `cinemate-scheduler`, `cinemate-frontend` с тегами
+`sha-<первые 12 символов коммита>` и `main` (последняя версия). Сервер ничего не собирает.
+
+**Разовый шаг владельца.** Пакеты GHCR публичные (код открыт, секретов в образах нет), поэтому на
+сервере не нужны ни логин, ни токены. После первой публикации откройте на GitHub профиль →
+Packages → каждый из трёх пакетов → Package settings → Change visibility → Public. Если
+пакет остался приватным, `pull` вернёт `denied`.
+
 ```bash
 cd CineMate
+git pull                         # compose-файлы, deploy/, docs
+DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+export CINEMATE_TAG=sha-0123456789ab   # нужный тег; без него берётся main
+$DC pull
+$DC --profile tools pull app
+$DC run --rm app migrate
+$DC up -d
+```
+
+Теги смотрите на странице пакета на GitHub (Packages → cinemate-app → Tags) или во вкладке
+Actions (job `publish` у нужного коммита). Чтобы тег не терялся между запусками, запишите
+`CINEMATE_TAG=sha-…` в `.env`. Откат — тот же порядок с прежним тегом.
+
+**Запасной путь — сборка на сервере** (если GHCR или Actions недоступны):
+
+```bash
 git pull
 DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 $DC build

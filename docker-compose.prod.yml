@@ -1,5 +1,7 @@
 # Production addition to docker-compose.yml (see docs/DEPLOY.md):
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Images come from GHCR (built in CI) at the tag ${CINEMATE_TAG:-main}; `build` still works as a
+# fallback when GHCR is unavailable.
 # or set COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml in .env.
 x-logging: &default-logging
   driver: json-file
@@ -44,22 +46,26 @@ services:
     logging: *default-logging
 
   api:
+    image: ghcr.io/bobrovpavel/cinemate-app:${CINEMATE_TAG:-main}
     restart: unless-stopped
     environment:
       COOKIE_SECURE: "1"
     logging: *default-logging
 
   frontend:
+    image: ghcr.io/bobrovpavel/cinemate-frontend:${CINEMATE_TAG:-main}
     restart: unless-stopped
     # Only Caddy is reachable from outside; drop the published port 3000.
     ports: !reset []
     logging: *default-logging
 
   app:
+    image: ghcr.io/bobrovpavel/cinemate-app:${CINEMATE_TAG:-main}
     logging: *default-logging
 
   # Runs the background commands and backups on a schedule: deploy/crontab (UTC).
   scheduler:
+    image: ghcr.io/bobrovpavel/cinemate-scheduler:${CINEMATE_TAG:-main}
     build:
       context: .
       target: scheduler
