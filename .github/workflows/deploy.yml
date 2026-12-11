@@ -32,6 +32,23 @@ jobs:
     environment: production
     timeout-minutes: 20
     steps:
+      - name: Check secrets
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Не заведены секреты выкладки:${missing}. Добавьте их в Settings -> Secrets and variables -> Actions, см. docs/DEPLOY.md, раздел 11."
+            exit 1
+          fi
       - name: Resolve tag
         id: tag
         env:
@@ -65,7 +82,21 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           # The server's authorized_keys forces deploy/deploy.sh; the tag is its only input.
+          log="$(mktemp)"
+          set +e
           ssh -i ~/.ssh/deploy_key \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            "$DEPLOY_USER@$DEPLOY_HOST" "$TAG"
+            "$DEPLOY_USER@$DEPLOY_HOST" "$TAG" 2>&1 | tee "$log"
+          status="${PIPESTATUS[0]}"
+          set -e
+          if [ "$status" -ne 0 ]; then
+            if grep -q 'Host key verification failed' "$log"; then
+              echo "::error::Host key verification failed: проверьте секрет DEPLOY_KNOWN_HOSTS и что в нём то же имя или IP, что в DEPLOY_HOST. См. docs/DEPLOY.md, раздел 11, «Частые ошибки»."
+            elif grep -q 'Permission denied' "$log"; then
+              echo "::error::Permission denied: открытый ключ не добавлен на сервер или добавлен без принудительной команды (command=...deploy.sh). См. docs/DEPLOY.md, раздел 11, «Частые ошибки»."
+            elif grep -qi 'denied' "$log"; then
+              echo "::error::denied при скачивании образов: пакет в GHCR, вероятно, приватный. См. docs/DEPLOY.md, раздел 11, «Частые ошибки»."
+            fi
+            exit "$status"
+          fi
