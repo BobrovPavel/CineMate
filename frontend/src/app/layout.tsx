@@ -4,6 +4,7 @@ import { Nav } from "@/components/Nav";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
 import { getServerLanguage } from "@/lib/serverLocale";
+import { getServerTheme } from "@/lib/serverTheme";
 import "./globals.css";
 
 const unbounded = Unbounded({
@@ -27,13 +28,13 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const lang = await getServerLanguage();
+  const [lang, theme] = await Promise.all([getServerLanguage(), getServerTheme()]);
   const t = translate(lang);
   return (
-    <html lang={lang} className={`${unbounded.variable} ${onest.variable}`}>
+    <html lang={lang} data-theme={theme} className={`${unbounded.variable} ${onest.variable}`}>
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <LocaleProvider lang={lang}>
-          <Nav />
+          <Nav theme={theme} />
           <div className="flex-1">{children}</div>
         </LocaleProvider>
         <footer className="border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-small text-ink-3 md:pb-6">

@@ -10,6 +10,10 @@ const ru = {
   "nav.search": "Поиск",
   "nav.profile": "Профиль",
   "nav.language": "Язык интерфейса",
+  "nav.theme": "Тема оформления",
+  "theme.dark": "Тёмная",
+  "theme.light": "Светлая",
+  "theme.system": "Как в системе",
 
   "footer.data": "Данные о фильмах и оценках —",
   "footer.tmdbIntro": "Уведомление TMDB:",
@@ -222,6 +226,10 @@ const en: Record<MessageKey, string> = {
   "nav.search": "Search",
   "nav.profile": "Profile",
   "nav.language": "Interface language",
+  "nav.theme": "Colour theme",
+  "theme.dark": "Dark",
+  "theme.light": "Light",
+  "theme.system": "Same as system",
 
   "footer.data": "Movie data and ratings —",
   "footer.tmdbIntro": "TMDB notice:",
