@@ -408,11 +408,11 @@ def test_failed_pull_leaves_the_site_alone(deploy_env):
     assert (env.state / "current").read_text().split()[0] == env.old_tag
 
 
-def test_changed_caddyfile_is_reloaded(deploy_env):
+def test_changed_caddyfile_recreates_caddy(deploy_env):
     env = deploy_env(new_migration=False, new_caddyfile=True)
     result = env.run(env.new_tag)
     assert result.returncode == 0, result.stderr
-    assert any("caddy reload" in c for c in env.calls())
+    assert any("up -d --force-recreate --no-deps caddy" in c for c in env.calls())
     assert not any("restart scheduler" in c for c in env.calls())
 
 
@@ -433,3 +433,38 @@ def test_deploy_refuses_a_second_concurrent_run(deploy_env):
         assert "another deploy is running" in result.stderr
     finally:
         holder.kill()
+
+
+def test_main_tag_is_recorded_as_immutable_sha(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run("main")
+    assert result.returncode == 0, result.stderr
+    assert (env.state / "current").read_text().split()[0] == env.new_tag
+
+
+def test_prune_keeps_three_distinct_versions(deploy_env):
+    env = deploy_env(new_migration=False)
+    (env.state / "history").write_text(
+        "sha-aaaaaaaaaaaa x\nsha-bbbbbbbbbbbb x\nsha-cccccccccccc x\n"
+    )
+    docker = env.tmp / "bin" / "docker"
+    docker.write_text(
+        docker.read_text().replace(
+            "case",
+            'case "$*" in *"image ls"*) printf "sha-aaaaaaaaaaaa\\nsha-bbbbbbbbbbbb\\n'
+            'sha-cccccccccccc\\nsha-dddddddddddd\\nmain\\n";; esac\ncase',
+            1,
+        )
+    )
+    # a repeated redeploy of the same tag must not push a needed version out of the kept three
+    (env.state / "history").write_text(
+        "sha-aaaaaaaaaaaa x\nsha-bbbbbbbbbbbb x\nsha-cccccccccccc x\nsha-cccccccccccc x\n"
+    )
+    result = env.run(env.new_tag)
+    assert result.returncode == 0, result.stderr
+    removed = [c.split(" docker ", 1)[1] for c in env.calls() if "image rm" in c]
+    assert any("sha-aaaaaaaaaaaa" in c for c in removed)
+    assert not any(
+        t in c for c in removed for t in (env.new_tag, "sha-cccccccccccc", "sha-bbbbbbbbbbbb")
+    )
+    assert not any(":main" in c for c in removed)

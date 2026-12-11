@@ -60,7 +60,7 @@ changed() { # changed <path>: did the file differ between the old and the new co
 
 prune_images() {
     local keep image tag
-    keep="$(tail -n "$KEEP_VERSIONS" "$STATE_DIR/history" | awk '{print $1}')"
+    keep="$(tac "$STATE_DIR/history" | awk '!seen[$1]++ {print $1}' | head -n "$KEEP_VERSIONS")"
     for image in "${IMAGES[@]}"; do
         docker image ls --format '{{.Tag}}' "$REGISTRY/$image" 2> /dev/null | grep -E '^sha-' |
             while read -r tag; do
@@ -103,7 +103,7 @@ main() {
     restore_checkout() { git reset --hard --quiet "$old_commit"; }
 
     log "deploying $tag ($new_commit), was ${prev_tag:-unknown}"
-    if ! dc --profile tools pull; then
+    if ! dc --profile tools pull api app scheduler frontend; then
         restore_checkout
         die "image pull failed; the running site was not touched"
     fi
@@ -122,15 +122,17 @@ main() {
 
     dc up -d --remove-orphans || log "up -d reported an error"
     if changed deploy/Caddyfile; then
-        dc exec -T caddy caddy reload --config /etc/caddy/Caddyfile || dc restart caddy || true
+        dc up -d --force-recreate --no-deps caddy || true
     fi
     if changed deploy/crontab; then
         dc restart scheduler || true
     fi
 
     if wait_healthy; then
-        echo "$tag $new_commit" > "$STATE_DIR/current"
-        echo "$tag $new_commit" >> "$STATE_DIR/history"
+        # `main` is a moving alias: remember the immutable tag so a rollback gets the same image.
+        local good_tag="sha-${new_commit:0:12}"
+        echo "$good_tag $new_commit" > "$STATE_DIR/current"
+        echo "$good_tag $new_commit" >> "$STATE_DIR/history"
         prune_images
         log "OK: $tag ($new_commit) is live"
         return 0
@@ -148,7 +150,7 @@ main() {
     export CINEMATE_TAG="$prev_tag"
     dc up -d --remove-orphans || true
     if changed deploy/Caddyfile; then
-        dc exec -T caddy caddy reload --config /etc/caddy/Caddyfile || dc restart caddy || true
+        dc up -d --force-recreate --no-deps caddy || true
     fi
     if changed deploy/crontab; then
         dc restart scheduler || true
