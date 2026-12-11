@@ -1,22 +1,26 @@
 "use client";
 
-import Link from "next/link";
+import { CloudOff, SearchX, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { MovieRow } from "@/components/MovieRow";
+import { Chip } from "@/components/ui/Chip";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SearchField } from "@/components/ui/SearchField";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   ApiError,
   postRating,
-  postWatched,
   resolveMovie,
   searchMovies,
-  TMDB_IMAGE_BASE,
   type SearchResult,
 } from "@/lib/api";
+import { addRecent, loadRecent, removeRecent, saveRecent } from "@/lib/recentSearches";
 import {
   isSearchable,
   normalizeQuery,
-  ratingKey,
   resultKey,
   SEARCH_DEBOUNCE_MS,
   updateResult,
@@ -25,18 +29,41 @@ import { displayTitle } from "@/lib/titles";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 
 type Status = "idle" | "loading" | "ready" | "unavailable" | "error";
-type Action = "like" | "dislike" | "watched";
 
 export default function SearchPage() {
+  return (
+    <ToastProvider>
+      <Search />
+    </ToastProvider>
+  );
+}
+
+function Search() {
   const router = useRouter();
   const locale = useLocale();
   const t = useT();
+  const toast = useToast();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [results, setResults] = useState<SearchResult[]>([]);
-  const [watched, setWatched] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<Set<string>>(new Set());
-  const [message, setMessage] = useState<string | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
+  const field = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    field.current?.querySelector("input")?.focus();
+    setRecent(loadRecent(window.localStorage));
+  }, []);
+
+  function store(list: string[]) {
+    setRecent(list);
+    saveRecent(window.localStorage, list);
+  }
+
+  /** A query is kept only once the user commits to it (Enter, open or rate a result). */
+  function commit() {
+    if (isSearchable(query)) store(addRecent(recent, normalizeQuery(query)));
+  }
 
   useEffect(() => {
     if (!isSearchable(query)) {
@@ -48,10 +75,7 @@ export default function SearchPage() {
     const timer = setTimeout(async () => {
       setStatus("loading");
       try {
-        const found = await searchMovies(
-          normalizeQuery(query),
-          controller.signal,
-        );
+        const found = await searchMovies(normalizeQuery(query), controller.signal);
         setResults(found);
         setStatus("ready");
       } catch (e) {
@@ -71,14 +95,23 @@ export default function SearchPage() {
     };
   }, [query, router]);
 
+  function track(key: string, on: boolean) {
+    setPending((s) => {
+      const copy = new Set(s);
+      if (on) copy.add(key);
+      else copy.delete(key);
+      return copy;
+    });
+  }
+
   /** Open the movie page; a result not yet in our catalog is added first. */
   async function open(event: React.MouseEvent, item: SearchResult) {
+    commit();
     if (item.movie_id !== null) return;
     event.preventDefault();
     const key = resultKey(item);
     if (pending.has(key)) return;
-    setMessage(null);
-    setPending((s) => new Set(s).add(key));
+    track(key, true);
     try {
       const id = (await resolveMovie(item.tmdb_type, item.tmdb_id)).id;
       setResults((prev) => updateResult(prev, key, { movie_id: id }));
@@ -88,194 +121,149 @@ export default function SearchPage() {
         router.replace("/onboarding");
         return;
       }
-      setMessage(t("search.saveError"));
+      toast.show({ message: t("search.saveError") });
     } finally {
-      setPending((s) => {
-        const copy = new Set(s);
-        copy.delete(key);
-        return copy;
-      });
+      track(key, false);
     }
   }
 
-  async function act(item: SearchResult, action: Action) {
+  async function rate(item: SearchResult, value: 1 | -1) {
     const key = resultKey(item);
-    if (pending.has(key)) return;
-    setMessage(null);
-    setPending((s) => new Set(s).add(key));
+    if (pending.has(key) || item.user_value === value) return;
+    commit();
+    track(key, true);
     try {
       let movieId = item.movie_id;
       if (movieId === null) {
         movieId = (await resolveMovie(item.tmdb_type, item.tmdb_id)).id;
         setResults((prev) => updateResult(prev, key, { movie_id: movieId }));
       }
-      if (action === "watched") {
-        await postWatched(movieId);
-        setWatched((s) => new Set(s).add(key));
-      } else {
-        const value = action === "like" ? 1 : -1;
-        await postRating(movieId, value);
-        setResults((prev) => updateResult(prev, key, { user_value: value }));
-      }
+      await postRating(movieId, value);
+      setResults((prev) => updateResult(prev, key, { user_value: value }));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         router.replace("/onboarding");
         return;
       }
-      setMessage(t("search.saveError"));
+      toast.show({ message: t("search.saveError") });
     } finally {
-      setPending((s) => {
-        const copy = new Set(s);
-        copy.delete(key);
-        return copy;
-      });
+      track(key, false);
     }
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-6">
-      <h1 className="mb-4 text-2xl font-semibold">{t("search.title")}</h1>
-      <label htmlFor="search-input" className="sr-only">
-        {t("search.label")}
-      </label>
-      <input
-        id="search-input"
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        maxLength={100}
-        autoComplete="off"
-        placeholder={t("search.label")}
-        className="mb-4 min-h-12 w-full rounded-xl border border-line-strong px-4"
-      />
-
-      {message && (
+    <main className="mx-auto w-full max-w-200 px-4 pb-6 md:px-6">
+      <div className="glass sticky top-16 z-10 -mx-4 border-b px-4 py-3 md:-mx-6 md:px-6">
         <div
-          role="alert"
-          className="mb-4 rounded-xl bg-danger-soft p-3 text-sm text-danger"
+          ref={field}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+          }}
         >
-          {message}
+          <SearchField
+            value={query}
+            onValueChange={setQuery}
+            maxLength={100}
+            placeholder={t("search.label")}
+            aria-label={t("search.label")}
+          />
         </div>
-      )}
+      </div>
 
-      {status === "idle" && <p className="text-ink-2">{t("search.hint")}</p>}
-      {status === "loading" && (
-        <p role="status" aria-busy="true" className="text-ink-2">
-          {t("search.searching")}
-        </p>
-      )}
-      {status === "unavailable" && (
-        <div
-          role="alert"
-          className="rounded-xl bg-warning-soft p-3 text-warning"
-        >
-          {t("search.unavailable")}
-        </div>
-      )}
-      {status === "error" && (
-        <div role="alert" className="rounded-xl bg-danger-soft p-3 text-danger">
-          {t("search.error")}
-        </div>
-      )}
-      {status === "ready" && results.length === 0 && <p>{t("search.empty")}</p>}
+      <div className="mt-4">
+        {status === "idle" && (
+          <>
+            {recent.length > 0 && (
+              <section aria-labelledby="recent-title" className="mb-4">
+                <h2 id="recent-title" className="mb-2 text-small font-medium text-ink-2">
+                  {t("search.recent")}
+                </h2>
+                <ul className="flex flex-wrap gap-2">
+                  {recent.map((q) => (
+                    <li key={q} className="inline-flex items-center">
+                      <Chip onClick={() => setQuery(q)} className="rounded-r-none pr-2">
+                        {q}
+                      </Chip>
+                      <button
+                        type="button"
+                        aria-label={t("search.removeRecent", { query: q })}
+                        onClick={() => store(removeRecent(recent, q))}
+                        className="press inline-flex h-8 w-8 items-center justify-center rounded-r-full bg-surface-3 text-ink-3 hover:bg-hover hover:text-ink"
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <p className="text-small text-ink-2">{t("search.hint")}</p>
+          </>
+        )}
 
-      {status === "ready" && results.length > 0 && (
-        <ul className="flex flex-col gap-4">
-          {results.map((item) => {
-            const key = resultKey(item);
-            const { primary, secondary } = displayTitle(
-              { title: item.title, title_ru: null },
-              locale,
-            );
-            const busy = pending.has(key);
-            const ratingMessage = ratingKey(item.user_value);
-            const current = ratingMessage ? t(ratingMessage) : null;
-            const original =
-              item.original_title && item.original_title !== item.title
-                ? item.original_title
-                : secondary;
-            return (
-              <li key={key} className="flex min-w-0 gap-3">
-                <Link
-                  href={item.movie_id === null ? "#" : `/movies/${item.movie_id}`}
-                  onClick={(e) => void open(e, item)}
-                  aria-label={primary}
-                  tabIndex={-1}
-                  className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2"
-                >
-                  {item.poster_path ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={`${TMDB_IMAGE_BASE}${item.poster_path}`}
-                      alt={t("poster.alt", { title: primary })}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div
-                      className="flex h-full w-full items-center justify-center p-1 text-center text-xs text-ink-3"
-                      role="img"
-                      aria-label={t("poster.missing")}
-                    >
-                      {t("poster.none")}
-                    </div>
-                  )}
-                </Link>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <h2 className="font-semibold break-words">
-                    <Link
-                      href={item.movie_id === null ? "#" : `/movies/${item.movie_id}`}
-                  onClick={(e) => void open(e, item)}
-                    >
-                      {primary}
-                    </Link>
-                  </h2>
-                  {original && (
-                    <p className="text-sm break-words text-ink-2">
-                      ({original})
-                    </p>
-                  )}
-                  <p className="text-sm text-ink-2">
-                    {[
-                      item.year,
-                      item.tmdb_type === "tv" ? t("search.tv") : null,
-                    ]
+        {status === "loading" && (
+          <div aria-busy="true" role="status">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex h-22 items-center gap-3 border-b border-line py-2">
+                <Skeleton className="aspect-[2/3] w-12 shrink-0" />
+                <div className="flex flex-1 flex-col gap-2">
+                  <Skeleton className="h-5 w-2/3" />
+                  <Skeleton className="h-4 w-1/3" />
+                </div>
+              </div>
+            ))}
+            <p className="sr-only">{t("search.searching")}</p>
+          </div>
+        )}
+
+        {status === "unavailable" && (
+          <EmptyState icon={CloudOff} title={t("search.unavailable")} />
+        )}
+        {status === "error" && <EmptyState icon={CloudOff} title={t("search.error")} />}
+        {status === "ready" && results.length === 0 && (
+          <EmptyState
+            icon={SearchX}
+            title={t("search.emptyTitle")}
+            text={t("search.emptyText")}
+          />
+        )}
+
+        {status === "ready" && results.length > 0 && (
+          <ul aria-label={t("search.results")}>
+            {results.map((item) => {
+              const key = resultKey(item);
+              const { primary, secondary } = displayTitle(
+                { title: item.title, title_ru: null },
+                locale,
+              );
+              const original =
+                item.original_title && item.original_title !== item.title
+                  ? item.original_title
+                  : secondary;
+              return (
+                <li key={key}>
+                  <MovieRow
+                    title={primary}
+                    secondaryTitle={original}
+                    posterPath={item.poster_path}
+                    kind={item.tmdb_type}
+                    meta={[item.tmdb_type === "tv" ? t("ui.seriesBadge") : null, item.year]
                       .filter(Boolean)
                       .join(" · ")}
-                  </p>
-                  {(current || watched.has(key)) && (
-                    <p className="text-sm font-medium text-ink">
-                      {[current, watched.has(key) ? t("search.watched") : null]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  )}
-                  <div className="mt-1 flex flex-wrap gap-2">
-                    {(
-                      [
-                        ["like", "reaction.like"],
-                        ["dislike", "reaction.dislike"],
-                        ["watched", "search.watched"],
-                      ] as const
-                    ).map(([action, labelKey]) => (
-                      <button
-                        key={action}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void act(item, action)}
-                        aria-label={`${t(labelKey)}: «${primary}»`}
-                        className="min-h-11 rounded-xl bg-surface-3 px-3 text-sm text-ink disabled:opacity-50"
-                      >
-                        {t(labelKey)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    ratings={item.ratings}
+                    href={item.movie_id === null ? "#" : `/movies/${item.movie_id}`}
+                    onOpen={(e) => void open(e, item)}
+                    value={item.user_value}
+                    disabled={pending.has(key)}
+                    onLike={() => void rate(item, 1)}
+                    onDislike={() => void rate(item, -1)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </main>
   );
 }

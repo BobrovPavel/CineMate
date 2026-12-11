@@ -12,8 +12,9 @@ type ActionStripProps = {
   state?: ReactionState;
   onLike: () => void;
   onDislike: () => void;
-  onWatched: () => void;
-  onHide: () => void;
+  /** Without `onWatched` or `onHide` the cell is not shown (the profile sheet only changes the rating). */
+  onWatched?: () => void;
+  onHide?: () => void;
   disabled?: boolean;
   /** Accessible name of the group, e.g. the movie title. */
   label?: string;
@@ -32,6 +33,8 @@ type Cell = {
   toggle: boolean;
 };
 
+const noop = () => {};
+
 /** The four reactions of a movie, equal cells with visible labels (DESIGN.md section 11). */
 export function ActionStrip({
   state = {},
@@ -44,7 +47,7 @@ export function ActionStrip({
   className,
 }: ActionStripProps) {
   const t = useT();
-  const cells: Cell[] = [
+  const all: Cell[] = [
     {
       key: "like",
       Icon: Heart,
@@ -72,7 +75,7 @@ export function ActionStrip({
       active: state.watched,
       activeClass: "bg-surface-3 text-ink",
       fillIcon: false,
-      onClick: onWatched,
+      onClick: onWatched ?? noop,
       toggle: true,
     },
     {
@@ -81,15 +84,19 @@ export function ActionStrip({
       text: "reaction.hide",
       activeClass: "",
       fillIcon: false,
-      onClick: onHide,
+      onClick: onHide ?? noop,
       toggle: false,
     },
   ];
+  const cells = all.filter((cell) =>
+    cell.key === "watched" ? onWatched : cell.key === "hide" ? onHide : true,
+  );
   return (
     <div
       role="group"
       aria-label={label ?? t("ui.actions")}
-      className={cx("grid grid-cols-4 gap-0", className)}
+      style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}
+      className={cx("grid gap-0", className)}
     >
       {cells.map(({ key, Icon, text, active, activeClass, fillIcon, onClick, toggle }) => (
         <button

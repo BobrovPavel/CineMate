@@ -18,6 +18,7 @@ const base: SearchResult = {
   poster_path: null,
   movie_id: null,
   user_value: null,
+  ratings: [],
 };
 
 describe("normalizeQuery", () => {

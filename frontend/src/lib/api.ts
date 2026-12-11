@@ -167,6 +167,7 @@ export type ProfileItem = {
   year: number | null;
   poster_path: string | null;
   value: 1 | -1;
+  genres: string[];
 };
 
 export type Me = { user_id: number; pool: "ru" | "world"; rated_count: number };
@@ -195,6 +196,7 @@ export type SearchResult = {
   poster_path: string | null;
   movie_id: number | null;
   user_value: 1 | -1 | null;
+  ratings: FeedRating[];
 };
 
 export function searchMovies(

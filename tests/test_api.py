@@ -167,6 +167,7 @@ def test_profile_empty_then_with_ratings_newest_first(app):
             "year": None,
             "poster_path": None,
             "value": -1,
+            "genres": [],
         },
         {
             "movie_id": 1,
@@ -175,8 +176,30 @@ def test_profile_empty_then_with_ratings_newest_first(app):
             "year": 1999,
             "poster_path": "/a.jpg",
             "value": 1,
+            "genres": [],
         },
     ]
+
+
+def test_profile_genres_in_the_request_language(app):
+    from cinemate.db.features import seed_genres
+    from cinemate.db.models import MovieGenre
+    from cinemate.services.users import get_user_by_token, set_rating
+
+    seed_genres(app.state.engine)
+    with TestClient(app) as client:
+        client.post("/api/session")
+        token = client.cookies.get("cinemate_session")
+        with app.state.session_factory() as session:
+            session.add(Movie(id=1, title="A"))
+            session.flush()
+            session.add(MovieGenre(movie_id=1, genre_id=14))
+            set_rating(session, get_user_by_token(session, token), 1, 1)
+            session.commit()
+        en = client.get("/api/profile", headers={"Accept-Language": "en"}).json()
+        ru = client.get("/api/profile", headers={"Accept-Language": "ru"}).json()
+    assert en[0]["genres"] == ["Fantasy"]
+    assert ru[0]["genres"] == ["фэнтези"]
 
 
 @pytest.mark.parametrize("value", ["1", "true", "YES", "On"])
