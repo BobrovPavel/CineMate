@@ -106,7 +106,7 @@ export function ActionStrip({
           disabled={disabled}
           onClick={onClick}
           className={cx(
-            "press flex h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md hover:bg-hover disabled:opacity-40",
+            "press flex min-h-13 min-w-0 flex-col items-center justify-start gap-0.5 rounded-md px-0.5 py-2 hover:bg-hover disabled:opacity-40",
             active ? activeClass : "text-ink-2",
           )}
         >
@@ -116,7 +116,7 @@ export function ActionStrip({
             fill={active && fillIcon ? "currentColor" : "none"}
             className={cx(active && key === "like" && "animate-reaction-pulse")}
           />
-          <span className="max-w-full truncate text-caption font-medium">{t(text)}</span>
+          <span className="max-w-full text-center text-caption leading-tight font-medium break-words">{t(text)}</span>
         </button>
       ))}
     </div>

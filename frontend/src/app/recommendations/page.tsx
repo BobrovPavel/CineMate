@@ -436,7 +436,9 @@ function Feed() {
               <li
                 key={id}
                 className={cx(
-                  "grid min-w-0 transition-[grid-template-rows,opacity] duration-200",
+                  "grid min-w-0 grid-cols-1 transition-[grid-template-rows,opacity] duration-200",
+                  // Desktop: the card fades out, then the grid rebuilds; mobile collapses by height.
+                  "sg:row-span-6 sg:grid-rows-subgrid sg:pb-6",
                   gone
                     ? "grid-rows-[0fr] opacity-0"
                     : "grid-rows-[1fr] opacity-100",
@@ -444,7 +446,7 @@ function Feed() {
               >
                 <div
                   className={cx(
-                    "min-h-0 pb-3 md:pb-6",
+                    "min-h-0 pb-3 md:pb-6 sg:contents",
                     gone && "overflow-hidden",
                   )}
                 >
