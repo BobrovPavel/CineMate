@@ -192,3 +192,279 @@ def test_prod_images_default_to_the_main_tag(monkeypatch):
     services = json.loads(_prod_compose_config("--format", "json"))["services"]
     for service in ("api", "app", "scheduler", "frontend"):
         assert services[service]["image"].endswith(":main")
+
+
+DEPLOY_SH = ROOT / "deploy" / "deploy.sh"
+
+
+def _git(cwd: Path, *args: str) -> str:
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+    out = subprocess.run(
+        ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True
+    )
+    return out.stdout.strip()
+
+
+class DeployEnv:
+    """A server checkout (clone of a local origin) with fake docker and curl on PATH."""
+
+    def __init__(self, tmp_path: Path, new_migration: bool, new_caddyfile: bool = False):
+        self.tmp = tmp_path
+        origin = tmp_path / "origin"
+        origin.mkdir()
+        _git(origin, "init", "-q", "-b", "main")
+        (origin / "migrations" / "versions").mkdir(parents=True)
+        (origin / "deploy").mkdir()
+        (origin / "migrations" / "versions" / "a.py").write_text("a")
+        (origin / "deploy" / "Caddyfile").write_text("v1")
+        (origin / "deploy" / "crontab").write_text("v1")
+        _git(origin, "add", ".")
+        _git(origin, "commit", "-q", "-m", "one")
+        self.old = _git(origin, "rev-parse", "HEAD")
+        if new_migration:
+            (origin / "migrations" / "versions" / "b.py").write_text("b")
+        if new_caddyfile:
+            (origin / "deploy" / "Caddyfile").write_text("v2")
+        (origin / "code.txt").write_text("new")
+        _git(origin, "add", ".")
+        _git(origin, "commit", "-q", "-m", "two")
+        self.new = _git(origin, "rev-parse", "HEAD")
+        self.work = tmp_path / "work"
+        _git(tmp_path, "clone", "-q", str(origin), str(self.work))
+        _git(self.work, "reset", "-q", "--hard", self.old)
+        (self.work / ".env").write_text("DOMAIN=example.com\nSECRET=keep\n")
+        (self.work / "data").mkdir()
+        (self.work / "data" / "x.csv").write_text("keep")
+        self.state = tmp_path / "state"
+        self.state.mkdir()
+        (self.state / "current").write_text(f"sha-{self.old[:12]} {self.old}\n")
+        (self.state / "history").write_text(f"sha-{self.old[:12]} {self.old}\n")
+        self.log = tmp_path / "calls.log"
+        tools = tmp_path / "bin"
+        tools.mkdir()
+        (tools / "docker").write_text(
+            "#!/usr/bin/env bash\n"
+            'echo "$CINEMATE_TAG docker $*" >> "$FAKE_LOG"\n'
+            'case "$*" in\n'
+            '  *" pull"*) [ -n "${FAKE_PULL_FAIL:-}" ] && exit 1;;\n'
+            '  *"exec -T scheduler"*) [ -n "${FAKE_BACKUP_FAIL:-}" ] && exit 1;;\n'
+            '  *" ps -q api"*) echo apiid;;\n'
+            '  "inspect "*) echo healthy;;\n'
+            "esac\nexit 0\n"
+        )
+        (tools / "curl").write_text(
+            "#!/usr/bin/env bash\n"
+            'echo "$CINEMATE_TAG curl $*" >> "$FAKE_LOG"\n'
+            '[ "$CINEMATE_TAG" = "${FAKE_BAD_TAG:-none}" ] && exit 22\nexit 0\n'
+        )
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+        self.env = {
+            **os.environ,
+            "PATH": f"{tools}:{os.environ['PATH']}",
+            "DEPLOY_DIR": str(self.work),
+            "STATE_DIR": str(self.state),
+            "HEALTH_TIMEOUT": "0",
+            "HEALTH_INTERVAL": "0",
+            "FAKE_LOG": str(self.log),
+        }
+
+    def run(self, tag: str | None = None, **extra: str):
+        env = {**self.env, **extra}
+        args = [] if tag is None else [tag]
+        return subprocess.run(
+            ["bash", str(DEPLOY_SH), *args], env=env, capture_output=True, text=True
+        )
+
+    def calls(self) -> list[str]:
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    @property
+    def new_tag(self) -> str:
+        return f"sha-{self.new[:12]}"
+
+    @property
+    def old_tag(self) -> str:
+        return f"sha-{self.old[:12]}"
+
+    def head(self) -> str:
+        return _git(self.work, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def deploy_env(tmp_path):
+    if shutil.which("bash") is None or shutil.which("git") is None:
+        pytest.skip("bash or git is not installed")
+    return lambda **kw: DeployEnv(tmp_path, **kw)
+
+
+def test_deploy_success_updates_checkout_and_state(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag)
+    assert result.returncode == 0, result.stderr
+    assert env.head() == env.new
+    assert (env.work / ".env").read_text().endswith("SECRET=keep\n")
+    assert (env.work / "data" / "x.csv").read_text() == "keep"
+    assert (env.state / "current").read_text().split()[0] == env.new_tag
+    assert f"{env.new_tag} docker compose" in " ".join(env.calls())
+    assert any(" up -d" in c for c in env.calls())
+    assert not any("migrate" in c or "backup.sh" in c for c in env.calls())
+    assert "OK" in result.stdout
+
+
+def test_deploy_takes_the_tag_from_the_forced_ssh_command(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(None, SSH_ORIGINAL_COMMAND=env.new_tag)
+    assert result.returncode == 0, result.stderr
+    assert env.head() == env.new
+
+
+@pytest.mark.parametrize(
+    "tag", ["latest", "sha-xyz", "sha-0123456789abc", "main; rm -rf /", "SHA-0123456789ab", ""]
+)
+def test_deploy_rejects_invalid_tags(deploy_env, tag):
+    env = deploy_env(new_migration=False)
+    result = env.run(tag)
+    assert result.returncode != 0
+    assert "invalid tag" in result.stderr
+    assert env.calls() == []
+    assert env.head() == env.old
+
+
+def test_deploy_rejects_commit_outside_main(deploy_env, tmp_path):
+    env = deploy_env(new_migration=False)
+    _git(env.work, "checkout", "-q", "-b", "side")
+    (env.work / "side.txt").write_text("x")
+    _git(env.work, "add", ".")
+    _git(env.work, "commit", "-q", "-m", "side")
+    side = _git(env.work, "rev-parse", "HEAD")
+    result = env.run(f"sha-{side[:12]}")
+    assert result.returncode != 0
+    assert "not in origin/main" in result.stderr
+    assert env.calls() == []
+
+
+def test_deploy_rejects_unknown_commit(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run("sha-0123456789ab")
+    assert result.returncode != 0
+    assert "unknown" in result.stderr
+    assert env.calls() == []
+
+
+def test_failed_health_check_rolls_back(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag, FAKE_BAD_TAG=env.new_tag)
+    assert result.returncode != 0
+    assert f"rolling back to {env.old_tag}" in result.stderr
+    assert "site is healthy" in result.stderr
+    assert env.head() == env.old
+    assert (env.state / "current").read_text().split()[0] == env.old_tag
+    ups = [c for c in env.calls() if " up -d" in c]
+    assert ups[0].startswith(env.new_tag) and ups[-1].startswith(env.old_tag)
+
+
+def test_failed_health_check_without_previous_tag_fails_loudly(deploy_env):
+    env = deploy_env(new_migration=False)
+    (env.state / "current").unlink()
+    result = env.run(env.new_tag, FAKE_BAD_TAG=env.new_tag)
+    assert result.returncode != 0
+    assert "cannot roll back" in result.stderr
+
+
+def test_new_migrations_are_backed_up_before_migrate(deploy_env):
+    env = deploy_env(new_migration=True)
+    result = env.run(env.new_tag)
+    assert result.returncode == 0, result.stderr
+    calls = env.calls()
+    backup = next(i for i, c in enumerate(calls) if "backup.sh" in c)
+    migrate = next(i for i, c in enumerate(calls) if "migrate" in c)
+    up = next(i for i, c in enumerate(calls) if " up -d" in c)
+    assert backup < migrate < up
+
+
+def test_failed_backup_stops_before_migrate(deploy_env):
+    env = deploy_env(new_migration=True)
+    result = env.run(env.new_tag, FAKE_BACKUP_FAIL="1")
+    assert result.returncode != 0
+    assert "backup failed" in result.stderr
+    assert not any("migrate" in c or " up -d" in c for c in env.calls())
+    assert env.head() == env.old
+
+
+def test_failed_pull_leaves_the_site_alone(deploy_env):
+    env = deploy_env(new_migration=True)
+    result = env.run(env.new_tag, FAKE_PULL_FAIL="1")
+    assert result.returncode != 0
+    assert "pull failed" in result.stderr
+    assert not any("migrate" in c or " up -d" in c or "backup.sh" in c for c in env.calls())
+    assert env.head() == env.old
+    assert (env.state / "current").read_text().split()[0] == env.old_tag
+
+
+def test_changed_caddyfile_recreates_caddy(deploy_env):
+    env = deploy_env(new_migration=False, new_caddyfile=True)
+    result = env.run(env.new_tag)
+    assert result.returncode == 0, result.stderr
+    assert any("up -d --force-recreate --no-deps caddy" in c for c in env.calls())
+    assert not any("restart scheduler" in c for c in env.calls())
+
+
+def test_deploy_refuses_a_second_concurrent_run(deploy_env):
+    if shutil.which("flock") is None:
+        pytest.skip("flock is not installed")
+    env = deploy_env(new_migration=False)
+    holder = subprocess.Popen(
+        ["flock", "-n", str(env.state / "deploy.lock"), "sleep", "5"],
+    )
+    try:
+        for _ in range(100):
+            if subprocess.run(["flock", "-n", str(env.state / "deploy.lock"), "true"]).returncode:
+                break
+            time.sleep(0.05)
+        result = env.run(env.new_tag)
+        assert result.returncode != 0
+        assert "another deploy is running" in result.stderr
+    finally:
+        holder.kill()
+
+
+def test_main_tag_is_recorded_as_immutable_sha(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run("main")
+    assert result.returncode == 0, result.stderr
+    assert (env.state / "current").read_text().split()[0] == env.new_tag
+
+
+def test_prune_keeps_three_distinct_versions(deploy_env):
+    env = deploy_env(new_migration=False)
+    (env.state / "history").write_text(
+        "sha-aaaaaaaaaaaa x\nsha-bbbbbbbbbbbb x\nsha-cccccccccccc x\n"
+    )
+    docker = env.tmp / "bin" / "docker"
+    docker.write_text(
+        docker.read_text().replace(
+            "case",
+            'case "$*" in *"image ls"*) printf "sha-aaaaaaaaaaaa\\nsha-bbbbbbbbbbbb\\n'
+            'sha-cccccccccccc\\nsha-dddddddddddd\\nmain\\n";; esac\ncase',
+            1,
+        )
+    )
+    # a repeated redeploy of the same tag must not push a needed version out of the kept three
+    (env.state / "history").write_text(
+        "sha-aaaaaaaaaaaa x\nsha-bbbbbbbbbbbb x\nsha-cccccccccccc x\nsha-cccccccccccc x\n"
+    )
+    result = env.run(env.new_tag)
+    assert result.returncode == 0, result.stderr
+    removed = [c.split(" docker ", 1)[1] for c in env.calls() if "image rm" in c]
+    assert any("sha-aaaaaaaaaaaa" in c for c in removed)
+    assert not any(
+        t in c for c in removed for t in (env.new_tag, "sha-cccccccccccc", "sha-bbbbbbbbbbbb")
+    )
+    assert not any(":main" in c for c in removed)

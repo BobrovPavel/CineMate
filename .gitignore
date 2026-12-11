@@ -32,3 +32,4 @@ frontend/.next/
 
 # Database backups (deploy/backup.sh)
 backups/
+.deploy-state/
