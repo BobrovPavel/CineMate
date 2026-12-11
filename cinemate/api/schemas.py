@@ -123,6 +123,7 @@ class BecauseTaste(BaseModel):
     kind: str
     id: str
     name: str
+    name_ru: str
 
 
 class Twin(BaseModel):

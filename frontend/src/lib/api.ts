@@ -85,14 +85,13 @@ export type RecommendationItem = {
     year: number | null;
     poster_path: string | null;
     genres: string[];
-  /** Russian names, same order as `genres` (see `displayGenres`); absent in answers cached earlier. */
-  genres_ru?: string[];
+    genres_ru?: string[];
     runtime: number | null;
   };
   score: number;
   liked_by: number;
   because_of: { movie_id: number; title: string; title_ru: string | null }[];
-  because_taste: { kind: string; id: string; name: string } | null;
+  because_taste: { kind: string; id: string; name: string; name_ru?: string } | null;
   twin: { common: number; of: number } | null;
   collection: {
     id: number;

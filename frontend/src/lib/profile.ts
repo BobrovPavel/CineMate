@@ -9,7 +9,7 @@ export type ProfileStats = {
 };
 
 /** Counts for the stat tiles. Ties go to the genre met first (the list is newest first). */
-export function profileStats(items: ProfileItem[], lang: string = "en"): ProfileStats {
+export function profileStats(items: ProfileItem[], lang: string): ProfileStats {
   const counts = new Map<string, number>();
   let liked = 0;
   for (const item of items) {

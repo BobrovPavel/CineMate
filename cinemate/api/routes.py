@@ -255,11 +255,11 @@ NO_GENRES: Genres = ([], [])
 
 
 def _genre_names(session: Session, movie_ids: list[int]) -> dict[int, Genres]:
-    """Genre names of the movies in both languages ``(en, ru)``; the client picks the language,
-    so a cached answer still switches with the interface."""
+    """Genre names of the movies in both languages ``(en, ru)``, same order; the client picks
+    the language, so a cached answer still switches with the interface."""
     en = genre_names_by_movie(session, movie_ids, "en")
     ru = genre_names_by_movie(session, movie_ids, "ru")
-    return {movie_id: (names, ru.get(movie_id, [])) for movie_id, names in en.items()}
+    return {movie_id: (names, ru[movie_id]) for movie_id, names in en.items()}
 
 
 def _card(movie: Movie, genres: Genres) -> MovieCard:
@@ -298,6 +298,7 @@ def _recommendation_items(
                         kind=item.because_taste.kind,
                         id=item.because_taste.id,
                         name=item.because_taste.name,
+                        name_ru=item.because_taste.name_ru,
                     )
                     if item.because_taste
                     else None
@@ -371,7 +372,6 @@ def recommendations(
             user,
             limit=MAX_FEED,
             settings=settings_for_variant(settings, variant),
-            language=language_from_request(request),
         )
         entries = [
             entry

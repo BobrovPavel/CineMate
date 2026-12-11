@@ -206,6 +206,15 @@ describe("allExplanations", () => {
     expect(kinds).toEqual(["twin", "collaborative", "taste"]);
   });
 
+  it("names the taste feature in the interface language from one cached item", () => {
+    const cached = { ...item, because_taste: { kind: "genre", id: "18", name: "Drama", name_ru: "драма" } };
+    const taste = (lang: "ru" | "en") =>
+      JSON.stringify(allExplanations(cached, "collaborative", lang, titleOf).find((e) => e.kind === "taste"));
+    expect(taste("ru")).toContain("драма");
+    expect(taste("en")).toContain("Drama");
+    expect(taste("en")).not.toContain("драма");
+  });
+
   it("agrees with the single card explanation", () => {
     const [first] = allExplanations(item, "collaborative", "en", titleOf);
     expect(cardExplanation(item, "collaborative", "en", titleOf)).toEqual(first);

@@ -12,7 +12,7 @@ import { pickAllExplanations, type ExplanationKind } from "./explanationPriority
 import type { MessageKey, Translate } from "./i18n";
 import type { Lang } from "./locale";
 import { formatRuntime } from "./movie";
-import { displayGenres } from "./titles";
+import { displayGenres, displayName } from "./titles";
 
 /** Most genres written in the meta line of a card. */
 export const CARD_GENRES = 2;
@@ -80,7 +80,7 @@ export function allExplanations(
         : null,
     taste:
       collaborative && item.because_taste
-        ? { lead: explainTaste(lang, item.because_taste.name), accent: "", detail: null }
+        ? { lead: explainTaste(lang, displayName(item.because_taste, lang)), accent: "", detail: null }
         : null,
   }).map((picked) => ({ kind: picked.kind, ...picked.value }));
 }

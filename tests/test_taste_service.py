@@ -48,11 +48,10 @@ def factory():
     return sessionmaker(engine)
 
 
-def _ids(factory, settings, limit=20, language="en"):
+def _ids(factory, settings, limit=20):
     with factory() as s:
         result = get_recommendations(
             s, MatrixStore(factory), s.get(User, 1), limit=limit, settings=settings,
-            language=language,
         )  # fmt: skip
     assert result.strategy == "collaborative"
     return result
@@ -113,10 +112,10 @@ def test_reason_only_for_a_sure_feature(factory):
     assert items[10].because_taste is None
 
 
-def test_reason_name_follows_the_language(factory):
+def test_reason_name_in_both_languages(factory):
     build(factory, {DRAMA: [10, 11], FANTASY: [20, 21]})
-    items = {i.movie.id: i for i in _ids(factory, _settings(taste_weight=2), language="ru").items}
-    assert items[20].because_taste.name == "фэнтези"
+    items = {i.movie.id: i for i in _ids(factory, _settings(taste_weight=2)).items}
+    assert (items[20].because_taste.name, items[20].because_taste.name_ru) == ("Fantasy", "фэнтези")
 
 
 def test_no_reason_with_fewer_than_three_likes(factory):
