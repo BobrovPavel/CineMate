@@ -81,7 +81,8 @@
   --glow-opacity: 0.25;
 }
 
-/* "Same as system": the light tokens again, only while the system asks for light. */
+/* "Same as system": the light tokens again, only while the system asks for light.
+   Keep in sync with [data-theme="light"] above. */
 @media (prefers-color-scheme: light) {
   [data-theme="system"] {
     color-scheme: light;
