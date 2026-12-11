@@ -26,6 +26,17 @@ class ProfileItem(BaseModel):
     genres: list[str]
 
 
+class ShowcasePosterOut(BaseModel):
+    movie_id: int
+    poster_path: str
+
+
+class ShowcaseOut(BaseModel):
+    posters: list[ShowcasePosterOut]
+    ratings_count: int
+    movies_count: int
+
+
 class OnboardingCard(BaseModel):
     movie_id: int
     title: str

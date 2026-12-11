@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import User
 from cinemate.services.feed_cache import FeedCache
+from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.users import get_user_by_token, language_from_headers
 from cinemate.tmdb import TmdbClient
 
@@ -35,6 +36,11 @@ def get_matrix_store(request: Request) -> MatrixStore:
 def get_feed_cache(request: Request) -> FeedCache:
     """Return the application-wide :class:`FeedCache`."""
     return request.app.state.feed_cache
+
+
+def get_showcase_cache(request: Request) -> ShowcaseCache:
+    """Return the application-wide :class:`ShowcaseCache`."""
+    return request.app.state.showcase_cache
 
 
 def session_token(request: Request) -> str | None:

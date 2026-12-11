@@ -8,6 +8,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { useT } from "@/lib/LocaleProvider";
 import type { MessageKey } from "@/lib/i18n";
+import { useRatedCount } from "@/lib/useRatedCount";
 
 const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
   { href: "/recommendations", label: "nav.recommendations", Icon: Popcorn },
@@ -15,17 +16,23 @@ const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
   { href: "/profile", label: "nav.profile", Icon: UserRound },
 ];
 
-/** Onboarding is a focus mode (no navigation); the home page shows only logo and language. */
+/** Onboarding is a focus mode (no navigation); the home page shows only logo and language
+ *  until the visitor has ratings (DESIGN.md section 18.6). */
 export function Nav() {
   const pathname = usePathname();
   const t = useT();
+  const rated = useRatedCount();
   if (pathname.startsWith("/onboarding")) return null;
-  const withLinks = pathname !== "/";
+  const withLinks = pathname !== "/" || (rated ?? 0) > 0;
   return (
     <>
       <header className="glass sticky top-0 z-20 border-b">
         <div className="mx-auto flex h-16 max-w-300 items-center justify-between gap-4 px-4 md:px-6 xl:px-8">
-          <Link href="/" aria-label="CineMate" className="inline-flex min-h-11 items-center">
+          <Link
+            href="/"
+            aria-label="CineMate"
+            className="inline-flex min-h-11 items-center"
+          >
             <Logo />
           </Link>
           {withLinks && (

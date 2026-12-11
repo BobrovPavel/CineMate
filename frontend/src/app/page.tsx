@@ -1,20 +1,27 @@
-import Link from "next/link";
-
-import { translate } from "@/lib/i18n";
+import { HeroContent } from "@/components/home/HeroContent";
+import { HowItWorks } from "@/components/home/HowItWorks";
+import { PosterWall } from "@/components/home/PosterWall";
+import { fetchShowcaseOnServer } from "@/lib/serverApi";
 import { getServerLanguage } from "@/lib/serverLocale";
+import { wallPosters } from "@/lib/showcase";
 
 export default async function Home() {
-  const t = translate(await getServerLanguage());
+  const [lang, showcase] = await Promise.all([
+    getServerLanguage(),
+    fetchShowcaseOnServer(),
+  ]);
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-12">
-      <h1 className="text-3xl font-bold">CineMate</h1>
-      <p className="text-lg">{t("home.lead")}</p>
-      <Link
-        href="/onboarding"
-        className="inline-flex min-h-12 items-center justify-center rounded-lg bg-accent-strong px-6 text-on-accent"
-      >
-        {t("home.start")}
-      </Link>
+    <main>
+      <section className="relative isolate flex min-h-[calc(100svh-4rem)] items-center justify-center overflow-hidden py-16">
+        <PosterWall posters={wallPosters(showcase?.posters ?? [])} />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-canvas/30 via-canvas/50 to-canvas"
+        />
+        <div aria-hidden="true" className="film-grain absolute inset-0" />
+        <HeroContent />
+      </section>
+      <HowItWorks lang={lang} showcase={showcase} />
     </main>
   );
 }

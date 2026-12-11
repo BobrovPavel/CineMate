@@ -13,6 +13,7 @@ from cinemate.api.deps import (
     get_db_session,
     get_feed_cache,
     get_matrix_store,
+    get_showcase_cache,
     get_tmdb_client,
     language_from_request,
     session_token,
@@ -39,6 +40,8 @@ from cinemate.api.schemas import (
     SearchResultOut,
     SeenIn,
     SessionOut,
+    ShowcaseOut,
+    ShowcasePosterOut,
     Twin,
     WriteOut,
 )
@@ -76,6 +79,7 @@ from cinemate.services.recommendations import (
     get_recommendations,
 )
 from cinemate.services.search import search_local, search_movies
+from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.users import (
     create_session_user,
     get_ratings,
@@ -129,6 +133,23 @@ def reset_session(
     """Start over: a new anonymous user (pool by language); the old user stays in the DB."""
     user = _new_session_user(request, response, session)
     return SessionOut(user_id=user.id, pool=user.pool)
+
+
+@router.get("/showcase", response_model=ShowcaseOut)
+def showcase(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+    cache: Annotated[ShowcaseCache, Depends(get_showcase_cache)],
+) -> ShowcaseOut:
+    """Public (no session): popular posters of the request language's pool and the totals."""
+    data = cache.get(session, pool_for_language(language_from_request(request)))
+    return ShowcaseOut(
+        posters=[
+            ShowcasePosterOut(movie_id=p.movie_id, poster_path=p.poster_path) for p in data.posters
+        ],
+        ratings_count=data.ratings_count,
+        movies_count=data.movies_count,
+    )
 
 
 @router.get("/me", response_model=MeOut)
