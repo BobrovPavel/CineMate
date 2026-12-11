@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { HiddenCategoriesSection } from "@/components/HiddenCategoriesSection";
+import { SaveCard } from "@/components/SaveCard";
 import { ActionStrip } from "@/components/ui/ActionStrip";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
@@ -14,13 +15,14 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
-import { ApiError, fetchProfile, postRating, resetSession, type ProfileItem } from "@/lib/api";
+import { ApiError, fetchProfile, logout, postRating, resetSession, type ProfileItem } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { LANGUAGES, setLanguage } from "@/lib/locale";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import {
   filterBySegment,
   profileStats,
+  restartKeepsSaved,
   withValue,
   type ProfileSegment,
 } from "@/lib/profile";
@@ -43,17 +45,21 @@ function Profile() {
   const toast = useToast();
   const [status, setStatus] = useState<Status>("loading");
   const [items, setItems] = useState<ProfileItem[]>([]);
+  const [saved, setSaved] = useState(false);
   const [segment, setSegment] = useState<ProfileSegment>("all");
   const [openId, setOpenId] = useState<number | null>(null);
   const [pending, setPending] = useState<Set<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const started = useRef(false);
 
   const load = useCallback(async () => {
     setStatus("loading");
     try {
-      setItems(await fetchProfile());
+      const profile = await fetchProfile();
+      setItems(profile.items);
+      setSaved(profile.saved);
       setStatus("ready");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
@@ -110,6 +116,17 @@ function Profile() {
     }
   }
 
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      await logout();
+      router.push("/onboarding");
+    } catch {
+      toast.show({ message: t("profile.signOutError") });
+      setSigningOut(false);
+    }
+  }
+
   const segments = [
     { value: "all", label: t("profile.segAll") },
     { value: "liked", label: t("reaction.like") },
@@ -147,6 +164,13 @@ function Profile() {
             <StatTile value={String(stats.liked)} label={t("profile.statLiked")} />
             <StatTile value={stats.favoriteGenre ?? "—"} label={t("profile.statGenre")} text />
           </div>
+
+          <SaveCard
+            saved={saved}
+            signingOut={signingOut}
+            onSaved={() => setSaved(true)}
+            onSignOut={() => void signOut()}
+          />
 
           {items.length === 0 ? (
             <EmptyState
@@ -282,7 +306,9 @@ function Profile() {
       </Sheet>
 
       <Sheet open={confirming} onClose={() => !restarting && setConfirming(false)} title={t("profile.restartTitle")}>
-        <p className="text-ink-2">{t("profile.restartConfirm")}</p>
+        <p className="text-ink-2">
+          {restartKeepsSaved(saved) ? t("profile.restartConfirmSaved") : t("profile.restartConfirm")}
+        </p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row-reverse">
           <Button
             variant="danger"

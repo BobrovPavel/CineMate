@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // The path of a login link holds a secret: never send it on as a Referer.
+      { source: "/login/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       {
         source: imageSource,
         headers: [{ key: "Cache-Control", value: TMDB_IMAGE_CACHE_CONTROL }],

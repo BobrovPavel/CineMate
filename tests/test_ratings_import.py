@@ -173,7 +173,7 @@ def test_rating_signs_and_no_raw_scores(tmp_path):
     user = session.scalars(select(User)).one()
     assert user.external_ratings_id == 1
     assert user.is_synthetic is True
-    assert user.email is None and user.session_token is None
+    assert user.email is None
 
 
 def test_discarded_ratings_are_skipped(tmp_path):

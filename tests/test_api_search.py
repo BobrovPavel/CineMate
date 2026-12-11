@@ -155,7 +155,7 @@ def test_resolve_creates_movie_once_then_rating_works(client, app, tmdb):
     assert tmdb.fetches == 1
     movie_id = first.json()["id"]
     assert client.post("/api/ratings", json={"movie_id": movie_id, "value": 1}).json()["ok"]
-    assert [i["movie_id"] for i in client.get("/api/profile").json()] == [movie_id]
+    assert [i["movie_id"] for i in client.get("/api/profile").json()["items"]] == [movie_id]
     with app.state.session_factory() as s:
         assert s.query(Rating).count() == 1
     assert client.get("/api/search", params={"q": "leviathan"}).json()[0]["user_value"] == 1

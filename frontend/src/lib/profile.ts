@@ -42,3 +42,35 @@ export function filterBySegment(items: ProfileItem[], segment: ProfileSegment): 
 export function withValue(items: ProfileItem[], movieId: number, value: 1 | -1): ProfileItem[] {
   return items.map((item) => (item.movie_id === movieId ? { ...item, value } : item));
 }
+
+export const SECRET_LINK = "secret_link";
+
+/** The personal link for a token; the token only ever lives in the path of this URL. */
+export function loginUrl(origin: string, token: string): string {
+  return `${origin.replace(/\/+$/, "")}/login/${encodeURIComponent(token)}`;
+}
+
+/** The token of a `/login/<token>` path segment, `null` if it cannot be a link token. */
+export function tokenFromParam(param: string | string[] | undefined): string | null {
+  const raw = Array.isArray(param) ? param[0] : param;
+  if (!raw) return null;
+  let value: string;
+  try {
+    value = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  return /^[A-Za-z0-9_-]{16,256}$/.test(value) ? value : null;
+}
+
+export type SaveCardState = "offer" | "saved";
+
+/** What the "Save your profile" card shows: the offer, or the saved state with sign-out. */
+export function saveCardState(saved: boolean): SaveCardState {
+  return saved ? "saved" : "offer";
+}
+
+/** Whether "Start over" must warn that the saved profile stays reachable by its link. */
+export function restartKeepsSaved(saved: boolean): boolean {
+  return saved;
+}

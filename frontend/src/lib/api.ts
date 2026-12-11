@@ -188,8 +188,30 @@ export function resetSession(): Promise<{
   return apiFetch("/api/session/reset", { method: "POST" });
 }
 
-export function fetchProfile(): Promise<ProfileItem[]> {
+export type Profile = {
+  items: ProfileItem[];
+  /** The profile has at least one way to sign in, so it survives a lost cookie. */
+  saved: boolean;
+  /** Connected sign-in methods, e.g. `secret_link`. */
+  providers: string[];
+};
+
+export function fetchProfile(): Promise<Profile> {
   return apiFetch("/api/profile");
+}
+
+/** A new secret link token; the previous link stops working. Shown once. */
+export function createProfileLink(): Promise<{ token: string }> {
+  return apiFetch("/api/profile/link", { method: "POST" });
+}
+
+/** Sign in with a secret link token: this device switches to the saved profile. */
+export function loginWithLink(token: string): Promise<{ user_id: number; pool: "ru" | "world" }> {
+  return apiFetch("/api/login", { method: "POST", body: JSON.stringify({ token }) });
+}
+
+export function logout(): Promise<{ user_id: number; pool: "ru" | "world" }> {
+  return apiFetch("/api/session/logout", { method: "POST" });
 }
 
 export type SearchResult = {
