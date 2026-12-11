@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pickExplanation } from "./explanationPriority";
+import { pickAllExplanations, pickExplanation } from "./explanationPriority";
 
 describe("pickExplanation", () => {
   it("prefers next part over everything", () => {
@@ -27,5 +27,21 @@ describe("pickExplanation", () => {
 
   it("returns null when nothing is present", () => {
     expect(pickExplanation({})).toBeNull();
+  });
+});
+
+describe("pickAllExplanations", () => {
+  it("returns every present kind in the priority order", () => {
+    expect(
+      pickAllExplanations({ taste: "a", collaborative: "b", twin: null, nextPart: "d" }),
+    ).toEqual([
+      { kind: "nextPart", value: "d" },
+      { kind: "collaborative", value: "b" },
+      { kind: "taste", value: "a" },
+    ]);
+  });
+
+  it("is empty when nothing is present", () => {
+    expect(pickAllExplanations({ twin: undefined, taste: "" })).toEqual([]);
   });
 });

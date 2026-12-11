@@ -2,13 +2,20 @@
 
 import { cx } from "@/lib/cx";
 import { useLocale } from "@/lib/LocaleProvider";
-import { formatRating, formatVotes, RATING_TEXT_CLASS, ratingTone } from "@/lib/rating";
+import {
+  formatRatingValue,
+  formatVotes,
+  RATING_TEXT_CLASS,
+  ratingTone,
+  toTenScale,
+} from "@/lib/rating";
 
 type RatingBadgeProps = {
   /** Source name: "КП", "IMDb", "TMDB". */
   source: string;
-  /** Rating on a 0–10 scale. */
+  /** Rating on the source scale: 0–10 by default, 0–100 with `scale="%"`. */
   value: number;
+  scale?: "10" | "%";
   /** `inline` for cards, `tile` for the movie page. */
   variant?: "inline" | "tile";
   votes?: number | null;
@@ -20,14 +27,15 @@ type RatingBadgeProps = {
 export function RatingBadge({
   source,
   value,
+  scale = "10",
   variant = "inline",
   votes,
   href,
   className,
 }: RatingBadgeProps) {
   const lang = useLocale();
-  const number = formatRating(value, lang);
-  const color = RATING_TEXT_CLASS[ratingTone(value)];
+  const number = formatRatingValue(value, scale, lang);
+  const color = RATING_TEXT_CLASS[ratingTone(toTenScale(value, scale))];
 
   if (variant === "inline") {
     return (
