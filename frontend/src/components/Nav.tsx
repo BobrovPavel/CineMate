@@ -8,7 +8,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { useT } from "@/lib/LocaleProvider";
 import type { MessageKey } from "@/lib/i18n";
-import { useRatedCount } from "@/lib/useRatedCount";
+import { isReturning, useRatedCount } from "@/lib/useRatedCount";
 
 const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
   { href: "/recommendations", label: "nav.recommendations", Icon: Popcorn },
@@ -23,7 +23,7 @@ export function Nav() {
   const t = useT();
   const rated = useRatedCount();
   if (pathname.startsWith("/onboarding")) return null;
-  const withLinks = pathname !== "/" || (rated ?? 0) > 0;
+  const withLinks = pathname !== "/" || isReturning(rated);
   return (
     <>
       <header className="glass sticky top-0 z-20 border-b">

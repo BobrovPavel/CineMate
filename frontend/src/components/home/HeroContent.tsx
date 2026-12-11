@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { useT } from "@/lib/LocaleProvider";
-import { useRatedCount } from "@/lib/useRatedCount";
+import { isReturning, useRatedCount } from "@/lib/useRatedCount";
 
 const LINK_CLASS =
   "press relative inline-flex h-13 shrink-0 items-center justify-center rounded-full bg-accent-strong px-6 font-medium whitespace-nowrap text-on-accent";
@@ -11,7 +11,7 @@ const LINK_CLASS =
 /** Title, lead and the main button; returning visitors (with ratings) go to their picks. */
 export function HeroContent() {
   const t = useT();
-  const returning = (useRatedCount() ?? 0) > 0;
+  const returning = isReturning(useRatedCount());
   return (
     <div className="relative mx-auto flex max-w-3xl flex-col items-center gap-6 px-4 text-center">
       <h1 className="font-display text-display font-bold text-balance text-ink">
