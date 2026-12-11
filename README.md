@@ -360,7 +360,7 @@ cinemate import-ratings-csv --file data/ratings.csv [--types Film,TvSeries] [--r
 ## Развёртывание
 
 Производственный запуск на сервере (Oracle Cloud, Caddy с HTTPS, `docker-compose.prod.yml`) описан
-в [docs/DEPLOY.md](docs/DEPLOY.md).
+в [docs/DEPLOY.md](docs/DEPLOY.md). После влития в `main` сайт обновляется сам (workflow Deploy, `deploy/deploy.sh`). Миграции не откатываются автоматически, поэтому миграция должна быть совместима с предыдущей версией кода: в одном релизе только добавляйте, не удаляйте и не переименовывайте.
 
 ## Переменные окружения
 
