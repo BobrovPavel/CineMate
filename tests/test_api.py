@@ -168,6 +168,7 @@ def test_profile_empty_then_with_ratings_newest_first(app):
             "poster_path": None,
             "value": -1,
             "genres": [],
+            "genres_ru": [],
         },
         {
             "movie_id": 1,
@@ -177,11 +178,12 @@ def test_profile_empty_then_with_ratings_newest_first(app):
             "poster_path": "/a.jpg",
             "value": 1,
             "genres": [],
+            "genres_ru": [],
         },
     ]
 
 
-def test_profile_genres_in_the_request_language(app):
+def test_profile_genres_in_both_languages(app):
     from cinemate.db.features import seed_genres
     from cinemate.db.models import MovieGenre
     from cinemate.services.users import get_user_by_token, set_rating
@@ -198,8 +200,9 @@ def test_profile_genres_in_the_request_language(app):
             session.commit()
         en = client.get("/api/profile", headers={"Accept-Language": "en"}).json()
         ru = client.get("/api/profile", headers={"Accept-Language": "ru"}).json()
-    assert en[0]["genres"] == ["Fantasy"]
-    assert ru[0]["genres"] == ["фэнтези"]
+    for body in (en, ru):  # both languages in every answer, the client picks
+        assert body[0]["genres"] == ["Fantasy"]
+        assert body[0]["genres_ru"] == ["фэнтези"]
 
 
 @pytest.mark.parametrize("value", ["1", "true", "YES", "On"])

@@ -62,11 +62,12 @@ EXCLUDING_MARKS = ("watched", "not_interested")
 @dataclass(frozen=True)
 class TasteReason:
     """The taste feature behind a recommendation: ``kind`` (genre, type, animation, decade,
-    language), its ``id`` as text and a ``name`` in the request language."""
+    language), its ``id`` as text and its ``name`` in English and Russian (the client picks)."""
 
     kind: str
     id: str
     name: str
+    name_ru: str
 
 
 @dataclass(frozen=True)
@@ -125,10 +126,11 @@ _LANGUAGE_NAMES = {
 }
 
 
-def _reason_name(key: FeatureKey, genre_names: dict[int, str], language: str) -> str | None:
-    """Display name of a taste feature in ``language`` (``ru`` or English); ``None`` if unknown."""
+def _reason_name(
+    key: FeatureKey, genre_names: dict[int, tuple[str, str]]
+) -> tuple[str, str] | None:
+    """Display name of a taste feature as ``(English, Russian)``; ``None`` if unknown."""
     kind, ident = key
-    ru = language == "ru"
     if kind == GENRE:
         return genre_names.get(int(ident))
     if kind == TYPE:
@@ -136,15 +138,15 @@ def _reason_name(key: FeatureKey, genre_names: dict[int, str], language: str) ->
     elif kind == ANIMATION:
         names = _ANIMATION_NAMES.get(str(ident))
     elif kind == DECADE:
-        return f"фильмы {ident}-х" if ru else f"movies of the {ident}s"
+        return f"movies of the {ident}s", f"фильмы {ident}-х"
     elif kind == LANGUAGE:
         found = _LANGUAGE_NAMES.get(str(ident))
         if found is None:
             return None
-        return f"фильмы на {found[0]}" if ru else f"movies in {found[1]}"
+        return f"movies in {found[1]}", f"фильмы на {found[0]}"
     else:
         return None
-    return names[0 if ru else 1] if names else None
+    return (names[1], names[0]) if names else None
 
 
 def with_fresh_row(session: Session, data: RatingsMatrix, user: User) -> tuple[csr_matrix, int]:
@@ -251,7 +253,6 @@ def get_recommendations(
     limit: int = 20,
     rng: random.Random | None = None,
     settings: RecommenderSettings | None = None,
-    language: str = "en",
 ) -> RecommendationsResult:
     """Recommend up to ``limit`` movies to ``user`` using the matrix cached in ``store``.
 
@@ -268,7 +269,7 @@ def get_recommendations(
     candidates, re-ranks them by ``z(cf) + weight * z(taste)`` (the taste profile comes from the
     user's ratings and ``not_interested`` marks over the features cached in the store), limits
     genre and franchise runs and cuts the list to ``limit``. ``because_taste`` names the
-    feature behind the movie when the profile is sure about it, in ``language``.
+    feature behind the movie when the profile is sure about it (in both languages).
     """
     settings = settings or RecommenderSettings()
     if limit <= 0:
@@ -405,15 +406,12 @@ def get_recommendations(
 
     reasons: dict[int, TasteReason] = {}
     if profile is not None and taste is not None and settings.taste_weight > 0:
-        genre_names = {
-            g.id: (g.name_ru if language == "ru" else g.name_en)
-            for g in session.scalars(select(Genre))
-        }
+        genre_names = {g.id: (g.name_en, g.name_ru) for g in session.scalars(select(Genre))}
         for j, _ in picked:
             key = taste_reason(profile, taste.groups[j], kinds=REASON_KINDS)
-            name = _reason_name(key, genre_names, language) if key else None
+            name = _reason_name(key, genre_names) if key else None
             if key and name:
-                reasons[j] = TasteReason(kind=key[0], id=str(key[1]), name=name)
+                reasons[j] = TasteReason(kind=key[0], id=str(key[1]), name=name[0], name_ru=name[1])
 
     collection_names = {
         c.id: c.name

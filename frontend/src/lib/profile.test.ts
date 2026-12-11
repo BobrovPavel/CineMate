@@ -14,8 +14,14 @@ const item = (id: number, value: 1 | -1, genres: string[] = []): ProfileItem => 
 });
 
 describe("profileStats", () => {
+  it("любимый жанр на языке интерфейса", () => {
+    const withRu = { ...item(1, 1, ["Drama"]), genres_ru: ["драма"] };
+    expect(profileStats([withRu], "ru").favoriteGenre).toBe("драма");
+    expect(profileStats([withRu], "en").favoriteGenre).toBe("Drama");
+  });
+
   it("считает оценки и лайки", () => {
-    const stats = profileStats([item(1, 1), item(2, -1), item(3, 1)]);
+    const stats = profileStats([item(1, 1), item(2, -1), item(3, 1)], "en");
     expect(stats).toMatchObject({ total: 3, liked: 2 });
   });
 
@@ -25,24 +31,24 @@ describe("profileStats", () => {
       item(2, 1, ["Комедия"]),
       item(3, -1, ["Драма"]),
       item(4, -1, ["Драма"]),
-    ]);
+    ], "en");
     expect(stats.favoriteGenre).toBe("Комедия");
   });
 
   it("при равенстве берёт жанр, встреченный раньше", () => {
-    const stats = profileStats([item(1, 1, ["B"]), item(2, 1, ["A"])]);
+    const stats = profileStats([item(1, 1, ["B"]), item(2, 1, ["A"])], "en");
     expect(stats.favoriteGenre).toBe("B");
   });
 
   it("жанр фильма считается один раз, даже если повторён", () => {
-    const stats = profileStats([item(1, 1, ["A", "A"]), item(2, 1, ["B"]), item(3, 1, ["B"])]);
+    const stats = profileStats([item(1, 1, ["A", "A"]), item(2, 1, ["B"]), item(3, 1, ["B"])], "en");
     expect(stats.favoriteGenre).toBe("B");
   });
 
   it("без лайков или жанров любимого жанра нет", () => {
-    expect(profileStats([]).favoriteGenre).toBeNull();
-    expect(profileStats([item(1, -1, ["A"])]).favoriteGenre).toBeNull();
-    expect(profileStats([item(1, 1)]).favoriteGenre).toBeNull();
+    expect(profileStats([], "en").favoriteGenre).toBeNull();
+    expect(profileStats([item(1, -1, ["A"])], "en").favoriteGenre).toBeNull();
+    expect(profileStats([item(1, 1)], "en").favoriteGenre).toBeNull();
   });
 });
 

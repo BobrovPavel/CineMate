@@ -55,13 +55,17 @@ def test_get_lists_triggered_categories_with_counts(client):
         "kind": "studio",
         "key": "1",
         "name": "Marvel Studios",
+        "name_ru": "Marvel Studios",
         "disliked": 5,
         "rated": 5,
         "show": False,
     }
     assert views[("genre", "28")]["name"] == "Action"
+    assert views[("genre", "28")]["name_ru"] == "боевик"
     ru = client.get("/api/category-prefs", headers={"Accept-Language": "ru"}).json()
-    assert {v["name"] for v in ru if v["kind"] == "genre"} == {"боевик"}
+    assert {v["name"] for v in ru if v["kind"] == "genre"} == {
+        "Action"
+    }  # client picks the language
 
 
 def test_hidden_then_shown_then_hidden_again(client, app):

@@ -24,7 +24,7 @@ import {
   withValue,
   type ProfileSegment,
 } from "@/lib/profile";
-import { displayTitle } from "@/lib/titles";
+import { displayGenres, displayTitle } from "@/lib/titles";
 
 type Status = "loading" | "ready" | "error";
 
@@ -70,7 +70,7 @@ function Profile() {
     void load();
   }, [load]);
 
-  const stats = useMemo(() => profileStats(items), [items]);
+  const stats = useMemo(() => profileStats(items, lang), [items, lang]);
   const shown = useMemo(() => filterBySegment(items, segment), [items, segment]);
   const opened = items.find((item) => item.movie_id === openId) ?? null;
 
@@ -259,7 +259,9 @@ function Profile() {
                   <p className="break-words">{displayTitle(opened, lang).secondary}</p>
                 )}
                 {opened.year && <p>{opened.year}</p>}
-                {opened.genres.length > 0 && <p>{opened.genres.slice(0, 3).join(", ")}</p>}
+                {displayGenres(opened, lang).length > 0 && (
+                  <p>{displayGenres(opened, lang).slice(0, 3).join(", ")}</p>
+                )}
               </div>
             </div>
             <ActionStrip

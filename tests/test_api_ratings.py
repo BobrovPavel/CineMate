@@ -73,6 +73,7 @@ def test_onboarding_cards_and_exclusions(client):
         "year": 1999,
         "poster_path": "/a.jpg",
         "genres": ["Drama"],
+        "genres_ru": ["драма"],
     }
     assert next(c for c in cards if c["movie_id"] == 2)["title_ru"] is None
     client.post("/api/ratings", json={"movie_id": 1, "value": 1})

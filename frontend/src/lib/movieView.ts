@@ -6,6 +6,7 @@ import { formatRuntime, formatSeasons } from "./movie";
 import type { Translate } from "./i18n";
 import type { Lang } from "./locale";
 import type { FeedReaction } from "./feedCard";
+import { displayGenres } from "./titles";
 
 /** Most genres written in the meta line. */
 export const META_GENRES = 2;
@@ -14,7 +15,7 @@ export const META_GENRES = 2;
 export function movieMeta(
   movie: Pick<
     MovieDetail,
-    "type" | "year" | "runtime" | "number_of_seasons" | "number_of_episodes" | "genres" | "certification"
+    "type" | "year" | "runtime" | "number_of_seasons" | "number_of_episodes" | "genres" | "genres_ru" | "certification"
   >,
   lang: Lang,
   t: Translate,
@@ -27,7 +28,7 @@ export function movieMeta(
     isTv ? t("ui.seriesBadge") : null,
     movie.year,
     duration,
-    movie.genres.slice(0, META_GENRES).join(", ") || null,
+    displayGenres(movie, lang).slice(0, META_GENRES).join(", ") || null,
     movie.certification,
   ];
   return parts.filter((part) => part !== null && part !== "").join(" · ");

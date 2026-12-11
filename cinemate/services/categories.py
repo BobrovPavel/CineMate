@@ -36,6 +36,7 @@ class CategoryView:
     kind: str
     key: str
     name: str
+    name_ru: str
     disliked: int
     rated: int
     show: bool
@@ -63,10 +64,9 @@ def get_category_prefs(
     store: MatrixStore,
     user: User,
     settings: RecommenderSettings | None = None,
-    language: str = "en",
 ) -> list[CategoryView]:
     """Categories hidden by the rule right now and categories the user overrode, most disliked
-    first. Names are in ``language`` (genres, anime) or as stored from TMDB."""
+    first. Names in both languages (collections and studios as stored from TMDB)."""
     settings = settings or RecommenderSettings()
     shown: set[CategoryKey] = {
         (kind, key)
@@ -86,7 +86,7 @@ def get_category_prefs(
         if settings.hide_categories:
             hidden = triggered_categories(stats, thresholds) - shown
     keys = hidden | shown
-    names = _names(session, keys, language)
+    names = _names(session, keys)
     views = []
     for key in keys:
         stat = stats.get(key)
@@ -94,7 +94,8 @@ def get_category_prefs(
             CategoryView(
                 kind=key[0],
                 key=key[1],
-                name=names.get(key, key[1]),
+                name=names.get(key, (key[1], key[1]))[0],
+                name_ru=names.get(key, (key[1], key[1]))[1],
                 disliked=stat.disliked if stat else 0,
                 rated=stat.rated if stat else 0,
                 show=key in shown,
@@ -130,7 +131,7 @@ def get_category_movies(
     category (unknown kind, or no such genre / collection / studio / anime key).
     """
     settings = settings or RecommenderSettings()
-    if kind not in KINDS or not _names(session, {(kind, key)}, "en").get((kind, key)):
+    if kind not in KINDS or not _names(session, {(kind, key)}).get((kind, key)):
         return None
     taste = (data := store.get(user.pool)).taste
     if taste is None:
@@ -159,21 +160,20 @@ def get_category_movies(
     return [CategoryMovie(movies[i], v) for i, v in found if i in movies]
 
 
-def _names(session: Session, keys: set[CategoryKey], language: str) -> dict[CategoryKey, str]:
-    names: dict[CategoryKey, str] = {}
+def _names(session: Session, keys: set[CategoryKey]) -> dict[CategoryKey, tuple[str, str]]:
+    """``(English, Russian)`` names; collections and studios are as stored from TMDB."""
+    names: dict[CategoryKey, tuple[str, str]] = {}
     ids = {kind: [int(k) for kind_, k in keys if kind_ == kind and k.isdigit()] for kind in KINDS}
     if ids[GENRE_KIND]:
         for genre in session.scalars(select(Genre).where(Genre.id.in_(ids[GENRE_KIND]))):
-            names[(GENRE_KIND, str(genre.id))] = (
-                genre.name_ru if language == "ru" else genre.name_en
-            )
+            names[(GENRE_KIND, str(genre.id))] = (genre.name_en, genre.name_ru)
     if ids[COLLECTION_KIND]:
         for coll in session.scalars(
             select(Collection).where(Collection.id.in_(ids[COLLECTION_KIND]))
         ):
-            names[(COLLECTION_KIND, str(coll.id))] = coll.name
+            names[(COLLECTION_KIND, str(coll.id))] = (coll.name, coll.name)
     if ids[STUDIO_KIND]:
         for company in session.scalars(select(Company).where(Company.id.in_(ids[STUDIO_KIND]))):
-            names[(STUDIO_KIND, str(company.id))] = company.name
-    names[(ANIME_KIND, ANIME_KEY)] = "Аниме" if language == "ru" else "Anime"
+            names[(STUDIO_KIND, str(company.id))] = (company.name, company.name)
+    names[(ANIME_KIND, ANIME_KEY)] = ("Anime", "Аниме")
     return names

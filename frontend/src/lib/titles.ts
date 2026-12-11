@@ -13,3 +13,25 @@ export function displayTitle(
   }
   return { primary: movie.title, secondary: null };
 }
+
+/**
+ * Genres in the interface language. The API sends both lists (same order), so a cached feed still
+ * switches with the language; an answer cached before `genres_ru` existed falls back to `genres`.
+ */
+export function displayGenres(
+  movie: { genres: string[]; genres_ru?: string[] },
+  locale: string,
+): string[] {
+  if (locale.toLowerCase().startsWith("ru") && movie.genres_ru && movie.genres_ru.length > 0) {
+    return movie.genres_ru;
+  }
+  return movie.genres;
+}
+
+/** Name of a category (genre, anime, ...) in the interface language; `name_ru` may be missing in a cached answer. */
+export function displayName(
+  category: { name: string; name_ru?: string },
+  locale: string,
+): string {
+  return locale.toLowerCase().startsWith("ru") && category.name_ru ? category.name_ru : category.name;
+}

@@ -32,7 +32,7 @@ describe("cardMeta", () => {
     genres: ["фантастика", "драма", "приключения"],
   };
   it("joins year, runtime and at most two genres", () => {
-    expect(cardMeta({ type: "movie", movie }, ru)).toBe(
+    expect(cardMeta({ type: "movie", movie }, ru, "ru")).toBe(
       "2021 · 2 ч 35 мин · фантастика, драма",
     );
   });
@@ -41,14 +41,21 @@ describe("cardMeta", () => {
       cardMeta(
         { type: "tv", movie: { year: null, runtime: null, genres: [] } },
         en,
+        "en",
       ),
     ).toBe("Series");
     expect(
       cardMeta(
         { type: "movie", movie: { year: 1999, runtime: null, genres: [] } },
         en,
+        "en",
       ),
     ).toBe("1999");
+  });
+  it("picks the genres of the interface language from the same card", () => {
+    const both = { ...movie, genres: ["Sci-Fi", "Drama"], genres_ru: ["фантастика", "драма"] };
+    expect(cardMeta({ type: "movie", movie: both }, ru, "ru")).toBe("2021 · 2 ч 35 мин · фантастика, драма");
+    expect(cardMeta({ type: "movie", movie: both }, en, "en")).toBe("2021 · 2 h 35 min · Sci-Fi, Drama");
   });
 });
 
@@ -197,6 +204,15 @@ describe("allExplanations", () => {
   it("lists every explanation in the priority order", () => {
     const kinds = allExplanations(item, "collaborative", "en", titleOf).map((e) => e.kind);
     expect(kinds).toEqual(["twin", "collaborative", "taste"]);
+  });
+
+  it("names the taste feature in the interface language from one cached item", () => {
+    const cached = { ...item, because_taste: { kind: "genre", id: "18", name: "Drama", name_ru: "драма" } };
+    const taste = (lang: "ru" | "en") =>
+      JSON.stringify(allExplanations(cached, "collaborative", lang, titleOf).find((e) => e.kind === "taste"));
+    expect(taste("ru")).toContain("драма");
+    expect(taste("en")).toContain("Drama");
+    expect(taste("en")).not.toContain("драма");
   });
 
   it("agrees with the single card explanation", () => {

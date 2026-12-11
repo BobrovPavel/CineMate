@@ -456,7 +456,7 @@ function Feed() {
                     secondaryTitle={secondary}
                     posterPath={item.movie.poster_path}
                     kind={item.type}
-                    meta={cardMeta(item, t)}
+                    meta={cardMeta(item, t, locale)}
                     ratings={cardRatings(item.ratings)}
                     explanation={cardExplanation(
                       item,

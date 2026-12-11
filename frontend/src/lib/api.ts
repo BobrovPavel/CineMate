@@ -41,6 +41,8 @@ export type OnboardingCard = {
   year: number | null;
   poster_path: string | null;
   genres: string[];
+  /** Russian names, same order as `genres` (see `displayGenres`); absent in answers cached earlier. */
+  genres_ru?: string[];
 };
 
 export type WriteResult = { ok: boolean; rated_count: number };
@@ -83,12 +85,13 @@ export type RecommendationItem = {
     year: number | null;
     poster_path: string | null;
     genres: string[];
+    genres_ru?: string[];
     runtime: number | null;
   };
   score: number;
   liked_by: number;
   because_of: { movie_id: number; title: string; title_ru: string | null }[];
-  because_taste: { kind: string; id: string; name: string } | null;
+  because_taste: { kind: string; id: string; name: string; name_ru?: string } | null;
   twin: { common: number; of: number } | null;
   collection: {
     id: number;
@@ -168,6 +171,8 @@ export type ProfileItem = {
   poster_path: string | null;
   value: 1 | -1;
   genres: string[];
+  /** Russian names, same order as `genres` (see `displayGenres`); absent in answers cached earlier. */
+  genres_ru?: string[];
 };
 
 export type Me = { user_id: number; pool: "ru" | "world"; rated_count: number };
@@ -230,6 +235,8 @@ export type CategoryPref = {
   kind: CategoryKind;
   key: string;
   name: string;
+  /** Russian name (see `displayName`); absent in answers cached earlier. */
+  name_ru?: string;
   disliked: number;
   rated: number;
   show: boolean;
@@ -294,6 +301,8 @@ export type MovieDetail = {
   overview: string | null;
   poster_path: string | null;
   genres: string[];
+  /** Russian names, same order as `genres` (see `displayGenres`); absent in answers cached earlier. */
+  genres_ru?: string[];
   runtime: number | null;
   display_title: string;
   second_title: string | null;
