@@ -4,6 +4,7 @@ from sqlalchemy import select
 
 from cinemate.api.app import create_app
 from cinemate.db.models import Movie, Rating, User
+from cinemate.services.users import get_user_by_token
 
 
 @pytest.fixture
@@ -43,10 +44,11 @@ def test_reset_creates_new_user_with_new_cookie_and_keeps_old(app):
         assert "httponly" in lowered and "samesite=lax" in lowered
         assert "max-age=31536000" in lowered
         assert client.cookies.get("cinemate_session") != old_token
-        assert client.get("/api/profile").json() == []
+        assert client.get("/api/profile").json()["items"] == []
     users = _users(app)
     assert [u.id for u in users] == [first["user_id"], body["user_id"]]
-    assert users[0].session_token == old_token
+    with app.state.session_factory() as session:
+        assert get_user_by_token(session, old_token).id == first["user_id"]
     with app.state.session_factory() as session:
         ratings = session.scalars(select(Rating)).all()
     assert [(r.user_id, r.movie_id, r.value) for r in ratings] == [(first["user_id"], movie_id, 1)]

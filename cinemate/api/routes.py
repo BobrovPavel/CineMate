@@ -26,12 +26,15 @@ from cinemate.api.schemas import (
     CategoryPrefIn,
     CategoryPrefOut,
     CollectionOut,
+    LinkOut,
+    LoginIn,
     MeOut,
     MovieCard,
     MovieDetail,
     OnboardingCard,
     PersonOut,
     ProfileItem,
+    ProfileOut,
     RatingIn,
     RatingSourceOut,
     RecommendationItem,
@@ -64,6 +67,13 @@ from cinemate.db.models import (
     User,
 )
 from cinemate.services.ab import assign_variant, settings_for_variant
+from cinemate.services.accounts import (
+    create_secret_link,
+    is_saved,
+    providers,
+    sign_in_with_link,
+    sign_out,
+)
 from cinemate.services.categories import (
     get_category_movies,
     get_category_prefs,
@@ -81,7 +91,9 @@ from cinemate.services.recommendations import (
 from cinemate.services.search import search_local, search_movies
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.users import (
+    create_device_session,
     create_session_user,
+    get_device_session,
     get_ratings,
     get_user_by_token,
     pool_for_language,
@@ -110,18 +122,78 @@ def open_session(
     return SessionOut(user_id=user.id, pool=user.pool)
 
 
-def _new_session_user(request: Request, response: Response, session: Session) -> User:
-    """Create an anonymous user in the pool of the request language and set its cookie."""
-    user = create_session_user(session, pool_for_language(language_from_request(request)))
+def _set_session_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(
         SESSION_COOKIE,
-        user.session_token or "",
+        token,
         max_age=COOKIE_MAX_AGE,
         httponly=True,
         samesite="lax",
         secure=request.app.state.cookie_secure,
     )
+
+
+def _new_session_user(request: Request, response: Response, session: Session) -> User:
+    """Create an anonymous user in the pool of the request language and set its cookie."""
+    user = create_session_user(session, pool_for_language(language_from_request(request)))
+    _set_session_cookie(request, response, create_device_session(session, user))
     return user
+
+
+@router.post("/login", response_model=SessionOut)
+def login(
+    body: LoginIn,
+    request: Request,
+    response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+) -> SessionOut:
+    """Sign in with a secret link token: this device now uses the saved profile.
+
+    The anonymous profile of the device, if any, is merged into the saved one.
+    ``404`` for an unknown or replaced link.
+    """
+    token = session_token(request)
+    device = get_device_session(session, token) if token else None
+    user = sign_in_with_link(session, device, body.token, store)
+    if user is None:
+        raise HTTPException(status_code=404, detail="unknown link")
+    if device is None:
+        _set_session_cookie(request, response, create_device_session(session, user))
+    return SessionOut(user_id=user.id, pool=user.pool)
+
+
+@router.post("/session/logout", response_model=SessionOut)
+def logout(
+    request: Request,
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> SessionOut:
+    """Sign out of a saved profile: this device gets a new anonymous session.
+
+    ``409`` if the profile has no sign-in method (it could not be opened again).
+    """
+    if not is_saved(session, user):
+        raise HTTPException(status_code=409, detail="profile is not saved")
+    token = session_token(request)
+    device = get_device_session(session, token) if token else None
+    if device is not None:
+        sign_out(session, device)
+    fresh = _new_session_user(request, response, session)
+    return SessionOut(user_id=fresh.id, pool=fresh.pool)
+
+
+@router.post("/profile/link", response_model=LinkOut)
+def create_link(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> LinkOut:
+    """A new secret sign-in link token; the previous link stops working.
+
+    The token is shown once: only its hash is stored.
+    """
+    return LinkOut(token=create_secret_link(session, user))
 
 
 @router.post("/session/reset", response_model=SessionOut)
@@ -161,13 +233,14 @@ def me(
     return MeOut(user_id=user.id, pool=user.pool, rated_count=len(get_ratings(session, user)))
 
 
-@router.get("/profile", response_model=list[ProfileItem])
+@router.get("/profile", response_model=ProfileOut)
 def profile(
     request: Request,
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
-) -> list[ProfileItem]:
-    """Ratings of the current user, newest first; genres in both languages."""
+) -> ProfileOut:
+    """Ratings of the current user, newest first (genres in both languages), whether the
+    profile is saved and which sign-in methods are connected."""
     items = []
     ratings = list(reversed(get_ratings(session, user)))
     genres = _genre_names(session, [r.movie_id for r in ratings])
@@ -187,7 +260,8 @@ def profile(
                 genres_ru=genres.get(movie.id, NO_GENRES)[1],
             )
         )
-    return items
+    connected = providers(session, user)
+    return ProfileOut(items=items, saved=bool(connected), providers=connected)
 
 
 @router.get("/onboarding", response_model=list[OnboardingCard])

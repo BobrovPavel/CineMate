@@ -143,7 +143,7 @@ def test_profile_empty_then_with_ratings_newest_first(app):
 
     with TestClient(app) as client:
         client.post("/api/session")
-        assert client.get("/api/profile").json() == []
+        assert client.get("/api/profile").json()["items"] == []
         token = client.cookies.get("cinemate_session")
         with app.state.session_factory() as session:
             session.add_all(
@@ -159,7 +159,8 @@ def test_profile_empty_then_with_ratings_newest_first(app):
             session.commit()
         response = client.get("/api/profile")
     assert response.status_code == 200
-    assert response.json() == [
+    assert response.json()["saved"] is False and response.json()["providers"] == []
+    assert response.json()["items"] == [
         {
             "movie_id": 2,
             "title": "B",
@@ -198,8 +199,8 @@ def test_profile_genres_in_both_languages(app):
             session.add(MovieGenre(movie_id=1, genre_id=14))
             set_rating(session, get_user_by_token(session, token), 1, 1)
             session.commit()
-        en = client.get("/api/profile", headers={"Accept-Language": "en"}).json()
-        ru = client.get("/api/profile", headers={"Accept-Language": "ru"}).json()
+        en = client.get("/api/profile", headers={"Accept-Language": "en"}).json()["items"]
+        ru = client.get("/api/profile", headers={"Accept-Language": "ru"}).json()["items"]
     for body in (en, ru):  # both languages in every answer, the client picks
         assert body[0]["genres"] == ["Fantasy"]
         assert body[0]["genres_ru"] == ["фэнтези"]

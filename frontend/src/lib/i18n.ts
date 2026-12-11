@@ -135,6 +135,32 @@ const ru = {
   "profile.restartConfirm": "Ваши оценки на этом устройстве будут потеряны.",
   "profile.restartCancel": "Отмена",
   "profile.restartError": "Не удалось начать заново. Попробуйте ещё раз.",
+  "profile.restartConfirmSaved":
+    "Вы начнёте с чистого листа. Сохранённый профиль останется доступен по вашей ссылке.",
+  "profile.saveTitle": "Сохраните профиль",
+  "profile.saveText":
+    "Личная ссылка откроет ваши оценки на любом устройстве, даже если очистить браузер. Регистрация не нужна.",
+  "profile.savedTitle": "Профиль сохранён",
+  "profile.savedText":
+    "Откройте личную ссылку на другом устройстве — и там будут ваши оценки. Новая ссылка отключит прежнюю.",
+  "profile.createLink": "Создать ссылку",
+  "profile.newLink": "Создать новую ссылку",
+  "profile.linkLabel": "Личная ссылка",
+  "profile.linkWarning":
+    "Эта ссылка открывает ваш профиль. Не показывайте её другим — мы покажем её только сейчас.",
+  "profile.qrAlt": "QR-код личной ссылки",
+  "profile.copy": "Скопировать",
+  "profile.copied": "Скопировано",
+  "profile.copyError": "Не удалось скопировать. Выделите ссылку и скопируйте вручную.",
+  "profile.linkError": "Не удалось создать ссылку. Попробуйте ещё раз.",
+  "profile.signOut": "Выйти",
+  "profile.signOutError": "Не удалось выйти. Попробуйте ещё раз.",
+  "login.working": "Открываем ваш профиль…",
+  "login.error": "Не удалось открыть профиль. Проверьте соединение и попробуйте ещё раз.",
+  "login.unknownTitle": "Ссылка больше не работает",
+  "login.unknownText":
+    "Возможно, она заменена новой. Откройте актуальную ссылку из профиля на другом устройстве.",
+  "login.home": "На главную",
 
   "categories.count": "вы дизлайкнули {n} из {total}",
   "categories.show": "Показывать",
@@ -349,6 +375,32 @@ const en: Record<MessageKey, string> = {
   "profile.restartConfirm": "Your ratings on this device will be lost.",
   "profile.restartCancel": "Cancel",
   "profile.restartError": "Could not start over. Please try again.",
+  "profile.restartConfirmSaved":
+    "You will start with a clean slate. The saved profile stays available by your link.",
+  "profile.saveTitle": "Save your profile",
+  "profile.saveText":
+    "A personal link opens your ratings on any device, even after clearing the browser. No sign-up needed.",
+  "profile.savedTitle": "Profile saved",
+  "profile.savedText":
+    "Open your personal link on another device and your ratings will be there. A new link turns off the old one.",
+  "profile.createLink": "Create a link",
+  "profile.newLink": "Create a new link",
+  "profile.linkLabel": "Personal link",
+  "profile.linkWarning":
+    "This link opens your profile. Do not share it: we show it only now.",
+  "profile.qrAlt": "QR code of the personal link",
+  "profile.copy": "Copy",
+  "profile.copied": "Copied",
+  "profile.copyError": "Could not copy. Select the link and copy it by hand.",
+  "profile.linkError": "Could not create a link. Please try again.",
+  "profile.signOut": "Sign out",
+  "profile.signOutError": "Could not sign out. Please try again.",
+  "login.working": "Opening your profile…",
+  "login.error": "Could not open the profile. Check your connection and try again.",
+  "login.unknownTitle": "This link no longer works",
+  "login.unknownText":
+    "It may have been replaced by a new one. Open the current link from your profile on another device.",
+  "login.home": "Home",
 
   "categories.count": "you disliked {n} of {total}",
   "categories.show": "Show",
