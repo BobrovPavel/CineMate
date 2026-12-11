@@ -281,3 +281,18 @@ body {
     transition-duration: 150ms;
   }
 }
+
+/* Home poster wall (DESIGN.md section 12): a slow shift up over 60 s; still under reduced motion.
+   The column holds two copies of the posters, so moving by half a column loops seamlessly. */
+@keyframes ui-wall {
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+@utility animate-wall {
+  animation: ui-wall 60s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

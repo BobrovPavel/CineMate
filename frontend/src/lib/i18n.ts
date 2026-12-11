@@ -16,9 +16,24 @@ const ru = {
   "footer.imdb":
     "Информация об оценках IMDb предоставлена IMDb (для личного и некоммерческого использования):",
 
+  "home.title": "Что посмотреть сегодня?",
   "home.lead":
-    "Ответим на вопрос, что посмотреть сегодня: пара минут онбординга — и список из 10–20 фильмов с объяснением.",
-  "home.start": "Начать",
+    "Оцените несколько фильмов — мы найдём людей с похожим вкусом и покажем, что им понравилось",
+  "home.start": "Подобрать фильм",
+  "home.toFeed": "К подборке",
+  "home.note": "Без регистрации · 2 минуты",
+  "home.how": "Как это работает",
+  "home.step1.title": "Оцените 10 фильмов",
+  "home.step1.text": "Лайк или дизлайк — по одному касанию, пару минут.",
+  "home.step2.title": "Найдём людей с похожим вкусом",
+  "home.step2.text": "Сравним ваши оценки с оценками других зрителей.",
+  "home.step3.title": "Получите подборку с объяснением",
+  "home.step3.text": "К каждому фильму — почему он попал в список.",
+  "home.exampleTitle": "Так выглядит подсказка",
+  "home.exampleMovie": "Фильм из вашей подборки",
+  "home.exampleNote": "Пример: у каждого фильма в подборке своё объяснение.",
+  "home.trust": "{ratings} оценок · {movies} фильмов",
+  "home.wallLabel": "Постеры популярных фильмов",
 
   "ui.close": "Закрыть",
   "ui.clear": "Очистить",
@@ -213,9 +228,24 @@ const en: Record<MessageKey, string> = {
   "footer.imdb":
     "IMDb ratings: information courtesy of IMDb, for personal and non-commercial use:",
 
+  "home.title": "What to watch today?",
   "home.lead":
-    "We answer what to watch today: a couple of minutes of onboarding, then a list of 10–20 movies with explanations.",
-  "home.start": "Start",
+    "Rate a few movies — we'll find people with a similar taste and show what they liked",
+  "home.start": "Find a movie",
+  "home.toFeed": "To your picks",
+  "home.note": "No sign-up · 2 minutes",
+  "home.how": "How it works",
+  "home.step1.title": "Rate 10 movies",
+  "home.step1.text": "Like or dislike with one tap, it takes a couple of minutes.",
+  "home.step2.title": "We find people with a similar taste",
+  "home.step2.text": "We compare your ratings with those of other viewers.",
+  "home.step3.title": "Get picks with an explanation",
+  "home.step3.text": "Every movie comes with the reason it is on your list.",
+  "home.exampleTitle": "What a hint looks like",
+  "home.exampleMovie": "A movie from your picks",
+  "home.exampleNote": "An example: every movie in your picks has its own explanation.",
+  "home.trust": "{ratings} ratings · {movies} movies",
+  "home.wallLabel": "Posters of popular movies",
 
   "ui.close": "Close",
   "ui.clear": "Clear",
