@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from html import escape
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from cinemate.db.matrix_store import MatrixStore
@@ -39,6 +39,7 @@ MAX_PER_IP = 10
 KEEP_ROWS = timedelta(days=1)
 SMTP_TIMEOUT = 15.0
 MAX_EMAIL_LENGTH = 254
+MIN_KEY_LENGTH = 32  # a short key lets stored hashes be guessed offline from lists of addresses
 _EMAIL_RE = re.compile(r"^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$")
 
 Mailer = Callable[[EmailMessage], None]
@@ -64,14 +65,15 @@ class EmailSettings:
     def from_env(cls, environ: Mapping[str, str]) -> "EmailSettings | None":
         """``PUBLIC_BASE_URL``, ``EMAIL_HMAC_KEY``, ``SMTP_HOST``, ``SMTP_PORT`` (default 587;
         465 means implicit TLS, others STARTTLS), ``SMTP_USER``, ``SMTP_PASSWORD`` and
-        ``SMTP_FROM``. Without any of them (but the port) the method is off: ``None``."""
+        ``SMTP_FROM``. Without any of them (but the port), or with an ``EMAIL_HMAC_KEY`` shorter
+        than 32 characters, the method is off: ``None``."""
 
         def get(name: str) -> str:
             return environ.get(name, "").strip()
 
         values = [get(n) for n in ("PUBLIC_BASE_URL", "EMAIL_HMAC_KEY", "SMTP_HOST")]
         values += [get("SMTP_USER"), environ.get("SMTP_PASSWORD", ""), get("SMTP_FROM")]
-        if not all(values):
+        if not all(values) or len(values[1]) < MIN_KEY_LENGTH:
             return None
         try:
             port = int(get("SMTP_PORT") or 587)
@@ -163,7 +165,13 @@ def smtp_mailer(settings: EmailSettings) -> Mailer:
                     smtp.starttls(context=context)
                     smtp.login(settings.user, settings.password)
                     smtp.send_message(message)
-        except (smtplib.SMTPException, OSError):
+        except (smtplib.SMTPException, OSError) as error:
+            # class and SMTP code only: never the address, the password or the server's text
+            log.warning(
+                "email sign-in: SMTP send failed: %s %s",
+                type(error).__name__,
+                getattr(error, "smtp_code", ""),
+            )
             raise MailError("could not send the letter") from None
 
     return send
@@ -247,20 +255,27 @@ def redeem_login_link(
     requester = session.get(User, row.user_id)
     if requester is None or requester.pool != POOL:
         return None
-    row.used_at = moment
     current = session.get(User, device.user_id) if device is not None else None
+    if current is not None and current.pool != POOL:
+        return None
     known = session.scalar(
         select(UserIdentity).where(
             UserIdentity.provider == EMAIL, UserIdentity.identifier == row.email_hash
         )
     )
-    if current is not None and current.pool != POOL:
+    target = session.get(User, known.user_id) if known is not None else None
+    if known is not None and target is None:
+        return None
+    # Claim the link atomically: of parallel requests with the same link only one wins.
+    claimed = session.execute(
+        update(EmailLoginToken)
+        .where(EmailLoginToken.id == row.id, EmailLoginToken.used_at.is_(None))
+        .values(used_at=moment)
+    )
+    if claimed.rowcount != 1:
         return None
     if known is not None and current is None:
         # another device without a session: just enter the profile of the address
-        target = session.get(User, known.user_id)
-        if target is None:
-            return None
         known.last_login_at = moment
         session.flush()
         if store is not None:

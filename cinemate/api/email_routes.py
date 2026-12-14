@@ -34,9 +34,9 @@ router = APIRouter(prefix="/api/email")
 
 
 def client_ip(request: Request) -> str:
-    """The caller's address: the first ``X-Forwarded-For`` entry (set by the reverse proxy; the
-    API is not reachable directly in production), else the socket peer."""
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    """The caller's address: the last ``X-Forwarded-For`` entry, i.e. the one the nearest
+    reverse proxy added (entries before it can be forged by the client), else the socket peer."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
     if forwarded:
         return forwarded[:64]
     return request.client.host if request.client else "unknown"

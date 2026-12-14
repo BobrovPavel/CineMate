@@ -78,6 +78,7 @@ def test_settings_need_every_value_and_hide_the_method_otherwise():
     assert EmailSettings.from_env({**ENV, "SMTP_HOST": ""}) is None
     assert EmailSettings.from_env({**ENV, "EMAIL_HMAC_KEY": ""}) is None
     assert EmailSettings.from_env({**ENV, "SMTP_PORT": "x"}) is None
+    assert EmailSettings.from_env({**ENV, "EMAIL_HMAC_KEY": "short"}) is None
     assert SETTINGS.base_url == "https://mycinemate.com"
     assert EmailSettings.from_env({k: v for k, v in ENV.items() if k != "SMTP_PORT"}).port == 587
 
@@ -312,3 +313,45 @@ def test_smtp_mailer_uses_implicit_tls_on_465_and_hides_errors(monkeypatch):
         smtp_mailer(settings)(build_message(settings, "a@b.co", "https://x.test/l", "en"))
     assert Broken.instances[-1].port == 465
     assert "secret-detail" not in str(caught.value) and "pw" not in str(caught.value)
+
+
+def test_forged_first_forwarded_entry_does_not_reset_the_ip_limit(app):
+    client = device(app)
+    for i in range(10):
+        forged = {"x-forwarded-for": f"1.1.1.{i}, 9.9.9.9"}
+        assert ask(client, f"user{i}@example.com", headers=forged).status_code == 200
+    forged = {"x-forwarded-for": "2.2.2.2, 9.9.9.9"}
+    assert ask(client, "late@example.com", headers=forged).status_code == 429
+
+
+def test_link_is_not_burned_when_it_cannot_be_used(app, outbox):
+    client = device(app)
+    ask(client)
+    token = outbox.token()
+    ru = device(app, "ru")  # a device of the other pool cannot use it
+    assert ru.post("/api/email/verify", json={"token": token}).status_code == 404
+    assert client.post("/api/email/verify", json={"token": token}).status_code == 200
+
+
+def test_parallel_use_of_one_link_redeems_it_once(app, outbox):
+    client = device(app)
+    ask(client)
+    token = outbox.token()
+    with app.state.session_factory() as s:
+        first = email_login.redeem_login_link(s, SETTINGS, None, token)
+        s.commit()
+    with app.state.session_factory() as s:
+        assert email_login.redeem_login_link(s, SETTINGS, None, token) is None
+    assert first is not None
+
+
+def test_smtp_failure_is_logged_without_secrets(monkeypatch, caplog):
+    class Broken(FakeSmtp):
+        def login(self, user, password):
+            raise email_login.smtplib.SMTPAuthenticationError(535, b"secret-detail")
+
+    monkeypatch.setattr(email_login.smtplib, "SMTP", Broken)
+    with pytest.raises(MailError), caplog.at_level("WARNING"):
+        smtp_mailer(SETTINGS)(build_message(SETTINGS, "a@b.co", "https://x.test/l", "en"))
+    assert "SMTPAuthenticationError 535" in caplog.text
+    assert "secret-detail" not in caplog.text and "a@b.co" not in caplog.text
