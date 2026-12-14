@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 140" role="img" aria-label="CineMate">
+  <defs>
+    <linearGradient id="cm-left" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#9C8EFF"/>
+      <stop offset="55%" stop-color="#9384FF"/>
+      <stop offset="100%" stop-color="#8472FC"/>
+    </linearGradient>
+    <linearGradient id="cm-right" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#8A6CFF"/>
+      <stop offset="50%" stop-color="#6B57EE"/>
+      <stop offset="100%" stop-color="#5B46E5"/>
+    </linearGradient>
+    <linearGradient id="cm-overlap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5E38CA"/>
+      <stop offset="100%" stop-color="#4824A8"/>
+    </linearGradient>
+    <clipPath id="cm-right-clip">
+      <circle cx="146" cy="70" r="60"/>
+    </clipPath>
+  </defs>
+  <circle cx="74" cy="70" r="60" fill="url(#cm-left)"/>
+  <circle cx="146" cy="70" r="60" fill="url(#cm-right)"/>
+  <g clip-path="url(#cm-right-clip)">
+    <circle cx="74" cy="70" r="60" fill="url(#cm-overlap)"/>
+  </g>
+  <path d="M 103.5 52.8 Q 98.0 49.6 98.0 56.0 V 84.0 Q 98.0 90.4 103.5 87.2 L 127.8 73.2 Q 133.2 70.0 127.8 66.8 Z" fill="#FFFFFF"/>
+</svg>
