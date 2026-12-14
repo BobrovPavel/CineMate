@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { translate } from "./i18n";
 import {
   arrowState,
+  fadeEdges,
   backTarget,
   countryNames,
   factRows,
@@ -197,5 +198,24 @@ describe("backTarget", () => {
   it("история есть — назад, иначе лента", () => {
     expect(backTarget(3)).toBe("history");
     expect(backTarget(1)).toBe("feed");
+  });
+});
+
+describe("fadeEdges", () => {
+  const row = { scrollLeft: 0, clientWidth: 300, scrollWidth: 1000 };
+  it("fades only the right edge at the start", () => {
+    expect(fadeEdges(row)).toEqual({ left: false, right: true });
+  });
+  it("fades both edges in the middle", () => {
+    expect(fadeEdges({ ...row, scrollLeft: 400 })).toEqual({ left: true, right: true });
+  });
+  it("fades only the left edge at the end", () => {
+    expect(fadeEdges({ ...row, scrollLeft: 700 })).toEqual({ left: true, right: false });
+  });
+  it("does not fade when everything fits", () => {
+    expect(fadeEdges({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 })).toEqual({
+      left: false,
+      right: false,
+    });
   });
 });

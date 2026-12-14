@@ -297,7 +297,6 @@ function Profile() {
                 segments={segments}
                 value={segment}
                 onChange={setSegment}
-                className="md:max-w-md"
               />
               {segment === "want" ? (
                 watchlist.length === 0 ? (
