@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from cinemate.api.email_routes import router as email_router
 from cinemate.api.oauth_routes import router as oauth_router
+from cinemate.api.passkey_routes import router as passkey_router
 from cinemate.api.routes import router
 from cinemate.cli import resolve_database_url
 from cinemate.config import RecommenderSettings
@@ -21,6 +22,7 @@ from cinemate.db.session import make_engine
 from cinemate.services.email_login import EmailSettings, Mailer, smtp_mailer
 from cinemate.services.feed_cache import FeedCache
 from cinemate.services.oauth import HttpJson, OAuthSettings, urllib_http_json
+from cinemate.services.passkeys import PasskeySettings
 from cinemate.services.search import (
     LOCAL_CATALOG_MIN_SIZE,
     SearchCache,
@@ -125,6 +127,7 @@ def create_app(
     oauth_http: HttpJson | None = None,
     email_settings: EmailSettings | None = None,
     email_mailer: Mailer | None = None,
+    passkey_settings: PasskeySettings | None = None,
 ) -> FastAPI:
     """Build the app; ``database_url`` follows the same resolution rule as the CLI commands.
 
@@ -144,6 +147,8 @@ def create_app(
     ``oauth_http`` replaces the provider HTTP calls (tests pass a fake).
     ``email_settings`` overrides the email sign-in settings read from the environment
     (``None`` there turns it off) and ``email_mailer`` replaces SMTP (tests pass a fake).
+    ``passkey_settings`` overrides the passkey relying party taken from ``PUBLIC_BASE_URL``
+    (``None`` there turns passkeys off).
     ``recommender_settings`` overrides the ``REC_*`` environment variables; invalid ones raise
     ``ValueError`` at startup. A database that is not on the latest migration revision raises
     ``SchemaNotMigratedError`` (in-memory SQLite and empty SQLite files are set up automatically).
@@ -197,9 +202,11 @@ def create_app(
     app.state.email_mailer = email_mailer or (
         smtp_mailer(app.state.email_settings) if app.state.email_settings else None
     )
+    app.state.passkey_settings = passkey_settings or PasskeySettings.from_env(os.environ)
     app.include_router(router)
     app.include_router(oauth_router)
     app.include_router(email_router)
+    app.include_router(passkey_router)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

@@ -285,6 +285,8 @@ def profile(
     oauth = request.app.state.oauth_settings.enabled(user.pool)
     if request.app.state.email_settings is not None and user.pool == EMAIL_POOL:
         oauth.append("email")
+    if request.app.state.passkey_settings is not None:
+        oauth.append("passkey")
     return ProfileOut(
         items=items, saved=bool(connected), providers=connected, oauth_providers=oauth
     )

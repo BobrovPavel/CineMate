@@ -121,14 +121,14 @@ export function restartKeepsSaved(saved: boolean): boolean {
   return saved;
 }
 
-export type OAuthProvider = "yandex" | "vk" | "google" | "telegram" | "email";
+export type OAuthProvider = "yandex" | "vk" | "google" | "telegram" | "email" | "passkey";
 
-const OAUTH_PROVIDERS: OAuthProvider[] = ["yandex", "vk", "google", "telegram", "email"];
+const OAUTH_PROVIDERS: OAuthProvider[] = ["yandex", "vk", "google", "telegram", "email", "passkey"];
 
-/** Providers that are a plain link to the start address; Telegram is a widget and email a
- * form instead. */
+/** Providers that are a plain link to the start address; Telegram is a widget, email a form
+ * and a passkey a browser prompt instead. */
 export function isRedirectProvider(provider: OAuthProvider): boolean {
-  return provider !== "telegram" && provider !== "email";
+  return provider !== "telegram" && provider !== "email" && provider !== "passkey";
 }
 
 /** Whether the text can be sent as an address (the server checks it again). */

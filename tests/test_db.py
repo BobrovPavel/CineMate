@@ -49,6 +49,8 @@ def test_create_all_makes_tables():
         "sessions",
         "user_identities",
         "email_login_tokens",
+        "passkey_credentials",
+        "passkey_challenges",
         "keywords",
         "movie_keywords",
     }
