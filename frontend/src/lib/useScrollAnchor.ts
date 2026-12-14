@@ -59,7 +59,7 @@ export function useScrollAnchor(key: string, ready: boolean, fallbackId?: () => 
       const inCard = target?.closest?.(`[${ATTR}]`) != null;
       // Navigation links (the menu) are not a way back to a card.
       if (!inCard && !(link.getAttribute("href") ?? "").startsWith("/movies/")) return;
-      let el = target.closest<HTMLElement>(`[${ATTR}]`);
+      let el = target?.closest<HTMLElement>(`[${ATTR}]`);
       if (!el) {
         const id = fallback.current?.();
         el = id ? find(id) : null;
