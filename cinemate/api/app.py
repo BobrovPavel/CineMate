@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
+from cinemate.api.oauth_routes import router as oauth_router
 from cinemate.api.routes import router
 from cinemate.cli import resolve_database_url
 from cinemate.config import RecommenderSettings
@@ -17,6 +18,7 @@ from cinemate.db.migrations import ensure_schema
 from cinemate.db.models import POOLS
 from cinemate.db.session import make_engine
 from cinemate.services.feed_cache import FeedCache
+from cinemate.services.oauth import HttpJson, OAuthSettings, urllib_http_json
 from cinemate.services.search import (
     LOCAL_CATALOG_MIN_SIZE,
     SearchCache,
@@ -117,6 +119,8 @@ def create_app(
     search_source: str | None = None,
     search_local_threshold: int = LOCAL_CATALOG_MIN_SIZE,
     warm_matrices: bool = True,
+    oauth_settings: OAuthSettings | None = None,
+    oauth_http: HttpJson | None = None,
 ) -> FastAPI:
     """Build the app; ``database_url`` follows the same resolution rule as the CLI commands.
 
@@ -131,6 +135,9 @@ def create_app(
     the own catalog is used once it holds ``search_local_threshold`` movies with a TMDB pair.
     ``warm_matrices`` builds the matrices of all pools in a background thread at startup (in the
     app lifespan); a request that arrives meanwhile waits for that build.
+    ``oauth_settings`` overrides the Yandex ID / VK ID settings read from the environment
+    (``PUBLIC_BASE_URL``, ``YANDEX_CLIENT_ID``, ``YANDEX_CLIENT_SECRET``, ``VK_CLIENT_ID``);
+    ``oauth_http`` replaces the provider HTTP calls (tests pass a fake).
     ``recommender_settings`` overrides the ``REC_*`` environment variables; invalid ones raise
     ``ValueError`` at startup. A database that is not on the latest migration revision raises
     ``SchemaNotMigratedError`` (in-memory SQLite and empty SQLite files are set up automatically).
@@ -178,7 +185,10 @@ def create_app(
     )
     if source == "auto":
         app.state.search_selector.refresh()
+    app.state.oauth_settings = oauth_settings or OAuthSettings.from_env(os.environ)
+    app.state.oauth_http = oauth_http or urllib_http_json
     app.include_router(router)
+    app.include_router(oauth_router)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

@@ -4,6 +4,9 @@ import type { ProfileItem } from "./api";
 import {
   filterBySegment,
   loginUrl,
+  oauthNotice,
+  oauthProviders,
+  oauthStartUrl,
   profileStats,
   restartKeepsSaved,
   saveCardState,
@@ -109,5 +112,26 @@ describe("secret link helpers", () => {
   it("warns on restart only for a saved profile", () => {
     expect(restartKeepsSaved(true)).toBe(true);
     expect(restartKeepsSaved(false)).toBe(false);
+  });
+});
+
+describe("oauth sign-in", () => {
+  it("offers only known providers the server lists, in a fixed order", () => {
+    expect(oauthProviders(undefined)).toEqual([]);
+    expect(oauthProviders([])).toEqual([]);
+    expect(oauthProviders(["vk", "yandex", "google"])).toEqual(["yandex", "vk"]);
+    expect(oauthProviders(["vk"])).toEqual(["vk"]);
+  });
+
+  it("builds the start address", () => {
+    expect(oauthStartUrl("yandex")).toBe("/api/oauth/yandex/start");
+  });
+
+  it("reads the result of the return trip", () => {
+    expect(oauthNotice("")).toBeNull();
+    expect(oauthNotice("?oauth=ok")).toEqual({ kind: "ok" });
+    expect(oauthNotice("?oauth_error=denied")).toEqual({ kind: "error", reason: "denied" });
+    expect(oauthNotice("?oauth_error=state")).toEqual({ kind: "error", reason: "failed" });
+    expect(oauthNotice("?oauth_error=session")).toEqual({ kind: "error", reason: "failed" });
   });
 });
