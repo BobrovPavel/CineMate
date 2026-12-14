@@ -1,5 +1,5 @@
-/** The one list of interface themes. "system" follows prefers-color-scheme (CSS, no script). */
-export const THEMES = ["dark", "light", "system"] as const;
+/** The one list of interface themes. */
+export const THEMES = ["dark", "light"] as const;
 export type Theme = (typeof THEMES)[number];
 
 export const DEFAULT_THEME: Theme = "dark";
@@ -10,9 +10,14 @@ export function isTheme(value: string | null | undefined): value is Theme {
   return THEMES.some((t) => t === value);
 }
 
-/** A valid cookie value, else dark (DESIGN.md section 3). */
+/** A valid cookie value, else dark (DESIGN.md section 3). The retired "system" value reads as dark. */
 export function pickTheme(cookieTheme: string | null | undefined): Theme {
   return isTheme(cookieTheme) ? cookieTheme : DEFAULT_THEME;
+}
+
+/** The other theme: what one click on the switch selects. */
+export function toggleTheme(theme: Theme): Theme {
+  return theme === "dark" ? "light" : "dark";
 }
 
 export function themeCookie(theme: Theme): string {
