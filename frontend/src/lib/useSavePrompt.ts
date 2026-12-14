@@ -41,7 +41,8 @@ function visitShown(): boolean {
   }
 }
 
-function markVisitShown(): void {
+/** Onboarding counts as this visit's offer: nothing is offered during it or right after it. */
+export function markVisitShown(): void {
   try {
     window.sessionStorage.setItem(VISIT_KEY, "1");
   } catch {

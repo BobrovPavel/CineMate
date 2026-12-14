@@ -568,3 +568,35 @@ def test_migration_0017_watchlist_adds_want_mark_and_date_keeping_rows(db_url):
         assert conn.execute(text("SELECT count(*) FROM seen_marks")).scalar() == 0
         assert conn.execute(text("SELECT count(*) FROM events")).scalar() == 0
     assert "created_at" not in {c["name"] for c in inspect(engine).get_columns("seen_marks")}
+
+
+def test_migration_0021_adds_save_prompt_events_and_downgrade_removes_them(db_url):
+    from cinemate.db.migrations import alembic_config
+
+    engine = make_engine(db_url)
+    upgrade_head(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (id, pool, created_at, is_synthetic) "
+                "VALUES (1, 'ru', '2026-12-14', 0)"
+            )
+        )
+        for type_ in ("save_prompt_shown", "save_prompt_clicked", "like"):
+            conn.execute(
+                text(
+                    "INSERT INTO events (user_id, session_id, type, created_at) "
+                    f"VALUES (1, 's', '{type_}', '2026-12-14')"
+                )
+            )
+    command.downgrade(alembic_config(engine), "0020")
+    with engine.connect() as conn:
+        types = [r[0] for r in conn.execute(text("SELECT type FROM events"))]
+    assert types == ["like"]
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO events (user_id, session_id, type, created_at) "
+                "VALUES (1, 's', 'save_prompt_shown', '2026-12-14')"
+            )
+        )
