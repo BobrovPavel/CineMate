@@ -10,6 +10,9 @@ import {
   isRedirectProvider,
   looksLikeEmail,
   oauthNotice,
+  listUrl,
+  parseListParam,
+  withoutParams,
   oauthProviders,
   oauthStartUrl,
   profileStats,
@@ -219,5 +222,38 @@ describe("email sign-in", () => {
     expect(emailRequestResult(429)).toBe("limit");
     expect(emailRequestResult(503)).toBe("error");
     expect(emailRequestResult(null)).toBe("error");
+  });
+});
+
+describe("parseListParam", () => {
+  it("accepts the four tabs", () => {
+    for (const tab of ["all", "liked", "disliked", "want"] as const) {
+      expect(parseListParam(`?list=${tab}`)).toBe(tab);
+    }
+  });
+
+  it("treats unknown, empty and missing values as no parameter", () => {
+    expect(parseListParam("?list=hidden")).toBeNull();
+    expect(parseListParam("?list=")).toBeNull();
+    expect(parseListParam("?list=WANT")).toBeNull();
+    expect(parseListParam("?oauth=ok")).toBeNull();
+    expect(parseListParam("")).toBeNull();
+  });
+});
+
+describe("listUrl", () => {
+  it("sets the tab and keeps other parameters and the hash", () => {
+    expect(listUrl("/profile", "?oauth=ok&list=all", "#save", "want")).toBe(
+      "/profile?oauth=ok&list=want#save",
+    );
+    expect(listUrl("/profile", "", "", "liked")).toBe("/profile?list=liked");
+  });
+});
+
+describe("withoutParams", () => {
+  it("drops only the named parameters", () => {
+    expect(withoutParams("?oauth=ok&list=want", ["oauth", "oauth_error"])).toBe("?list=want");
+    expect(withoutParams("?oauth_error=denied", ["oauth", "oauth_error"])).toBe("");
+    expect(withoutParams("", ["oauth"])).toBe("");
   });
 });

@@ -32,7 +32,10 @@ import { useLocale, useT } from "@/lib/LocaleProvider";
 import {
   filterBySegment,
   initialSegment,
+  listUrl,
   oauthNotice,
+  parseListParam,
+  withoutParams,
   oauthProviders,
   profileStats,
   ratedFromWatchlist,
@@ -83,7 +86,10 @@ function Profile() {
       const [profile, list] = await Promise.all([fetchProfile(), fetchWatchlist()]);
       setItems(profile.items);
       setWatchlist(list);
-      setSegment(initialSegment(profile.items, list));
+      // `?list=` (a link from the toast, a reload, a return from a movie) beats the default tab.
+      setSegment(
+        parseListParam(window.location.search) ?? initialSegment(profile.items, list),
+      );
       setSaved(profile.saved);
       setOauth(oauthProviders(profile.oauth_providers));
       setStatus("ready");
@@ -108,7 +114,13 @@ function Profile() {
     started.current = true;
     const notice = oauthNotice(window.location.search);
     if (notice) {
-      window.history.replaceState(null, "", window.location.pathname);
+      // Only the sign-in result goes away; other parameters (`?list=`) and the hash stay.
+      const search = withoutParams(window.location.search, ["oauth", "oauth_error"]);
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${search}${window.location.hash}`,
+      );
       toast.show({
         message:
           notice.kind === "ok"
@@ -128,6 +140,18 @@ function Profile() {
     "profile",
     status === "ready" && items.length > 0,
     () => (openIdRef.current === null ? null : String(openIdRef.current)),
+  );
+
+  // The tab lives in the address (`router.replace`: no new history entries).
+  const changeSegment = useCallback(
+    (next: ProfileSegment) => {
+      setSegment(next);
+      router.replace(
+        listUrl(window.location.pathname, window.location.search, window.location.hash, next),
+        { scroll: false },
+      );
+    },
+    [router],
   );
 
   const stats = useMemo(() => profileStats(items, lang), [items, lang]);
@@ -325,7 +349,7 @@ function Profile() {
                 label={t("profile.lists")}
                 segments={segments}
                 value={segment}
-                onChange={setSegment}
+                onChange={changeSegment}
               />
               {segment === "want" ? (
                 watchlist.length === 0 ? (

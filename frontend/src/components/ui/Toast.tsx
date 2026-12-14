@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -11,13 +13,27 @@ import {
   type ReactNode,
 } from "react";
 
+import { isPlainClick, splitToastMessage } from "@/lib/toastLink";
+
 export const TOAST_DURATION_MS = 5000;
 
 /** Why a toast went away: `action` means its button was pressed. */
-export type ToastCloseReason = "timeout" | "action" | "dismissed" | "replaced";
+export type ToastCloseReason = "timeout" | "action" | "dismissed" | "replaced" | "link";
+
+/** The one link of a toast: its text is a part of `message`, the address is where it goes. */
+export type ToastLink = {
+  text: string;
+  href: string;
+  /**
+   * Runs before the navigation; the page opens when it resolves to anything but `false`
+   * (the deferred reaction is sent first, so the target page already sees it).
+   */
+  beforeNavigate?: () => boolean | void | Promise<boolean | void>;
+};
 
 export type ToastOptions = {
   message: string;
+  link?: ToastLink;
   /** Label of the button on the toast ("Undo", "Retry"). */
   actionLabel?: string;
   onAction?: () => void;
@@ -42,6 +58,7 @@ type Current = ToastOptions & { id: number };
 
 /** One toast at a time, 5 seconds, announced politely (DESIGN.md sections 11 and 14). */
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [current, setCurrent] = useState<Current | null>(null);
   const currentRef = useRef<Current | null>(null);
   const nextId = useRef(1);
@@ -78,6 +95,37 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const follow = useCallback(
+    async (link: ToastLink) => {
+      close("link");
+      const ok = await link.beforeNavigate?.();
+      if (ok !== false) router.push(link.href);
+    },
+    [close, router],
+  );
+
+  const renderMessage = (message: string, link: ToastLink) => {
+    const { before, link: text, after } = splitToastMessage(message, link.text);
+    return (
+      <>
+        {before}
+        <Link
+          href={link.href}
+          onClick={(event) => {
+            if (!isPlainClick(event.nativeEvent)) return;
+            event.preventDefault();
+            void follow(link);
+          }}
+          // The tap zone grows to 44 px by an invisible layer, so the line looks the same.
+          className="relative text-accent underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-['']"
+        >
+          {text}
+        </Link>
+        {after}
+      </>
+    );
+  };
+
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
 
   return (
@@ -93,7 +141,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={current.id}
             className="pointer-events-auto animate-rise-in flex max-w-120 items-center gap-3 rounded-lg bg-surface-3 py-2 pr-2 pl-4 text-small text-ink shadow-pop"
           >
-            <span className="min-w-0 py-1">{current.message}</span>
+            <span className="min-w-0 py-1">
+              {current.link ? renderMessage(current.message, current.link) : current.message}
+            </span>
             {current.actionLabel && (
               <button
                 type="button"

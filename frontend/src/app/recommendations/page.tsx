@@ -44,6 +44,7 @@ import { plural } from "@/lib/i18n";
 import { clearAnchor } from "@/lib/scrollAnchor";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { useLocale, useT } from "@/lib/LocaleProvider";
+import { WANT_LIST_HREF } from "@/lib/profile";
 import { ReactionQueue, type SendOptions } from "@/lib/reactionQueue";
 import { displayTitle } from "@/lib/titles";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -114,7 +115,7 @@ function Feed() {
 
   // Sends one reaction; a failure offers "Retry" (silent after `keepalive`: nobody would see it).
   const deliver = useCallback(
-    (request: ReactionRequest, options: SendOptions): Promise<unknown> => {
+    (request: ReactionRequest, options: SendOptions): Promise<boolean> => {
       const send =
         request.kind === "rating"
           ? postReactionRating(
@@ -124,25 +125,34 @@ function Feed() {
               options.keepalive,
             )
           : request.kind === "want"
-            ? postWatchlist(request.movieId, request.sessionId, options.keepalive)
+            ? postWatchlist(
+                request.movieId,
+                request.sessionId,
+                options.keepalive,
+              )
             : postReactionSeen(
                 request.movieId,
                 request.type,
                 request.sessionId,
                 options.keepalive,
               );
-      return send.catch((e: unknown) => {
-        if (options.keepalive) return;
-        if (e instanceof ApiError && e.status === 401) {
-          router.replace("/onboarding");
-          return;
-        }
-        toastRef.current.show({
-          message: tRef.current("recommendations.reactError"),
-          actionLabel: tRef.current("common.retry"),
-          onAction: () => void deliver(request, { keepalive: false }),
-        });
-      });
+      // Resolves to `false` on a failure, so a link waiting for the send does not navigate.
+      return send.then(
+        () => true,
+        (e: unknown) => {
+          if (options.keepalive) return false;
+          if (e instanceof ApiError && e.status === 401) {
+            router.replace("/onboarding");
+            return false;
+          }
+          toastRef.current.show({
+            message: tRef.current("recommendations.reactError"),
+            actionLabel: tRef.current("common.retry"),
+            onAction: () => void deliver(request, { keepalive: false }),
+          });
+          return false;
+        },
+      );
     },
     [router],
   );
@@ -311,6 +321,15 @@ function Feed() {
       }
       toastRef.current.show({
         message: tRef.current(TOAST_KEY[reaction], { title }),
+        // The list opens only after the reaction has reached the server (DESIGN.md 18.3).
+        link:
+          reaction === "want"
+            ? {
+                text: tRef.current("feed.toastWantLink"),
+                href: WANT_LIST_HREF,
+                beforeNavigate: () => queue.current?.flush(),
+              }
+            : undefined,
         actionLabel: tRef.current("ui.undo"),
         onAction: () => {
           // Nothing was sent yet: no request and no event (DESIGN.md 18.3).

@@ -44,6 +44,7 @@ import {
   withWanted,
 } from "@/lib/movieView";
 import { tmdbImage } from "@/lib/tmdbImage";
+import { WANT_LIST_HREF } from "@/lib/profile";
 import { wantTooltip } from "@/lib/tooltip";
 import { displayGenres, displayTitle } from "@/lib/titles";
 import { cx } from "@/lib/cx";
@@ -175,6 +176,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
       else await deleteWatchlist(movie.id);
       toast.show({
         message: t(on ? "feed.toastWant" : "want.removed"),
+        link: on ? { text: t("feed.toastWantLink"), href: WANT_LIST_HREF } : undefined,
         actionLabel: on ? t("ui.undo") : undefined,
         onAction: on
           ? () => {
