@@ -1,8 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { Heart, ThumbsDown } from "lucide-react";
+import { ChevronDown, Heart, ThumbsDown } from "lucide-react";
 import Link from "next/link";
 
 import {
@@ -18,6 +24,9 @@ import {
   categoryId,
   categoryState,
   shouldLoadMovies,
+  stateAction,
+  toggleLabelKey,
+  toggleOpen,
   withMovieValue,
   withRatingChange,
   withShow,
@@ -26,7 +35,9 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
+import { cx } from "@/lib/cx";
 import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import { displayName, displayTitle } from "@/lib/titles";
 
 type MoviesState = {
@@ -36,13 +47,13 @@ type MoviesState = {
 
 /** Profile section: categories moved down by the rule or shown by the user, with a switch. */
 export function HiddenCategoriesSection() {
-  const locale = useLocale();
   const t = useT();
   const [prefs, setPrefs] = useState<CategoryPref[] | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
   const [lists, setLists] = useState<Record<string, MoviesState>>({});
   const [ratingPending, setRatingPending] = useState<Set<string>>(new Set());
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
   const started = useRef(false);
 
   const load = useCallback(async () => {
@@ -95,8 +106,10 @@ export function HiddenCategoriesSection() {
     }
   }
 
-  function onToggleOpen(category: CategoryPref, open: boolean) {
+  function toggleRow(category: CategoryPref) {
     const id = categoryId(category);
+    const open = !openIds.has(id);
+    setOpenIds((s) => toggleOpen(s, id));
     setLists((l) => {
       const copy = { ...l };
       delete copy[`${id}:error`];
@@ -151,13 +164,22 @@ export function HiddenCategoriesSection() {
   if (prefs === null && message === null) return null;
 
   return (
-    <section aria-labelledby="hidden-categories-title" className="mt-10 flex flex-col gap-3">
-      <h2 id="hidden-categories-title" className="text-title font-semibold text-ink">
+    <section
+      aria-labelledby="hidden-categories-title"
+      className="mt-10 flex flex-col gap-3"
+    >
+      <h2
+        id="hidden-categories-title"
+        className="text-title font-semibold text-ink"
+      >
         {t("categories.title")}
       </h2>
       <p className="text-small text-ink-2">{t("categories.hint")}</p>
       {message && (
-        <p role="alert" className="rounded-md bg-danger-soft p-3 text-small text-danger">
+        <p
+          role="alert"
+          className="rounded-md bg-danger-soft p-3 text-small text-danger"
+        >
           {message}
         </p>
       )}
@@ -167,47 +189,105 @@ export function HiddenCategoriesSection() {
       {prefs !== null && prefs.length > 0 && (
         <ul className="flex flex-col gap-2">
           {prefs.map((c) => (
-            <li key={categoryId(c)} className="min-w-0 rounded-lg border border-line bg-surface">
-              <div className="flex min-w-0 items-center gap-2 p-2 pl-3">
-                <details
-                  className="min-w-0 flex-1"
-                  onToggle={(e) =>
-                    onToggleOpen(c, (e.currentTarget as HTMLDetailsElement).open)
+            <li
+              key={categoryId(c)}
+              className="min-w-0 rounded-lg border border-line bg-surface"
+            >
+              <CategoryRow
+                category={c}
+                open={openIds.has(categoryId(c))}
+                onToggleOpen={() => toggleRow(c)}
+                statusLabel={stateLabel(c)}
+                busy={pending.has(categoryId(c))}
+                onToggleShow={() => void toggle(c)}
+              >
+                <MovieList
+                  state={
+                    lists[categoryId(c)] ?? lists[`${categoryId(c)}:error`]
                   }
-                >
-                  <summary className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <Chip selected={c.show}>{displayName(c, locale)}</Chip>
-                    <span className="min-w-0 text-small break-words text-ink-2">
-                      {categoryCount(locale, c)} · {stateLabel(c)}
-                    </span>
-                  </summary>
-                  <MovieList
-                    state={lists[categoryId(c)] ?? lists[`${categoryId(c)}:error`]}
-                    category={c}
-                    pending={ratingPending}
-                    onChange={(m) => void changeRating(c, m)}
-                  />
-                </details>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={pending.has(categoryId(c))}
-                  aria-label={
-                    c.show
-                      ? t("categories.hideLabel", { name: displayName(c, locale) })
-                      : t("categories.showLabel", { name: displayName(c, locale) })
-                  }
-                  onClick={() => void toggle(c)}
-                  className="shrink-0 self-start"
-                >
-                  {c.show ? t("categories.hide") : t("categories.show")}
-                </Button>
-              </div>
+                  category={c}
+                  pending={ratingPending}
+                  onChange={(m) => void changeRating(c, m)}
+                />
+              </CategoryRow>
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function CategoryRow({
+  category,
+  open,
+  onToggleOpen,
+  statusLabel,
+  busy,
+  onToggleShow,
+  children,
+}: {
+  category: CategoryPref;
+  open: boolean;
+  onToggleOpen: () => void;
+  statusLabel: string;
+  busy: boolean;
+  onToggleShow: () => void;
+  children: ReactNode;
+}) {
+  const locale = useLocale();
+  const t = useT();
+  const reduced = useReducedMotion();
+  const id = categoryId(category);
+  const panelId = `category-panel-${id.replace(/[^\w-]/g, "_")}`;
+  const name = displayName(category, locale);
+  const action = stateAction(categoryState(category));
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggleOpen}
+        className="group flex min-h-14 w-full min-w-0 items-center gap-2 rounded-lg p-2 pl-3 text-left"
+      >
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <Chip selected={category.show}>{name}</Chip>
+          <span className="min-w-0 text-small break-words text-ink-2">
+            {categoryCount(locale, category)} · {statusLabel}
+          </span>
+        </span>
+        <span className="relative inline-flex h-9 shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full bg-surface-3 group-hover:bg-hover px-4 text-small font-medium whitespace-nowrap text-ink">
+          {t(toggleLabelKey(open))}
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className={cx(
+              "shrink-0",
+              !reduced && "transition-transform duration-200 ease-standard",
+              open && "rotate-180",
+            )}
+          />
+        </span>
+      </button>
+      <div id={panelId} hidden={!open} className="min-w-0 px-3 pb-3">
+        <div className="flex flex-col items-start gap-2 py-2">
+          <p className="text-small text-ink-2">{t(action.explain)}</p>
+          {action.button && action.label && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              aria-label={t(action.label, { name })}
+              onClick={onToggleShow}
+            >
+              {t(action.button)}
+            </Button>
+          )}
+        </div>
+        {open && children}
+      </div>
+    </>
   );
 }
 
@@ -225,9 +305,7 @@ function MovieList({
   const locale = useLocale();
   const t = useT();
   if (!state || state.status === "loading") {
-    return (
-      <p className="py-2 text-ink-2">{t("categories.moviesLoading")}</p>
-    );
+    return <p className="py-2 text-ink-2">{t("categories.moviesLoading")}</p>;
   }
   if (state.status === "error") {
     return (
@@ -255,7 +333,12 @@ function MovieList({
               aria-hidden="true"
               className="block w-10 shrink-0"
             >
-              <Poster path={m.poster_path} title={primary} decorative width={40} />
+              <Poster
+                path={m.poster_path}
+                title={primary}
+                decorative
+                width={40}
+              />
             </Link>
             <div className="flex min-w-0 flex-1 flex-col">
               <Link
