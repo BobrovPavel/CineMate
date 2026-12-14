@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -271,6 +272,36 @@ class EmailLoginToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PasskeyCredential(Base):
+    """A passkey (WebAuthn credential) of a profile. Only the credential id and the public key
+    are kept; ``identity_id`` is its row in ``user_identities`` (provider ``passkey``, whose
+    ``identifier`` is the SHA-256 of the credential id)."""
+
+    __tablename__ = "passkey_credentials"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    identity_id: Mapped[int] = mapped_column(
+        ForeignKey("user_identities.id", ondelete="CASCADE"), unique=True
+    )
+    credential_id: Mapped[str] = mapped_column(String(1400), unique=True)  # base64url
+    public_key: Mapped[bytes] = mapped_column(LargeBinary)
+    sign_count: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class PasskeyChallenge(Base):
+    """A WebAuthn challenge waiting for the answer of the device. It works once, for 5 minutes:
+    the row is deleted when it is used."""
+
+    __tablename__ = "passkey_challenges"
+    __table_args__ = (Index("ix_passkey_challenges_expires_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    challenge: Mapped[str] = mapped_column(String(64), unique=True)  # base64url
+    purpose: Mapped[str] = mapped_column(String(16))  # "register" or "login"
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Rating(Base):

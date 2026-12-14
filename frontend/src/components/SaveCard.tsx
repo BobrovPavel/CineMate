@@ -4,6 +4,7 @@ import { Check, Copy, LogOut, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { EmailLogin } from "@/components/EmailLogin";
+import { PasskeyLogin } from "@/components/PasskeyLogin";
 import { TelegramLogin } from "@/components/TelegramLogin";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -134,7 +135,9 @@ export function SaveCard({
         </div>
       )}
 
-      {oauth.length > 0 && (
+      {oauth.includes("passkey") && <PasskeyLogin saved={state === "saved"} onSaved={onSaved} />}
+
+      {oauth.some((p) => p !== "passkey") && (
         <div className="flex flex-col gap-2">
           <p className="text-small text-ink-2">{t("profile.oauthTitle")}</p>
           <div className="flex flex-wrap gap-2">

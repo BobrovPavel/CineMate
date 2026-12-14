@@ -48,6 +48,10 @@ class EmailRequestIn(BaseModel):
     email: str = Field(min_length=1, max_length=320)
 
 
+class PasskeyIn(BaseModel):
+    credential: dict
+
+
 class OkOut(BaseModel):
     ok: bool
 

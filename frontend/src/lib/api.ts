@@ -233,6 +233,34 @@ export function loginWithEmailLink(
   return apiFetch("/api/email/verify", { method: "POST", body: JSON.stringify({ token }) });
 }
 
+/** Options to add a passkey to this profile (`navigator.credentials.create`). */
+export function passkeyRegisterOptions(): Promise<Record<string, unknown>> {
+  return apiFetch("/api/passkey/register/options", { method: "POST" });
+}
+
+/** Send the new passkey; the profile is saved once the server accepts it. */
+export function passkeyRegisterVerify(credential: Record<string, unknown>): Promise<{ ok: boolean }> {
+  return apiFetch("/api/passkey/register/verify", {
+    method: "POST",
+    body: JSON.stringify({ credential }),
+  });
+}
+
+/** Options to sign in with a passkey (`navigator.credentials.get`); needs no session. */
+export function passkeyLoginOptions(): Promise<Record<string, unknown>> {
+  return apiFetch("/api/passkey/login/options", { method: "POST" });
+}
+
+/** Send the signed answer: this device switches to the profile of the passkey. */
+export function passkeyLoginVerify(
+  credential: Record<string, unknown>,
+): Promise<{ user_id: number; pool: "ru" | "world" }> {
+  return apiFetch("/api/passkey/login/verify", {
+    method: "POST",
+    body: JSON.stringify({ credential }),
+  });
+}
+
 export function logout(): Promise<{ user_id: number; pool: "ru" | "world" }> {
   return apiFetch("/api/session/logout", { method: "POST" });
 }
