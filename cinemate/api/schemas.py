@@ -15,6 +15,12 @@ class MeOut(BaseModel):
     user_id: int
     pool: str
     rated_count: int
+    saved: bool = False
+
+
+class SavePromptIn(BaseModel):
+    action: str
+    reason: str
 
 
 class ProfileItem(BaseModel):

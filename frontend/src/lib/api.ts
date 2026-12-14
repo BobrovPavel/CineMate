@@ -177,10 +177,27 @@ export type ProfileItem = {
   genres_ru?: string[];
 };
 
-export type Me = { user_id: number; pool: "ru" | "world"; rated_count: number };
+export type Me = {
+  user_id: number;
+  pool: "ru" | "world";
+  rated_count: number;
+  /** The profile has a way in (see `Profile.saved`). */
+  saved?: boolean;
+};
 
 export function fetchMe(): Promise<Me> {
   return apiFetch("/api/me");
+}
+
+/** A "save your profile" prompt was shown or clicked; `reason` is why it was offered. */
+export function postSavePromptEvent(
+  action: "shown" | "clicked",
+  reason: string,
+): Promise<{ ok: boolean }> {
+  return apiFetch("/api/save-prompt", {
+    method: "POST",
+    body: JSON.stringify({ action, reason }),
+  });
 }
 
 export function resetSession(): Promise<{

@@ -32,6 +32,7 @@ from cinemate.api.schemas import (
     MeOut,
     MovieCard,
     MovieDetail,
+    OkOut,
     OnboardingCard,
     PersonOut,
     ProfileItem,
@@ -41,6 +42,7 @@ from cinemate.api.schemas import (
     RecommendationItem,
     RecommendationsOut,
     ResolveIn,
+    SavePromptIn,
     SearchResultOut,
     SeenIn,
     SessionOut,
@@ -103,6 +105,7 @@ from cinemate.services.recommendations import (
     RecommendationsResult,
     get_recommendations,
 )
+from cinemate.services.save_prompts import log_save_prompt
 from cinemate.services.search import search_local, search_movies
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.users import (
@@ -251,7 +254,26 @@ def me(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> MeOut:
     """The current user's id, pool and number of ratings."""
-    return MeOut(user_id=user.id, pool=user.pool, rated_count=len(get_ratings(session, user)))
+    return MeOut(
+        user_id=user.id,
+        pool=user.pool,
+        rated_count=len(get_ratings(session, user)),
+        saved=is_saved(session, user),
+    )
+
+
+@router.post("/save-prompt", response_model=OkOut)
+def save_prompt_event(
+    body: SavePromptIn,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> OkOut:
+    """Log that a "save your profile" prompt was shown or clicked (with its reason)."""
+    try:
+        log_save_prompt(session, user, body.action, body.reason)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return OkOut(ok=True)
 
 
 @router.get("/profile", response_model=ProfileOut)

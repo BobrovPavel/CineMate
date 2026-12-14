@@ -367,7 +367,8 @@ class Event(Base):
     __table_args__ = (
         CheckConstraint(
             "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested', "
-            "'want', 'profile_saved', 'login', 'ratings_imported')",
+            "'want', 'profile_saved', 'login', 'ratings_imported', "
+            "'save_prompt_shown', 'save_prompt_clicked')",
             name="ck_events_type",
         ),
         CheckConstraint(
@@ -380,12 +381,13 @@ class Event(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     session_id: Mapped[str] = mapped_column(String(128))
-    type: Mapped[str] = mapped_column(String(16))
+    type: Mapped[str] = mapped_column(String(24))
     movie_id: Mapped[int | None] = mapped_column(ForeignKey("movies.id"))
     strategy: Mapped[str | None] = mapped_column(String(16))
     variant: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-    # counters of an event that has no movie (``ratings_imported``); never personal data
+    # counters of an event that has no movie (``ratings_imported``) or the reason of a
+    # ``save_prompt_*`` event; never personal data
     payload: Mapped[dict | None] = mapped_column(JSON)
 
 

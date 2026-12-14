@@ -210,3 +210,67 @@ def metrics_by_variant(
             retention_7d=retention_7d(session, now, users[variant]),
         )
     return result
+
+
+@dataclass(frozen=True)
+class SavePromptStats:
+    """Save-profile prompts of one reason.
+
+    ``shown``/``clicked`` count events; ``users`` the people who were shown it; ``saved`` those
+    of them whose profile got a way in (``profile_saved``) after the first time it was shown.
+    """
+
+    shown: int
+    clicked: int
+    users: int
+    saved: int
+
+    @property
+    def saved_share(self) -> float:
+        return self.saved / self.users if self.users else 0.0
+
+
+def save_prompt_stats(
+    session: Session, since: datetime | None = None
+) -> dict[str, SavePromptStats]:
+    """Prompts per reason (sorted): how often shown and clicked, and how many saved the profile.
+
+    A person who saw prompts of several reasons counts for each of them; ``saved`` looks at
+    the first ``profile_saved`` after the person first saw that reason. ``since`` limits the
+    prompt events (``profile_saved`` is looked up over the whole log).
+    """
+    stmt = select(Event.user_id, Event.type, Event.payload, Event.created_at).where(
+        Event.type.in_(("save_prompt_shown", "save_prompt_clicked"))
+    )
+    if since is not None:
+        stmt = stmt.where(Event.created_at >= since)
+    shown: dict[str, int] = {}
+    clicked: dict[str, int] = {}
+    first_seen: dict[str, dict[int, datetime]] = {}
+    for user_id, type_, payload, created_at in session.execute(stmt):
+        reason = (payload or {}).get("reason")
+        if not isinstance(reason, str):
+            continue
+        if type_ == "save_prompt_clicked":
+            clicked[reason] = clicked.get(reason, 0) + 1
+            continue
+        shown[reason] = shown.get(reason, 0) + 1
+        seen = first_seen.setdefault(reason, {})
+        stamp = _aware(created_at)
+        if user_id not in seen or stamp < seen[user_id]:
+            seen[user_id] = stamp
+    saves: dict[int, list[datetime]] = {}
+    for user_id, created_at in session.execute(
+        select(Event.user_id, Event.created_at).where(Event.type == "profile_saved")
+    ):
+        saves.setdefault(user_id, []).append(_aware(created_at))
+    result: dict[str, SavePromptStats] = {}
+    for reason in sorted(set(shown) | set(clicked)):
+        seen = first_seen.get(reason, {})
+        saved = sum(
+            1 for user_id, stamp in seen.items() if any(t >= stamp for t in saves.get(user_id, ()))
+        )
+        result[reason] = SavePromptStats(
+            shown=shown.get(reason, 0), clicked=clicked.get(reason, 0), users=len(seen), saved=saved
+        )
+    return result

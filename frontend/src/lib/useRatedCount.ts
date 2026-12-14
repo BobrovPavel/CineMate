@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { fetchMe } from "./api";
+import { fetchMe, type Me } from "./api";
 
 /** Number of ratings of a session (0 for a new visitor or when it cannot be read). */
 export async function loadRatedCount(): Promise<number> {
@@ -22,16 +22,25 @@ export function isReturning(count: number | null): boolean {
 /** `null` until known; then the number of ratings. Re-read on every client-side navigation,
  *  because the visitor may have rated movies since the last page. */
 export function useRatedCount(): number | null {
+  return useMe()?.rated_count ?? null;
+}
+
+/** The current person (`null` until known or when it cannot be read); re-read on navigation. */
+export function useMe(): Me | null {
   const pathname = usePathname();
-  const [count, setCount] = useState<number | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
     let alive = true;
-    void loadRatedCount().then((value) => {
-      if (alive) setCount(value);
-    });
+    fetchMe()
+      .then((value) => {
+        if (alive) setMe(value);
+      })
+      .catch(() => {
+        if (alive) setMe({ user_id: 0, pool: "ru", rated_count: 0 });
+      });
     return () => {
       alive = false;
     };
   }, [pathname]);
-  return count;
+  return me;
 }

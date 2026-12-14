@@ -10,7 +10,7 @@ import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useT } from "@/lib/LocaleProvider";
 import type { MessageKey } from "@/lib/i18n";
 import type { Theme } from "@/lib/theme";
-import { isReturning, useRatedCount } from "@/lib/useRatedCount";
+import { isReturning, useMe } from "@/lib/useRatedCount";
 
 const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
   { href: "/recommendations", label: "nav.recommendations", Icon: Popcorn },
@@ -23,7 +23,10 @@ const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
 export function Nav({ theme }: { theme: Theme }) {
   const pathname = usePathname();
   const t = useT();
-  const rated = useRatedCount();
+  const me = useMe();
+  const rated = me ? me.rated_count : null;
+  // "Save your profile" stays visible on the tab until the profile has a way in.
+  const unsaved = me !== null && me.saved === false;
   if (pathname.startsWith("/onboarding")) return null;
   const withLinks = pathname !== "/" || isReturning(rated);
   return (
@@ -52,6 +55,7 @@ export function Nav({ theme }: { theme: Theme }) {
                         }`}
                       >
                         {t(label)}
+                        {unsaved && href === "/profile" && <UnsavedDot />}
                       </Link>
                     </li>
                   );
@@ -82,11 +86,14 @@ export function Nav({ theme }: { theme: Theme }) {
                       current ? "text-ink" : "text-ink-3"
                     }`}
                   >
-                    <Icon
-                      aria-hidden="true"
-                      size={24}
-                      className={current ? "text-accent" : undefined}
-                    />
+                    <span className="relative">
+                      <Icon
+                        aria-hidden="true"
+                        size={24}
+                        className={current ? "text-accent" : undefined}
+                      />
+                      {unsaved && href === "/profile" && <UnsavedDot corner />}
+                    </span>
                     {t(label)}
                   </Link>
                 </li>
@@ -95,6 +102,23 @@ export function Nav({ theme }: { theme: Theme }) {
           </ul>
         </nav>
       )}
+    </>
+  );
+}
+
+/** A small mark on the "Profile" tab while the profile is not saved. */
+function UnsavedDot({ corner = false }: { corner?: boolean }) {
+  const t = useT();
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        data-testid="unsaved-dot"
+        className={`inline-block size-2 rounded-full bg-accent ${
+          corner ? "absolute -top-0.5 -right-1" : "ml-2"
+        }`}
+      />
+      <span className="sr-only">{t("nav.profileUnsaved")}</span>
     </>
   );
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { MovieCard, MovieCardSkeleton } from "@/components/MovieCard";
+import { SavePromptCard } from "@/components/SavePromptCard";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
@@ -46,6 +47,7 @@ import { useLocale, useT } from "@/lib/LocaleProvider";
 import { ReactionQueue, type SendOptions } from "@/lib/reactionQueue";
 import { displayTitle } from "@/lib/titles";
 import { useReducedMotion } from "@/lib/useReducedMotion";
+import { useSavePrompt } from "@/lib/useSavePrompt";
 
 const LIMIT = 20;
 const ANCHOR_KEY = "feed";
@@ -85,6 +87,10 @@ function Feed() {
   );
   const [items, setItems] = useState<Shown[]>([]);
   const [ratedCount, setRatedCount] = useState<number | null>(null);
+  const savePrompt = useSavePrompt();
+  const savePromptRef = useRef(savePrompt);
+  savePromptRef.current = savePrompt;
+  const profile = useRef({ rated: 0, saved: true });
   const [more, setMore] = useState<MoreState>("idle");
   const [hasMore, setHasMore] = useState(true);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
@@ -211,7 +217,11 @@ function Feed() {
     if (started.current) return;
     started.current = true;
     fetchMe()
-      .then((me) => setRatedCount(me.rated_count))
+      .then((me) => {
+        setRatedCount(me.rated_count);
+        profile.current = { rated: me.rated_count, saved: me.saved !== false };
+        savePromptRef.current.request({ ...profile.current });
+      })
       .catch(() => {});
     const saved = loadFeed<Shown>(window.sessionStorage);
     if (saved) {
@@ -292,6 +302,13 @@ function Feed() {
       const id = item.movie.id;
       const title = displayTitle(item.movie, locale).primary;
       queue.current?.enqueue(reactionRequest(reaction, id, item.sessionId));
+      if (reaction === "like" || reaction === "dislike") {
+        profile.current.rated += 1;
+        savePromptRef.current.request({
+          ...profile.current,
+          justLiked: reaction === "like",
+        });
+      }
       toastRef.current.show({
         message: tRef.current(TOAST_KEY[reaction], { title }),
         actionLabel: tRef.current("ui.undo"),
@@ -419,6 +436,15 @@ function Feed() {
         </p>
       )}
       {(ratedCount === null || ratedCount === 0) && <div className="mb-4" />}
+
+      {savePrompt.reason && (
+        <SavePromptCard
+          reason={savePrompt.reason}
+          rated={profile.current.rated}
+          onSave={savePrompt.click}
+          onLater={savePrompt.dismiss}
+        />
+      )}
 
       {status === "loading" && (
         <div className={cx(GRID, "gap-y-3 md:gap-y-6")}>
