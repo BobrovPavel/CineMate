@@ -39,12 +39,15 @@ import {
   type ReactionRequest,
 } from "@/lib/feedCard";
 import { plural } from "@/lib/i18n";
+import { clearAnchor } from "@/lib/scrollAnchor";
+import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { ReactionQueue, type SendOptions } from "@/lib/reactionQueue";
 import { displayTitle } from "@/lib/titles";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 const LIMIT = 20;
+const ANCHOR_KEY = "feed";
 const PRELOAD_MARGIN = "600px 0px";
 const GRID = "grid grid-cols-1 md:grid-cols-3 md:gap-x-6 xl:grid-cols-4";
 
@@ -147,6 +150,7 @@ function Feed() {
       const first = reset || sessionId.current === null;
       if (reset) {
         clearFeed(window.sessionStorage);
+        clearAnchor(window.sessionStorage, ANCHOR_KEY);
         sessionId.current = null;
         offset.current = 0;
         reacted.current = new Set();
@@ -214,13 +218,13 @@ function Feed() {
       setItems(saved.items);
       setHasMore(saved.hasMore);
       setStatus("ready");
-      window.requestAnimationFrame(() => window.scrollTo(0, saved.scrollY));
       return;
     }
     void fetchPage(true);
   }, [fetchPage]);
 
-  // Keep the feed state in sessionStorage (cards, offset and scroll position).
+  // Keep the feed state in sessionStorage (cards and offset). `scrollY` is stored for
+  // compatibility only: the position comes from the scroll anchor, not from here.
   useEffect(() => {
     function save() {
       const cur = latest.current;
@@ -395,6 +399,9 @@ function Feed() {
     };
   }, []);
 
+  // Back from a movie: the same card at the same place (see useScrollAnchor).
+  useScrollAnchor(ANCHOR_KEY, status === "ready" && items.length > 0);
+
   const ratings = ratedCount ?? 0;
 
   return (
@@ -435,6 +442,7 @@ function Feed() {
             return (
               <li
                 key={id}
+                data-anchor-id={id}
                 className={cx(
                   "grid min-w-0 grid-cols-1 transition-[grid-template-rows,opacity] duration-200",
                   // Desktop: the card fades out, then the grid rebuilds; mobile collapses by height.
