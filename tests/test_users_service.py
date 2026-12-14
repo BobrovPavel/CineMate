@@ -5,6 +5,7 @@ from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import Movie, Rating, SeenMark
 from cinemate.db.session import create_all, make_engine
 from cinemate.services.users import (
+    create_device_session,
     create_session_user,
     get_ratings,
     get_user_by_token,
@@ -31,9 +32,14 @@ def session(factory):
 def test_create_and_find_by_token(session):
     u1 = create_session_user(session)
     u2 = create_session_user(session)
-    assert u1.session_token and u1.session_token != u2.session_token
+    t1 = create_device_session(session, u1)
+    t1b = create_device_session(session, u1)  # a second device of the same user
+    t2 = create_device_session(session, u2)
+    assert len({t1, t1b, t2}) == 3
     assert u1.is_synthetic is False
-    assert get_user_by_token(session, u1.session_token) is u1
+    assert get_user_by_token(session, t1) is u1
+    assert get_user_by_token(session, t1b) is u1
+    assert get_user_by_token(session, t2) is u2
     assert get_user_by_token(session, "nope") is None
 
 

@@ -27,6 +27,20 @@ class ProfileItem(BaseModel):
     genres_ru: list[str]
 
 
+class ProfileOut(BaseModel):
+    items: list[ProfileItem]
+    saved: bool
+    providers: list[str]
+
+
+class LinkOut(BaseModel):
+    token: str
+
+
+class LoginIn(BaseModel):
+    token: str = Field(min_length=16, max_length=256)
+
+
 class ShowcasePosterOut(BaseModel):
     movie_id: int
     poster_path: str

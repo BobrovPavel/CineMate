@@ -363,8 +363,12 @@ precision@10 с 0,203 до 0,216.
   `year`, `overview`, `poster_path`, `genres`, `runtime`, `popularity_score`
 - `movie_external_ids`: `movie_id`, `source` (MovieLens, IMDb, Кинопоиск, CSV и т. д.),
   `external_id`; один фильм может иметь несколько ID одного источника
-- `users`: `id`, `session_token`, `email` (nullable), `created_at`, `is_synthetic`, `pool`
+- `users`: `id`, `email` (nullable), `created_at`, `is_synthetic`, `pool`
   (`ru` / `world`)
+- `sessions`: `token_hash` (SHA-256), `user_id`, `created_at`, `last_seen_at` — по строке на
+  устройство (#286)
+- `user_identities`: `user_id`, `provider` (`secret_link`, позже внешние), `identifier` (id или
+  хэш секрета), `created_at`, `last_login_at`; (`provider`, `identifier`) уникальна
 - `ratings`: `user_id`, `movie_id`, `value` (+1 / −1), `created_at`; уникальность
   `(user_id, movie_id)`
 - `seen_marks`: `user_id`, `movie_id`, `type` — **не оценка**: не участвует в расчёте

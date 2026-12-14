@@ -4,14 +4,16 @@ No web framework is used here. All functions only ``flush`` the session; committ
 transaction is the caller's responsibility.
 """
 
+import hashlib
 import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cinemate.db.matrix_store import MatrixStore
-from cinemate.db.models import DEFAULT_POOL, Movie, Rating, SeenMark, User
+from cinemate.db.models import DEFAULT_POOL, DeviceSession, Movie, Rating, SeenMark, User
 
 SEEN_MARK_TYPES = ("not_seen", "watched", "not_interested")
 
@@ -89,17 +91,52 @@ def language_from_headers(cookie_lang: str | None, accept_language: str | None) 
     return primary if primary in LANGUAGES else FALLBACK_LANGUAGE
 
 
+# ``last_seen_at`` is refreshed at most this often, so reads do not write on every request.
+LAST_SEEN_INTERVAL = timedelta(hours=1)
+
+
+def hash_token(token: str) -> str:
+    """SHA-256 hex of a secret token; the database never holds a token itself."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def aware(value: datetime) -> datetime:
+    """SQLite returns naive datetimes; treat them as UTC."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def create_device_session(session: Session, user: User) -> str:
+    """Open a session of ``user`` on a device; returns the new token (kept only as a hash)."""
+    token = secrets.token_urlsafe(32)
+    session.add(DeviceSession(token_hash=hash_token(token), user_id=user.id))
+    session.flush()
+    return token
+
+
 def create_session_user(session: Session, pool: str = DEFAULT_POOL) -> User:
-    """Create an anonymous user in ``pool`` with a unique random ``session_token``."""
-    user = User(session_token=secrets.token_urlsafe(32), is_synthetic=False, pool=pool)
+    """Create an anonymous user in ``pool``; ``create_device_session`` then opens a session."""
+    user = User(is_synthetic=False, pool=pool)
     session.add(user)
     session.flush()
     return user
 
 
+def get_device_session(session: Session, token: str) -> DeviceSession | None:
+    """The device session owning ``token`` or ``None``; refreshes ``last_seen_at`` now and then."""
+    device = session.scalar(
+        select(DeviceSession).where(DeviceSession.token_hash == hash_token(token))
+    )
+    if device is not None:
+        now = datetime.now(UTC)
+        if now - aware(device.last_seen_at) > LAST_SEEN_INTERVAL:
+            device.last_seen_at = now
+    return device
+
+
 def get_user_by_token(session: Session, token: str) -> User | None:
     """Return the user owning ``token`` or ``None``."""
-    return session.scalar(select(User).where(User.session_token == token))
+    device = get_device_session(session, token)
+    return session.get(User, device.user_id) if device is not None else None
 
 
 def _require_movie(session: Session, movie_id: int) -> None:

@@ -210,13 +210,46 @@ class User(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    session_token: Mapped[str | None] = mapped_column(String(128), unique=True)
     email: Mapped[str | None] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     is_synthetic: Mapped[bool] = mapped_column(default=False)
     external_movielens_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     external_ratings_id: Mapped[int | None] = mapped_column(Integer)
     pool: Mapped[str] = mapped_column(String(8), default=DEFAULT_POOL, server_default=DEFAULT_POOL)
+
+
+class DeviceSession(Base):
+    """One signed-in device: the cookie token is kept only as a SHA-256 hash.
+
+    A user may have several (one per device); the table replaces ``users.session_token``.
+    """
+
+    __tablename__ = "sessions"
+    __table_args__ = (Index("ix_sessions_user_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class UserIdentity(Base):
+    """A way to sign in to a user. ``identifier`` is the provider's id or a hash of a secret;
+    no names, emails or phones are stored."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        UniqueConstraint("provider", "identifier", name="uq_user_identities_provider_identifier"),
+        Index("ix_user_identities_user_id", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    provider: Mapped[str] = mapped_column(String(32))
+    identifier: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Rating(Base):
@@ -276,7 +309,8 @@ class Event(Base):
     __tablename__ = "events"
     __table_args__ = (
         CheckConstraint(
-            "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested')",
+            "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested', "
+            "'profile_saved', 'login')",
             name="ck_events_type",
         ),
         CheckConstraint(

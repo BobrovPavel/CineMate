@@ -17,7 +17,7 @@ def session():
 
 @pytest.fixture
 def user_movie(session):
-    user = User(session_token="tok")
+    user = User()
     movie = Movie(title="Heat", genres=["Crime"], external_movielens_id=6)
     session.add_all([user, movie])
     session.commit()
@@ -45,6 +45,8 @@ def test_create_all_makes_tables():
         "people",
         "movie_credits",
         "external_ratings",
+        "sessions",
+        "user_identities",
         "keywords",
         "movie_keywords",
     }
@@ -96,12 +98,8 @@ def test_seen_mark_type_check(session, user_movie):
         session.commit()
 
 
-def test_movielens_id_and_session_token_unique(session, user_movie):
+def test_movielens_id_unique(session, user_movie):
     session.add(Movie(title="Dup", external_movielens_id=6))
-    with pytest.raises(IntegrityError):
-        session.commit()
-    session.rollback()
-    session.add(User(session_token="tok"))
     with pytest.raises(IntegrityError):
         session.commit()
 

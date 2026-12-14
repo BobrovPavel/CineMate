@@ -125,14 +125,14 @@ def test_migrate_uses_database_url_env(monkeypatch, db_url):
 def test_migration_adding_nullable_column_keeps_rows(tmp_path, db_url):
     scripts = tmp_path / "migrations"
     shutil.copytree(DEFAULT_MIGRATIONS_DIR, scripts, ignore=shutil.ignore_patterns("__pycache__"))
-    (scripts / "versions" / "0016_add_note.py").write_text(
+    (scripts / "versions" / "0017_add_note.py").write_text(
         textwrap.dedent(
             """
             import sqlalchemy as sa
             from alembic import op
 
-            revision = "0016"
-            down_revision = "0015"
+            revision = "0017"
+            down_revision = "0016"
             branch_labels = None
             depends_on = None
 
@@ -151,7 +151,7 @@ def test_migration_adding_nullable_column_keeps_rows(tmp_path, db_url):
     with engine.begin() as conn:
         conn.execute(text("INSERT INTO movies (title, genres) VALUES ('Alien', '[]')"))
     upgrade_head(engine, scripts)
-    assert current_revision(engine) == head_revision(scripts) == "0016"
+    assert current_revision(engine) == head_revision(scripts) == "0017"
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT title, note FROM movies")).all()
     assert [tuple(r) for r in rows] == [("Alien", None)]
@@ -501,3 +501,35 @@ def test_migration_0014_adds_movie_details_to_existing_database(db_url):
             )
     command.downgrade(config, "0013")
     assert "budget" not in {c["name"] for c in inspect(engine).get_columns("movies")}
+
+
+def test_migration_0016_moves_session_tokens_to_hashed_sessions(db_url):
+    import hashlib
+
+    engine = make_engine(db_url)
+    command.upgrade(alembic_config(engine), "0015")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (session_token, created_at, is_synthetic, pool)"
+                " VALUES ('tok-1', '2026-01-01', 0, 'world')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO users (created_at, is_synthetic, pool)"
+                " VALUES ('2026-01-01', 1, 'world')"
+            )
+        )
+    assert main(["migrate", "--database-url", db_url]) == 0
+    insp = inspect(engine)
+    assert "session_token" not in {c["name"] for c in insp.get_columns("users")}
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT user_id, token_hash FROM sessions")).all()
+        conn.execute(
+            text(
+                "INSERT INTO events (user_id, session_id, type, created_at)"
+                " VALUES (1, 's', 'login', '2026-01-01')"
+            )
+        )
+    assert [tuple(r) for r in rows] == [(1, hashlib.sha256(b"tok-1").hexdigest())]

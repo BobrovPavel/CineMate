@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { ProfileItem } from "./api";
-import { filterBySegment, profileStats, withValue } from "./profile";
+import {
+  filterBySegment,
+  loginUrl,
+  profileStats,
+  restartKeepsSaved,
+  saveCardState,
+  tokenFromParam,
+  withValue,
+} from "./profile";
 
 const item = (id: number, value: 1 | -1, genres: string[] = []): ProfileItem => ({
   movie_id: id,
@@ -72,5 +80,34 @@ describe("withValue", () => {
     expect(out[0]).toBe(items[0]);
     expect(out[1].value).toBe(1);
     expect(items[1].value).toBe(-1);
+  });
+});
+
+describe("secret link helpers", () => {
+  it("builds the personal link from the origin and token", () => {
+    expect(loginUrl("https://cinemate.example", "abc_DEF-123")).toBe(
+      "https://cinemate.example/login/abc_DEF-123",
+    );
+    expect(loginUrl("https://cinemate.example/", "t")).toBe("https://cinemate.example/login/t");
+  });
+
+  it("accepts only token-shaped path segments", () => {
+    const token = "A".repeat(43);
+    expect(tokenFromParam(token)).toBe(token);
+    expect(tokenFromParam([token])).toBe(token);
+    expect(tokenFromParam("short")).toBeNull();
+    expect(tokenFromParam(undefined)).toBeNull();
+    expect(tokenFromParam("%E0%A4%A")).toBeNull();
+    expect(tokenFromParam("a/b".padEnd(30, "x"))).toBeNull();
+  });
+
+  it("shows the offer until the profile is saved", () => {
+    expect(saveCardState(false)).toBe("offer");
+    expect(saveCardState(true)).toBe("saved");
+  });
+
+  it("warns on restart only for a saved profile", () => {
+    expect(restartKeepsSaved(true)).toBe(true);
+    expect(restartKeepsSaved(false)).toBe(false);
   });
 });

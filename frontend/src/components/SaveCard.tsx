@@ -1,0 +1,136 @@
+"use client";
+
+import { Check, Copy, LogOut, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
+import { createProfileLink } from "@/lib/api";
+import { useT } from "@/lib/LocaleProvider";
+import { loginUrl, saveCardState } from "@/lib/profile";
+import { qrDataUrl } from "@/lib/qr";
+
+/** "Save your profile" (DESIGN.md, section 12): a personal secret link and its QR code. */
+export function SaveCard({
+  saved,
+  signingOut,
+  onSaved,
+  onSignOut,
+}: {
+  saved: boolean;
+  signingOut: boolean;
+  onSaved: () => void;
+  onSignOut: () => void;
+}) {
+  const t = useT();
+  const toast = useToast();
+  const [url, setUrl] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const state = saveCardState(saved);
+
+  useEffect(() => {
+    if (!url) return;
+    let cancelled = false;
+    qrDataUrl(url)
+      .then((data) => {
+        if (!cancelled) setQr(data);
+      })
+      .catch(() => {
+        if (!cancelled) setQr(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  async function createLink() {
+    setBusy(true);
+    try {
+      const { token } = await createProfileLink();
+      setUrl(loginUrl(window.location.origin, token));
+      setCopied(false);
+      onSaved();
+    } catch {
+      toast.show({ message: t("profile.linkError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      toast.show({ message: t("profile.copyError") });
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby="save-card-title"
+      className="mt-6 flex flex-col gap-3 rounded-lg border border-accent p-4"
+    >
+      <div className="flex items-center gap-2">
+        <ShieldCheck size={20} aria-hidden="true" className="text-accent" />
+        <h2 id="save-card-title" className="text-title font-semibold text-ink">
+          {state === "saved" ? t("profile.savedTitle") : t("profile.saveTitle")}
+        </h2>
+      </div>
+      <p className="text-ink-2">
+        {state === "saved" ? t("profile.savedText") : t("profile.saveText")}
+      </p>
+
+      {url && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          {qr && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={qr}
+              alt={t("profile.qrAlt")}
+              width={192}
+              height={192}
+              className="rounded-md"
+            />
+          )}
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <p className="text-small text-ink-2">{t("profile.linkWarning")}</p>
+            <input
+              readOnly
+              value={url}
+              aria-label={t("profile.linkLabel")}
+              onFocus={(e) => e.currentTarget.select()}
+              className="h-11 w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-small text-ink"
+            />
+            <Button
+              variant="secondary"
+              icon={copied ? Check : Copy}
+              onClick={() => void copy()}
+              className="self-start"
+            >
+              {copied ? t("profile.copied") : t("profile.copy")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant={state === "saved" || url ? "outline" : "primary"}
+          loading={busy}
+          onClick={() => void createLink()}
+        >
+          {state === "saved" ? t("profile.newLink") : t("profile.createLink")}
+        </Button>
+        {state === "saved" && (
+          <Button variant="ghost" icon={LogOut} loading={signingOut} onClick={onSignOut}>
+            {t("profile.signOut")}
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
