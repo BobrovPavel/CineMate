@@ -273,7 +273,10 @@ def profile(
             )
         )
     connected = providers(session, user)
-    return ProfileOut(items=items, saved=bool(connected), providers=connected)
+    oauth = request.app.state.oauth_settings.enabled() if user.pool == "ru" else []
+    return ProfileOut(
+        items=items, saved=bool(connected), providers=connected, oauth_providers=oauth
+    )
 
 
 @router.get("/onboarding", response_model=list[OnboardingCard])

@@ -21,9 +21,12 @@ import { LANGUAGES, setLanguage } from "@/lib/locale";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import {
   filterBySegment,
+  oauthNotice,
+  oauthProviders,
   profileStats,
   restartKeepsSaved,
   withValue,
+  type OAuthProvider,
   type ProfileSegment,
 } from "@/lib/profile";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
@@ -47,6 +50,7 @@ function Profile() {
   const [status, setStatus] = useState<Status>("loading");
   const [items, setItems] = useState<ProfileItem[]>([]);
   const [saved, setSaved] = useState(false);
+  const [oauth, setOauth] = useState<OAuthProvider[]>([]);
   const [segment, setSegment] = useState<ProfileSegment>("all");
   const [openId, setOpenId] = useState<number | null>(null);
   const [pending, setPending] = useState<Set<number>>(new Set());
@@ -61,6 +65,7 @@ function Profile() {
       const profile = await fetchProfile();
       setItems(profile.items);
       setSaved(profile.saved);
+      setOauth(oauthProviders(profile.oauth_providers));
       setStatus("ready");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
@@ -74,8 +79,20 @@ function Profile() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    const notice = oauthNotice(window.location.search);
+    if (notice) {
+      window.history.replaceState(null, "", window.location.pathname);
+      toast.show({
+        message:
+          notice.kind === "ok"
+            ? t("profile.oauthOk")
+            : notice.reason === "denied"
+              ? t("profile.oauthDenied")
+              : t("profile.oauthFailed"),
+      });
+    }
     void load();
-  }, [load]);
+  }, [load, t, toast]);
 
   const openIdRef = useRef<number | null>(null);
   openIdRef.current = openId;
@@ -177,6 +194,7 @@ function Profile() {
 
           <SaveCard
             saved={saved}
+            oauth={oauth}
             signingOut={signingOut}
             onSaved={() => setSaved(true)}
             onSignOut={() => void signOut()}
