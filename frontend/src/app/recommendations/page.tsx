@@ -14,6 +14,7 @@ import {
   fetchRecommendations,
   postReactionRating,
   postReactionSeen,
+  postWatchlist,
   type RecommendationItem,
 } from "@/lib/api";
 import { cx } from "@/lib/cx";
@@ -35,7 +36,7 @@ import {
   COLLAPSE_MS,
   reactionRequest,
   TOAST_KEY,
-  type FeedReaction,
+  type CardAction,
   type ReactionRequest,
 } from "@/lib/feedCard";
 import { plural } from "@/lib/i18n";
@@ -54,7 +55,7 @@ type Shown = RecommendationItem & { sessionId: string };
 /** A reaction between the click and the moment the card is gone. */
 type Entry = {
   item: Shown;
-  reaction: FeedReaction;
+  reaction: CardAction;
   timer: ReturnType<typeof setTimeout> | null;
   committed: boolean;
   /** "Undo" was pressed: the card must stay. */
@@ -113,12 +114,14 @@ function Feed() {
               request.sessionId,
               options.keepalive,
             )
-          : postReactionSeen(
-              request.movieId,
-              request.type,
-              request.sessionId,
-              options.keepalive,
-            );
+          : request.kind === "want"
+            ? postWatchlist(request.movieId, request.sessionId, options.keepalive)
+            : postReactionSeen(
+                request.movieId,
+                request.type,
+                request.sessionId,
+                options.keepalive,
+              );
       return send.catch((e: unknown) => {
         if (options.keepalive) return;
         if (e instanceof ApiError && e.status === 401) {
@@ -318,7 +321,7 @@ function Feed() {
   );
 
   const react = useCallback(
-    (item: Shown, reaction: FeedReaction) => {
+    (item: Shown, reaction: CardAction) => {
       const id = item.movie.id;
       if (entries.current.has(id)) return;
       reacted.current.add(id);
@@ -471,6 +474,8 @@ function Feed() {
                     onDislike={() => react(item, "dislike")}
                     onWatched={() => react(item, "watched")}
                     onHide={() => react(item, "hide")}
+                    onWant={() => react(item, "want")}
+                    wanted={entry?.reaction === "want"}
                   />
                 </div>
               </li>

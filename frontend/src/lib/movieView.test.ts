@@ -4,14 +4,17 @@ import type { MovieDetail, RecommendationItem } from "./api";
 import { FEED_STORAGE_KEY } from "./feed";
 import { translate } from "./i18n";
 import {
+  canWant,
   feedItemFor,
   initials,
   isReactionSet,
+  isWanted,
   movieMeta,
   reactionState,
   rollbackReaction,
   titleInBar,
   withReaction,
+  withWanted,
 } from "./movieView";
 
 const ru = translate("ru");
@@ -85,6 +88,50 @@ describe("reactions", () => {
       user_value: -1,
       user_mark: null,
     });
+  });
+});
+
+describe("watchlist on the movie page", () => {
+  const plain = { user_value: null, user_mark: null } as MovieDetail;
+  const wanted = { user_value: null, user_mark: "want" } as MovieDetail;
+
+  it("puts the movie on the list and takes it off", () => {
+    expect(isWanted(plain)).toBe(false);
+    expect(withWanted(plain, true).user_mark).toBe("want");
+    expect(isWanted(withWanted(plain, true))).toBe(true);
+    expect(withWanted(wanted, false).user_mark).toBeNull();
+  });
+
+  it("takes off only its own mark", () => {
+    const watched = { ...plain, user_mark: "watched" } as MovieDetail;
+    expect(withWanted(watched, false)).toBe(watched);
+    expect(withWanted(watched, true).user_mark).toBe("want");
+  });
+
+  it("is offered only for a movie without a rating", () => {
+    expect(canWant(plain)).toBe(true);
+    expect(canWant({ user_value: 1 })).toBe(false);
+    expect(canWant({ user_value: -1 })).toBe(false);
+  });
+
+  it("a rating takes the movie off the list, other marks stay", () => {
+    expect(withReaction(wanted, "like")).toMatchObject({ user_value: 1, user_mark: null });
+    expect(withReaction(wanted, "dislike")).toMatchObject({ user_value: -1, user_mark: null });
+    const hidden = { ...plain, user_mark: "not_interested" } as MovieDetail;
+    expect(withReaction(hidden, "like").user_mark).toBe("not_interested");
+  });
+
+  it("a failed rating brings the movie back to the list", () => {
+    const liked = withReaction(wanted, "like");
+    expect(rollbackReaction(liked, wanted, "like")).toMatchObject({
+      user_value: null,
+      user_mark: "want",
+    });
+  });
+
+  it("watched or hide replaces the list mark", () => {
+    expect(withReaction(wanted, "watched").user_mark).toBe("watched");
+    expect(withReaction(wanted, "hide").user_mark).toBe("not_interested");
   });
 });
 

@@ -124,6 +124,8 @@ export type RecommendationsResponse = {
 };
 
 export type SeenType = "not_seen" | "watched" | "not_interested";
+/** What `user_mark` of a movie can be: a seen mark or the "Буду смотреть" list. */
+export type MovieMark = SeenType | "want";
 
 export function fetchRecommendations(
   limit = 20,
@@ -223,6 +225,8 @@ export type SearchResult = {
   poster_path: string | null;
   movie_id: number | null;
   user_value: 1 | -1 | null;
+  /** On the "Буду смотреть" list; absent in answers cached earlier. */
+  wanted?: boolean;
   ratings: FeedRating[];
 };
 
@@ -347,11 +351,44 @@ export type MovieDetail = {
   cast: CastMember[];
   ratings: RatingSource[];
   user_value: 1 | -1 | null;
-  user_mark: SeenType | null;
+  user_mark: MovieMark | null;
 };
 
 export const TMDB_PROFILE_BASE = "/tmdb/t/p/w185";
 
 export function fetchMovie(id: number): Promise<MovieDetail> {
   return apiFetch(`/api/movies/${id}`);
+}
+
+/** A movie of the "Буду смотреть" list (titles and genres in both languages). */
+export type WatchlistItem = {
+  movie_id: number;
+  title: string;
+  title_ru: string | null;
+  year: number | null;
+  poster_path: string | null;
+  genres: string[];
+  genres_ru?: string[];
+  added_at: string | null;
+};
+
+export function fetchWatchlist(): Promise<WatchlistItem[]> {
+  return apiFetch("/api/watchlist");
+}
+
+/** Puts a movie on the list; `sessionId` makes it a `want` reaction of a feed session. */
+export function postWatchlist(
+  movieId: number,
+  sessionId?: string,
+  keepalive = false,
+): Promise<WriteResult> {
+  return apiFetch("/api/watchlist", {
+    method: "POST",
+    body: JSON.stringify({ movie_id: movieId, session_id: sessionId }),
+    keepalive,
+  });
+}
+
+export function deleteWatchlist(movieId: number): Promise<WriteResult> {
+  return apiFetch(`/api/watchlist/${movieId}`, { method: "DELETE" });
 }

@@ -55,12 +55,32 @@ export function isReactionSet(
   return movie.user_mark === "not_interested";
 }
 
-/** The movie with the reaction applied; a like/dislike and a seen mark are independent. */
+/**
+ * The movie with the reaction applied; a like/dislike and a seen mark are independent, except
+ * that a rating takes the movie off the "Буду смотреть" list (a movie that was watched).
+ */
 export function withReaction(movie: MovieDetail, reaction: FeedReaction): MovieDetail {
-  if (reaction === "like") return { ...movie, user_value: 1 };
-  if (reaction === "dislike") return { ...movie, user_value: -1 };
-  const mark: SeenType = reaction === "watched" ? "watched" : "not_interested";
-  return { ...movie, user_mark: mark };
+  const mark = movie.user_mark === "want" ? null : movie.user_mark;
+  if (reaction === "like") return { ...movie, user_value: 1, user_mark: mark };
+  if (reaction === "dislike") return { ...movie, user_value: -1, user_mark: mark };
+  const seen: SeenType = reaction === "watched" ? "watched" : "not_interested";
+  return { ...movie, user_mark: seen };
+}
+
+/** Whether the movie is on the "Буду смотреть" list. */
+export function isWanted(movie: Pick<MovieDetail, "user_mark">): boolean {
+  return movie.user_mark === "want";
+}
+
+/** The bookmark of the movie page: hidden for a rated movie (it was watched, the server says 409). */
+export function canWant(movie: Pick<MovieDetail, "user_value">): boolean {
+  return movie.user_value === null;
+}
+
+/** The movie put on the list or taken off it; other marks are only replaced by putting it on. */
+export function withWanted(movie: MovieDetail, on: boolean): MovieDetail {
+  if (on) return { ...movie, user_mark: "want" };
+  return isWanted(movie) ? { ...movie, user_mark: null } : movie;
 }
 
 /** Up to two capital letters for the photo of an actor without a picture. */
@@ -94,6 +114,11 @@ export function rollbackReaction(
   reaction: FeedReaction,
 ): MovieDetail {
   return reaction === "like" || reaction === "dislike"
-    ? { ...current, user_value: previous.user_value }
+    ? {
+        ...current,
+        user_value: previous.user_value,
+        // the rating took the movie off the list: bring it back
+        user_mark: isWanted(previous) ? "want" : current.user_mark,
+      }
     : { ...current, user_mark: previous.user_mark };
 }
