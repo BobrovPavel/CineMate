@@ -85,6 +85,23 @@ def test_order_exact_prefix_rest_then_popularity(session):
     assert ids(search_local(session, "matrix")) == [4, 3, 2, 1, 5]
 
 
+def test_single_character_matches_title_starts_exact_first_then_popularity(session):
+    add(session, 1, "Dune", pop=10)
+    add(session, 2, "D", pop=1)
+    add(session, 3, "Deep", title_ru="Дюна", pop=50)
+    add(session, 4, "Wonder")
+    assert ids(search_local(session, "d")) == [2, 3, 1]
+    assert ids(search_local(session, "Д")) == [3]
+    assert ids(search_local(session, "w")) == [4]
+    assert ids(search_local(session, "x")) == []
+
+
+def test_two_characters_do_not_match_inside_titles(session):
+    add(session, 1, "Wonder")
+    assert ids(search_local(session, "on")) == []
+    assert ids(search_local(session, "wo")) == [1]
+
+
 def test_requires_tmdb_pair_and_sets_movie_id_and_user_value(session):
     add(session, 1, "Alien")
     session.add(Movie(title="Alien local", genres=[]))

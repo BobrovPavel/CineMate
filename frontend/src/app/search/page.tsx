@@ -252,7 +252,6 @@ function Search() {
                 </ul>
               </section>
             )}
-            <p className="text-small text-ink-2">{t("search.hint")}</p>
           </>
         )}
 

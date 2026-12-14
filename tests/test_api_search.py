@@ -64,9 +64,15 @@ def test_search_requires_session(app):
         assert anonymous.get("/api/search", params={"q": "leviathan"}).status_code == 401
 
 
-@pytest.mark.parametrize("q", ["", "a", " ", "x" * 101])
+@pytest.mark.parametrize("q", ["", " ", "   ", "x" * 101])
 def test_search_validates_q(client, q):
     assert client.get("/api/search", params={"q": q}).status_code == 422
+
+
+def test_search_accepts_single_character(client):
+    response = client.get("/api/search", params={"q": "l"})
+    assert response.status_code == 200
+    assert response.json()[0]["title"] == "Leviathan"
 
 
 def test_search_without_key_is_503(monkeypatch):

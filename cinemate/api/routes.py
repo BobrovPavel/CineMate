@@ -637,15 +637,15 @@ def search(
     request: Request,
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
-    q: Annotated[str, Query(min_length=2, max_length=100)],
+    q: Annotated[str, Query(min_length=1, max_length=100)],
     page: Annotated[int, Query(ge=1, le=100)] = 1,
 ) -> list[SearchResultOut]:
     """Search movies and TV shows in our catalog or TMDB (``SEARCH_SOURCE``).
 
     The language follows the ``cinemate_lang`` cookie, then ``Accept-Language``.
     """
-    if len(q.strip()) < 2:
-        raise HTTPException(status_code=422, detail="q must have at least 2 characters")
+    if len(q.strip()) < 1:
+        raise HTTPException(status_code=422, detail="q must have at least 1 character")
     language = tmdb_language_for(language_from_request(request))
     selector = request.app.state.search_selector
     client: TmdbClient | None = request.app.state.tmdb_client
