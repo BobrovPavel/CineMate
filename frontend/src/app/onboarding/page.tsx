@@ -1,5 +1,6 @@
 "use client";
 
+import { markVisitShown } from "@/lib/useSavePrompt";
 import { Heart, Undo2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -132,6 +133,7 @@ function Onboarding() {
   const leave = useCallback(async () => {
     if (!session || session.leaving) return;
     await session.finish(LEAVE_WAIT_MS);
+    markVisitShown();
     router.push("/recommendations");
   }, [session, router]);
 

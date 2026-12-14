@@ -149,6 +149,16 @@ const ru = {
   "profile.restartError": "Не удалось начать заново. Попробуйте ещё раз.",
   "profile.restartConfirmSaved":
     "Вы начнёте с чистого листа. Сохранённый профиль останется доступен по вашей ссылке.",
+  "savePrompt.first_like": "Нашли что посмотреть? Сохраните подборку",
+  "savePrompt.ratings_15": "У вас {n} {ratings} — не потеряйте их",
+  "savePrompt.second_visit": "С возвращением! Сохраните профиль, чтобы подборка не пропала",
+  "savePrompt.before_restart":
+    "Если начать заново, оценки на этом устройстве пропадут. Сохраните профиль — они останутся с вами.",
+  "savePrompt.import": "Оценки загружены. Сохраните профиль, чтобы не потерять их",
+  "savePrompt.hint": "Откроете профиль на любом устройстве. Регистрация не нужна.",
+  "savePrompt.action": "Сохранить профиль",
+  "savePrompt.later": "Не сейчас",
+  "nav.profileUnsaved": "профиль не сохранён",
   "profile.saveTitle": "Сохраните профиль",
   "profile.saveText":
     "Личная ссылка откроет ваши оценки на любом устройстве, даже если очистить браузер. Регистрация не нужна.",
@@ -427,6 +437,16 @@ const en: Record<MessageKey, string> = {
   "profile.restartError": "Could not start over. Please try again.",
   "profile.restartConfirmSaved":
     "You will start with a clean slate. The saved profile stays available by your link.",
+  "savePrompt.first_like": "Found something to watch? Save your picks",
+  "savePrompt.ratings_15": "You have {n} {ratings} — don't lose them",
+  "savePrompt.second_visit": "Welcome back! Save your profile so your picks don't disappear",
+  "savePrompt.before_restart":
+    "If you start over, the ratings on this device will be lost. Save your profile to keep them.",
+  "savePrompt.import": "Ratings imported. Save your profile so you don't lose them",
+  "savePrompt.hint": "Open your profile on any device. No sign-up needed.",
+  "savePrompt.action": "Save profile",
+  "savePrompt.later": "Not now",
+  "nav.profileUnsaved": "profile not saved",
   "profile.saveTitle": "Save your profile",
   "profile.saveText":
     "A personal link opens your ratings on any device, even after clearing the browser. No sign-up needed.",
@@ -575,6 +595,10 @@ export const PLURALS = {
   people: {
     ru: { one: "человеку", other: "людям" },
     en: { one: "person", other: "people" },
+  },
+  ratingOwn: {
+    ru: { one: "оценка", few: "оценки", many: "оценок", other: "оценки" },
+    en: { one: "rating", other: "ratings" },
   },
   rating: {
     ru: { one: "оценке", other: "оценкам" },

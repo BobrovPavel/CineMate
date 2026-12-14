@@ -43,6 +43,7 @@ import {
   type OAuthProvider,
   type ProfileSegment,
 } from "@/lib/profile";
+import { useSavePrompt } from "@/lib/useSavePrompt";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { displayGenres, displayTitle } from "@/lib/titles";
 
@@ -74,6 +75,7 @@ function Profile() {
   const [restarting, setRestarting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const started = useRef(false);
+  const savePrompt = useSavePrompt();
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -93,6 +95,13 @@ function Profile() {
       setStatus("error");
     }
   }, [router]);
+
+  // "/profile#save" (from the offer in the feed): the content loads later than the hash.
+  useEffect(() => {
+    if (status === "ready" && window.location.hash === "#save") {
+      document.getElementById("save")?.scrollIntoView();
+    }
+  }, [status]);
 
   useEffect(() => {
     if (started.current) return;
@@ -203,7 +212,26 @@ function Profile() {
     }
   }
 
+  // Before starting over, offer to save the profile (inside the sheet, not blocking).
+  function openRestart() {
+    savePrompt.request({ saved, rated: items.length, restarting: true });
+    setConfirming(true);
+  }
+
+  function saveInstead() {
+    savePrompt.click();
+    setConfirming(false);
+    document.getElementById("save")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function closeRestart() {
+    // Left without choosing: not a "Not now", the offer just goes away.
+    savePrompt.leave();
+    setConfirming(false);
+  }
+
   async function restart() {
+    savePrompt.dismiss();
     setRestarting(true);
     try {
       await resetSession();
@@ -269,6 +297,7 @@ function Profile() {
             <StatTile value={stats.favoriteGenre ?? "—"} label={t("profile.statGenre")} text />
           </div>
 
+          <div id="save" className="scroll-mt-24" />
           <SaveCard
             saved={saved}
             oauth={oauth}
@@ -392,7 +421,7 @@ function Profile() {
               />
             </div>
             <div>
-              <Button variant="danger" onClick={() => setConfirming(true)}>
+              <Button variant="danger" onClick={openRestart}>
                 {t("profile.restart")}
               </Button>
             </div>
@@ -504,7 +533,15 @@ function Profile() {
         )}
       </Sheet>
 
-      <Sheet open={confirming} onClose={() => !restarting && setConfirming(false)} title={t("profile.restartTitle")}>
+      <Sheet open={confirming} onClose={() => !restarting && closeRestart()} title={t("profile.restartTitle")}>
+        {savePrompt.reason === "before_restart" && (
+          <div className="mb-4 rounded-xl bg-surface-3 p-3">
+            <p className="text-small text-ink">{t("savePrompt.before_restart")}</p>
+            <Button size="sm" className="mt-2" onClick={saveInstead}>
+              {t("savePrompt.action")}
+            </Button>
+          </div>
+        )}
         <p className="text-ink-2">
           {restartKeepsSaved(saved) ? t("profile.restartConfirmSaved") : t("profile.restartConfirm")}
         </p>
@@ -518,7 +555,7 @@ function Profile() {
           >
             {t("profile.restart")}
           </Button>
-          <Button variant="secondary" disabled={restarting} onClick={() => setConfirming(false)}>
+          <Button variant="secondary" disabled={restarting} onClick={closeRestart}>
             {t("profile.restartCancel")}
           </Button>
         </div>

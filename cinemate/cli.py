@@ -70,6 +70,7 @@ from cinemate.services.metrics import (
     good_session_rate_by_strategy,
     metrics_by_variant,
     retention_7d,
+    save_prompt_stats,
     want_share,
 )
 from cinemate.tmdb import (
@@ -837,6 +838,7 @@ def _run_metrics(args: argparse.Namespace) -> int:
         by_strategy = good_session_rate_by_strategy(session, args.since)
         retention = retention_7d(session)
         variants = metrics_by_variant(session, args.since) if args.by_variant else {}
+        prompts = save_prompt_stats(session, args.since)
     print(f"good session rate: {overall.rate:.4f} ({overall.good}/{overall.total} sessions)")
     print(
         f"  likes only (before the watchlist): {like_only.rate:.4f} "
@@ -846,6 +848,13 @@ def _run_metrics(args: argparse.Namespace) -> int:
     for strategy, rate in by_strategy.items():
         print(f"  {strategy}: {rate.rate:.4f} ({rate.good}/{rate.total})")
     print(f"7-day retention: {retention:.4f}")
+    if prompts:
+        print("save prompts by reason:")
+    for reason, p in prompts.items():
+        print(
+            f"  {reason}: shown {p.shown} ({p.users} people), clicked {p.clicked}, "
+            f"saved {p.saved} ({p.saved_share:.4f})"
+        )
     if args.by_variant:
         print("by variant:" if variants else "by variant: no sessions")
     for name, m in variants.items():

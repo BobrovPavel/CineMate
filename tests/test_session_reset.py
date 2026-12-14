@@ -88,6 +88,7 @@ def test_me_returns_pool_and_rated_count(app):
             "user_id": created["user_id"],
             "pool": "ru",
             "rated_count": 0,
+            "saved": False,
         }
         client.post("/api/ratings", json={"movie_id": movie_id, "value": -1})
         assert client.get("/api/me").json()["rated_count"] == 1
