@@ -186,6 +186,42 @@ VK_CLIENT_ID=...
 «Профиль» — под карточкой «Сохраните профиль» появятся кнопки настроенных способов.
 Секреты не коммитьте и не присылайте в чат.
 
+### Вход через Google и Telegram
+
+Кнопки видят только пользователи пула world (английский язык интерфейса), и только если
+заданы ключи. Оба способа бесплатны. Сервер сохраняет один идентификатор (`sub` в Google,
+числовой ID в Telegram): имя, почта и фото не запрашиваются и не хранятся.
+
+**Google** (Google Cloud Console, бесплатно):
+1. Откройте https://console.cloud.google.com → создайте проект (или выберите существующий).
+2. «APIs & Services» → «OAuth consent screen»: тип External, название приложения и ваша
+   почта поддержки. Области (scopes) добавлять не нужно: используется только `openid`.
+   Нажмите «Publish app», чтобы войти могли все, а не только тестовые пользователи.
+3. «Credentials» → «Create credentials» → «OAuth client ID», тип «Web application».
+4. В «Authorized redirect URIs» впишите ровно
+   `https://mycinemate.com/api/oauth/google/callback` (ваш домен, только `https`).
+5. Скопируйте Client ID и Client secret.
+
+**Telegram** (бесплатно):
+1. В Telegram откройте @BotFather → `/newbot`, задайте имя и username бота (оканчивается на
+   `bot`). Скопируйте токен бота.
+2. `/setdomain` → выберите бота → впишите домен сайта: `mycinemate.com` (без `https://`).
+   Без этого виджет входа не заработает.
+3. Токен бота — секрет: он же проверяет подпись данных входа. Не присылайте его в чат.
+
+**Куда вписать ключи на сервере.** В `.env` рядом с `docker-compose.yml`:
+```
+PUBLIC_BASE_URL=https://mycinemate.com
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+TELEGRAM_BOT_USERNAME=имя_бота
+TELEGRAM_BOT_TOKEN=...
+```
+Затем `$DC up -d api`. `PUBLIC_BASE_URL` — без слэша в конце и без пути (общий с входом через
+Яндекс ID и VK ID). Проверка: откройте сайт с английским языком интерфейса, «Profile» —
+под карточкой «Save your profile» появятся кнопки Google и Telegram. Можно задать только
+один из способов: второй просто не появится.
+
 ## 7. Перенос данных с домашнего компьютера
 
 **Дома** (PowerShell, в папке проекта, стек запущен):

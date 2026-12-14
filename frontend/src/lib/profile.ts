@@ -121,9 +121,14 @@ export function restartKeepsSaved(saved: boolean): boolean {
   return saved;
 }
 
-export type OAuthProvider = "yandex" | "vk";
+export type OAuthProvider = "yandex" | "vk" | "google" | "telegram";
 
-const OAUTH_PROVIDERS: OAuthProvider[] = ["yandex", "vk"];
+const OAUTH_PROVIDERS: OAuthProvider[] = ["yandex", "vk", "google", "telegram"];
+
+/** Providers that are a plain link to the start address; Telegram is a widget instead. */
+export function isRedirectProvider(provider: OAuthProvider): boolean {
+  return provider !== "telegram";
+}
 
 /** The sign-in methods to offer: known providers the server lists, in a fixed order. */
 export function oauthProviders(listed: string[] | undefined): OAuthProvider[] {

@@ -196,7 +196,8 @@ export type Profile = {
   saved: boolean;
   /** Connected sign-in methods, e.g. `secret_link`. */
   providers: string[];
-  /** Yandex ID / VK ID: only for the ru pool and only when the server has their keys. */
+  /** Sign-in services of this person's pool (ru: Yandex ID, VK ID; world: Google, Telegram),
+   * only those the server has keys for. */
   oauth_providers?: string[];
 };
 
@@ -207,6 +208,11 @@ export function fetchProfile(): Promise<Profile> {
 /** A new secret link token; the previous link stops working. Shown once. */
 export function createProfileLink(): Promise<{ token: string }> {
   return apiFetch("/api/profile/link", { method: "POST" });
+}
+
+/** Bot name and return address for the Telegram login widget (also sets the state cookie). */
+export function telegramWidget(): Promise<{ bot: string; auth_url: string }> {
+  return apiFetch("/api/oauth/telegram/widget");
 }
 
 /** Sign in with a secret link token: this device switches to the saved profile. */

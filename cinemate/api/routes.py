@@ -281,7 +281,7 @@ def profile(
             )
         )
     connected = providers(session, user)
-    oauth = request.app.state.oauth_settings.enabled() if user.pool == "ru" else []
+    oauth = request.app.state.oauth_settings.enabled(user.pool)
     return ProfileOut(
         items=items, saved=bool(connected), providers=connected, oauth_providers=oauth
     )
