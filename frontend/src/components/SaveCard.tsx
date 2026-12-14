@@ -7,17 +7,20 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { createProfileLink } from "@/lib/api";
 import { useT } from "@/lib/LocaleProvider";
-import { loginUrl, saveCardState } from "@/lib/profile";
+import { loginUrl, oauthStartUrl, saveCardState, type OAuthProvider } from "@/lib/profile";
 import { qrDataUrl } from "@/lib/qr";
 
 /** "Save your profile" (DESIGN.md, section 12): a personal secret link and its QR code. */
 export function SaveCard({
   saved,
+  oauth = [],
   signingOut,
   onSaved,
   onSignOut,
 }: {
   saved: boolean;
+  /** Provider sign-in methods to offer (ru pool, configured on the server). */
+  oauth?: OAuthProvider[];
   signingOut: boolean;
   onSaved: () => void;
   onSignOut: () => void;
@@ -114,6 +117,24 @@ export function SaveCard({
               {copied ? t("profile.copied") : t("profile.copy")}
             </Button>
           </div>
+        </div>
+      )}
+
+      {oauth.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-small text-ink-2">{t("profile.oauthTitle")}</p>
+          <div className="flex flex-wrap gap-2">
+            {oauth.map((provider) => (
+              <a
+                key={provider}
+                href={oauthStartUrl(provider)}
+                className="press inline-flex h-11 items-center justify-center rounded-full border border-line-strong px-5 font-medium text-ink"
+              >
+                {provider === "yandex" ? t("profile.oauthYandex") : t("profile.oauthVk")}
+              </a>
+            ))}
+          </div>
+          <p className="text-small text-ink-2">{t("profile.oauthNote")}</p>
         </div>
       )}
 

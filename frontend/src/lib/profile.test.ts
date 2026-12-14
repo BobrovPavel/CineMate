@@ -6,6 +6,9 @@ import {
   filterBySegment,
   initialSegment,
   loginUrl,
+  oauthNotice,
+  oauthProviders,
+  oauthStartUrl,
   profileStats,
   ratedFromWatchlist,
   restartKeepsSaved,
@@ -166,5 +169,26 @@ describe("watchlist tab", () => {
     expect(initialSegment([], [want(1)])).toBe("want");
     expect(initialSegment([item(1, 1)], [want(1)])).toBe("all");
     expect(initialSegment([], [])).toBe("all");
+  });
+});
+
+describe("oauth sign-in", () => {
+  it("offers only known providers the server lists, in a fixed order", () => {
+    expect(oauthProviders(undefined)).toEqual([]);
+    expect(oauthProviders([])).toEqual([]);
+    expect(oauthProviders(["vk", "yandex", "google"])).toEqual(["yandex", "vk"]);
+    expect(oauthProviders(["vk"])).toEqual(["vk"]);
+  });
+
+  it("builds the start address", () => {
+    expect(oauthStartUrl("yandex")).toBe("/api/oauth/yandex/start");
+  });
+
+  it("reads the result of the return trip", () => {
+    expect(oauthNotice("")).toBeNull();
+    expect(oauthNotice("?oauth=ok")).toEqual({ kind: "ok" });
+    expect(oauthNotice("?oauth_error=denied")).toEqual({ kind: "error", reason: "denied" });
+    expect(oauthNotice("?oauth_error=state")).toEqual({ kind: "error", reason: "failed" });
+    expect(oauthNotice("?oauth_error=session")).toEqual({ kind: "error", reason: "failed" });
   });
 });

@@ -8,6 +8,7 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cinemate.db.matrix_store import MatrixStore
@@ -156,6 +157,57 @@ def sign_in_with_link(
     if store is not None:
         store.invalidate(target.pool)
     _log(session, target, "login")
+    return target
+
+
+def sign_in_with_identity(
+    session: Session,
+    device: DeviceSession | None,
+    user: User,
+    provider: str,
+    identifier: str,
+    store: MatrixStore | None = None,
+) -> User:
+    """Sign ``user`` (the profile of this device) in with a provider id, or attach the id.
+
+    An id not yet known is attached to ``user``, which saves the profile. An id already
+    attached to ``user`` changes nothing. An id of another profile moves the device into that
+    profile; the anonymous profile of the device is merged into it, as with a secret link.
+    Returns the profile the device uses now.
+    """
+    identity = session.scalar(
+        select(UserIdentity).where(
+            UserIdentity.provider == provider, UserIdentity.identifier == identifier
+        )
+    )
+    if identity is None:
+        first = not is_saved(session, user)
+        try:
+            with session.begin_nested():
+                session.add(UserIdentity(user_id=user.id, provider=provider, identifier=identifier))
+        except IntegrityError:  # the same id was attached by a parallel request: retry as known
+            return sign_in_with_identity(session, device, user, provider, identifier, store)
+        if first:
+            _log(session, user, "profile_saved")
+        return user
+    identity.last_login_at = datetime.now(UTC)
+    target = session.get(User, identity.user_id)
+    if target is None:  # cannot happen with the foreign key; keep the device as it is
+        return user
+    if target.id != user.id and target.pool == user.pool:
+        # A saved profile of the device is left as it is (it stays reachable by its own ways
+        # in); only an anonymous one is merged into the profile the id belongs to.
+        if not is_saved(session, user):
+            merge_user(session, user, target)
+            if store is not None:
+                store.invalidate(user.pool)
+        if device is not None:
+            device.user_id = target.id
+        session.flush()
+        if store is not None:
+            store.invalidate(target.pool)
+        _log(session, target, "login")
+    session.flush()
     return target
 
 

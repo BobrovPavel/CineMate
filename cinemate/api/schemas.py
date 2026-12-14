@@ -32,6 +32,8 @@ class ProfileOut(BaseModel):
     items: list[ProfileItem]
     saved: bool
     providers: list[str]
+    # OAuth sign-in methods this person may use: configured ones, only in the ru pool
+    oauth_providers: list[str] = []
 
 
 class LinkOut(BaseModel):
@@ -266,3 +268,25 @@ class CategoryMovieOut(BaseModel):
     year: int | None
     poster_path: str | None
     value: int
+
+
+class ImportUnmatchedOut(BaseModel):
+    title: str | None
+    year: int | None
+    reason: Literal["not_found", "ambiguous", "no_year", "tmdb_error"]
+
+
+class ImportJobOut(BaseModel):
+    """Progress and result of an import; ``unmatched`` is cut to the first 500 items."""
+
+    id: int
+    source: Literal["imdb", "letterboxd"]
+    status: Literal["pending", "running", "done", "failed"]
+    total: int
+    processed: int
+    found: int
+    not_found: int
+    imported: int
+    already_rated: int
+    unmatched: list[ImportUnmatchedOut]
+    error: str | None

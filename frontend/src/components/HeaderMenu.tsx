@@ -114,7 +114,7 @@ export function HeaderMenu({
               lang={item.lang}
               aria-selected={index === currentIndex}
               onClick={() => choose(index)}
-              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-small whitespace-nowrap ${
+              className={`flex min-h-11 items-center gap-2 rounded-md px-3 text-small whitespace-nowrap ${
                 index === currentIndex
                   ? `font-semibold text-accent ${
                       index === state.active

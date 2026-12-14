@@ -196,6 +196,8 @@ export type Profile = {
   saved: boolean;
   /** Connected sign-in methods, e.g. `secret_link`. */
   providers: string[];
+  /** Yandex ID / VK ID: only for the ru pool and only when the server has their keys. */
+  oauth_providers?: string[];
 };
 
 export function fetchProfile(): Promise<Profile> {

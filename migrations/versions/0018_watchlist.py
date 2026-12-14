@@ -1,7 +1,7 @@
 """Watchlist ("Буду смотреть"): ``seen_marks`` type ``want`` with a date, event type ``want``.
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0018
+Revises: 0017
 Create Date: 2026-12-14
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0017"
-down_revision: str | None = "0016"
+revision: str = "0018"
+down_revision: str | None = "0017"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -19,11 +19,11 @@ OLD_MARK_TYPES = "type IN ('not_seen', 'watched', 'not_interested')"
 NEW_MARK_TYPES = "type IN ('not_seen', 'watched', 'not_interested', 'want')"
 OLD_EVENT_TYPES = (
     "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested', "
-    "'profile_saved', 'login')"
+    "'profile_saved', 'login', 'ratings_imported')"
 )
 NEW_EVENT_TYPES = (
     "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested', "
-    "'want', 'profile_saved', 'login')"
+    "'want', 'profile_saved', 'login', 'ratings_imported')"
 )
 
 

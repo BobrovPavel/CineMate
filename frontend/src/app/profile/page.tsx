@@ -32,14 +32,18 @@ import { useLocale, useT } from "@/lib/LocaleProvider";
 import {
   filterBySegment,
   initialSegment,
+  oauthNotice,
+  oauthProviders,
   profileStats,
   ratedFromWatchlist,
   restartKeepsSaved,
   segmentCounts,
   withoutWatchlistItem,
   withValue,
+  type OAuthProvider,
   type ProfileSegment,
 } from "@/lib/profile";
+import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { displayGenres, displayTitle } from "@/lib/titles";
 
 type Status = "loading" | "ready" | "error";
@@ -61,6 +65,7 @@ function Profile() {
   const [items, setItems] = useState<ProfileItem[]>([]);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
   const [saved, setSaved] = useState(false);
+  const [oauth, setOauth] = useState<OAuthProvider[]>([]);
   const [segment, setSegment] = useState<ProfileSegment>("all");
   const [openId, setOpenId] = useState<number | null>(null);
   const [openWantId, setOpenWantId] = useState<number | null>(null);
@@ -78,6 +83,7 @@ function Profile() {
       setWatchlist(list);
       setSegment(initialSegment(profile.items, list));
       setSaved(profile.saved);
+      setOauth(oauthProviders(profile.oauth_providers));
       setStatus("ready");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
@@ -91,8 +97,29 @@ function Profile() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    const notice = oauthNotice(window.location.search);
+    if (notice) {
+      window.history.replaceState(null, "", window.location.pathname);
+      toast.show({
+        message:
+          notice.kind === "ok"
+            ? t("profile.oauthOk")
+            : notice.reason === "denied"
+              ? t("profile.oauthDenied")
+              : t("profile.oauthFailed"),
+      });
+    }
     void load();
-  }, [load]);
+  }, [load, t, toast]);
+
+  const openIdRef = useRef<number | null>(null);
+  openIdRef.current = openId;
+  // The movie link sits in the bottom sheet; the anchor is the poster that opened it.
+  useScrollAnchor(
+    "profile",
+    status === "ready" && items.length > 0,
+    () => (openIdRef.current === null ? null : String(openIdRef.current)),
+  );
 
   const stats = useMemo(() => profileStats(items, lang), [items, lang]);
   const shown = useMemo(() => filterBySegment(items, segment), [items, segment]);
@@ -244,6 +271,7 @@ function Profile() {
 
           <SaveCard
             saved={saved}
+            oauth={oauth}
             signingOut={signingOut}
             onSaved={() => setSaved(true)}
             onSignOut={() => void signOut()}
@@ -314,7 +342,7 @@ function Profile() {
                     const liked = item.value === 1;
                     const value = liked ? t("reaction.like") : t("reaction.dislike");
                     return (
-                      <li key={item.movie_id} className="min-w-0">
+                      <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
                         <button
                           type="button"
                           onClick={() => setOpenId(item.movie_id)}

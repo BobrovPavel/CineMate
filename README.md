@@ -440,6 +440,7 @@ URL базы данных выбирается так: аргумент `--datab
 | `TMDB_API_KEY`        | `enrich-movies`, `serve` (поиск фильмов `/api/search`) | не задан (команда не работает; поиск работает по своей базе, при `SEARCH_SOURCE=tmdb` отвечает 503) |
 | `SEARCH_SOURCE`       | `serve`: источник поиска `/api/search`, `auto`, `local` или `tmdb` | `auto` |
 | `CORS_ORIGINS`        | API: источники для прямых запросов из браузера (через запятую, без `*`); нужен только если `NEXT_PUBLIC_API_URL` указывает на другой origin | `http://localhost:3000` |
+| `PUBLIC_BASE_URL`, `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET`, `VK_CLIENT_ID` | `serve`: вход через Яндекс ID и VK ID для пользователей пула ru; способ без своих настроек не показывается (регистрация приложений — `docs/DEPLOY.md`) | выключено |
 | `COOKIE_SECURE`       | `serve`: флаг `Secure` у cookie сессии (`1/true/yes/on` — включить, `0/false/no/off` — выключить; `--cookie-secure` важнее) | выключено |
 | `MATRIX_REBUILD_SECONDS` | API: минимум секунд между фоновыми пересборками матрицы оценок пула, `0` — сразу после изменения (>= 0) | `300` |
 | `MATRIX_MAX_AGE_SECONDS` | API: матрица старше этого числа секунд пересобирается в фоне даже без новых оценок, `0` — выключить (>= 0) | `21600` (6 часов) |

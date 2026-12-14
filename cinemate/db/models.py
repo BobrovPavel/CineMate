@@ -315,7 +315,7 @@ class Event(Base):
     __table_args__ = (
         CheckConstraint(
             "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested', "
-            "'want', 'profile_saved', 'login')",
+            "'want', 'profile_saved', 'login', 'ratings_imported')",
             name="ck_events_type",
         ),
         CheckConstraint(
@@ -333,6 +333,40 @@ class Event(Base):
     strategy: Mapped[str | None] = mapped_column(String(16))
     variant: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    # counters of an event that has no movie (``ratings_imported``); never personal data
+    payload: Mapped[dict | None] = mapped_column(JSON)
+
+
+class ImportJob(Base):
+    """Import of a user's rating history from another service (the file itself is not kept).
+
+    ``status``: ``pending``, ``running``, ``done`` or ``failed``. ``unmatched`` lists up to
+    ``UNMATCHED_LIMIT`` items as ``{"title", "year", "reason"}``; ``not_found`` counts all.
+    """
+
+    __tablename__ = "import_jobs"
+    __table_args__ = (
+        CheckConstraint("source IN ('imdb', 'letterboxd')", name="ck_import_jobs_source"),
+        CheckConstraint(
+            "status IN ('pending', 'running', 'done', 'failed')", name="ck_import_jobs_status"
+        ),
+        Index("ix_import_jobs_user_id", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    source: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(8), default="pending")
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    processed: Mapped[int] = mapped_column(Integer, default=0)
+    found: Mapped[int] = mapped_column(Integer, default=0)
+    not_found: Mapped[int] = mapped_column(Integer, default=0)
+    imported: Mapped[int] = mapped_column(Integer, default=0)
+    already_rated: Mapped[int] = mapped_column(Integer, default=0)
+    unmatched: Mapped[list] = mapped_column(JSON, default=list)
+    error: Mapped[str | None] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class CatalogSync(Base):

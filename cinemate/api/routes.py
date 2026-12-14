@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from cinemate.api.schemas import (
     CategoryPrefIn,
     CategoryPrefOut,
     CollectionOut,
+    ImportJobOut,
     LinkOut,
     LoginIn,
     MeOut,
@@ -58,6 +59,7 @@ from cinemate.db.models import (
     Collection,
     Company,
     Event,
+    ImportJob,
     Keyword,
     Movie,
     MovieCompany,
@@ -83,6 +85,16 @@ from cinemate.services.categories import (
 )
 from cinemate.services.events import log_impressions, log_reaction
 from cinemate.services.feed_cache import MAX_FEED, FeedCache, FeedSnapshot, take_page
+from cinemate.services.history_import import (
+    MAX_BYTES,
+    MAX_PER_DAY,
+    SOURCES,
+    UploadTooLarge,
+    create_job,
+    parse_upload,
+    recent_jobs,
+    run_import,
+)
 from cinemate.services.onboarding import onboarding_for_user
 from cinemate.services.ratings import card_ratings, movie_ratings
 from cinemate.services.recommendations import (
@@ -269,7 +281,10 @@ def profile(
             )
         )
     connected = providers(session, user)
-    return ProfileOut(items=items, saved=bool(connected), providers=connected)
+    oauth = request.app.state.oauth_settings.enabled() if user.pool == "ru" else []
+    return ProfileOut(
+        items=items, saved=bool(connected), providers=connected, oauth_providers=oauth
+    )
 
 
 @router.get("/onboarding", response_model=list[OnboardingCard])
@@ -816,3 +831,95 @@ def movie_detail(
         user_mark=mark,
         **_credits(session, movie.id),
     )
+
+
+def import_quota(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> User:
+    """The current user, if they may start another import today (``429`` otherwise)."""
+    if recent_jobs(session, user) >= MAX_PER_DAY:
+        raise HTTPException(status_code=429, detail=f"не больше {MAX_PER_DAY} импортов в сутки")
+    return user
+
+
+async def read_upload(request: Request, _user: Annotated[User, Depends(import_quota)]) -> bytes:
+    """The raw request body, read in chunks so an oversized file stops at the limit (``413``)."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BYTES:
+        raise HTTPException(status_code=413, detail="файл больше 10 МБ")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BYTES:
+            raise HTTPException(status_code=413, detail="файл больше 10 МБ")
+    return bytes(body)
+
+
+def _job_out(job: ImportJob) -> ImportJobOut:
+    return ImportJobOut(
+        id=job.id,
+        source=job.source,
+        status=job.status,
+        total=job.total,
+        processed=job.processed,
+        found=job.found,
+        not_found=job.not_found,
+        imported=job.imported,
+        already_rated=job.already_rated,
+        unmatched=job.unmatched or [],
+        error=job.error,
+    )
+
+
+@router.post("/import", response_model=ImportJobOut, status_code=202)
+def start_import(
+    request: Request,
+    background: BackgroundTasks,
+    data: Annotated[bytes, Depends(read_upload)],
+    user: Annotated[User, Depends(import_quota)],
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+    source: Annotated[
+        str | None, Query(description="imdb or letterboxd; detected if omitted")
+    ] = None,
+) -> ImportJobOut:
+    """Upload an IMDb ``ratings.csv``, a Letterboxd ZIP or its ``ratings.csv`` (request body).
+
+    The file is parsed and checked at once (``413`` over 10 MB or 20 000 rows, ``422`` for a
+    broken or unknown file, ``429`` after three imports a day); matching runs in the background:
+    poll ``GET /api/import/{id}``. The file is not stored.
+    """
+    if source is not None and source not in SOURCES:
+        raise HTTPException(status_code=422, detail="source must be imdb or letterboxd")
+    try:
+        parsed = parse_upload(data, source)
+    except UploadTooLarge as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    job = create_job(session, user, parsed)
+    session.commit()  # the job must be visible to the background task and to the poller
+    background.add_task(
+        run_import,
+        request.app.state.session_factory,
+        job.id,
+        parsed,
+        request.app.state.tmdb_client,
+        store,
+    )
+    return _job_out(job)
+
+
+@router.get("/import/{job_id}", response_model=ImportJobOut)
+def import_status(
+    job_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> ImportJobOut:
+    """Progress of the user's own import; ``404`` for an unknown or foreign one."""
+    job = session.get(ImportJob, job_id)
+    if job is None or job.user_id != user.id:
+        raise HTTPException(status_code=404, detail="import not found")
+    session.refresh(job)
+    return _job_out(job)

@@ -54,6 +54,16 @@ describe("API proxy", () => {
     expect(response.headers.get("x-other")).toBeNull();
   });
 
+  it("передаёт перенаправление (вход через провайдера)", async () => {
+    const upstream = new Headers({ location: "https://oauth.yandex.ru/authorize?x=1" });
+    upstream.append("set-cookie", "cinemate_oauth=s; Path=/api/oauth; HttpOnly");
+    fetchMock.mockResolvedValue(new Response(null, { status: 302, headers: upstream }));
+    const response = await GET(new Request("http://site.test/api/oauth/yandex/start"), ctx("oauth", "yandex", "start"));
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://oauth.yandex.ru/authorize?x=1");
+    expect(response.headers.getSetCookie()).toHaveLength(1);
+  });
+
   it("сохраняет query-строку", async () => {
     fetchMock.mockResolvedValue(new Response("[]"));
     await GET(new Request("http://site.test/api/recommendations?limit=5"), ctx("recommendations"));

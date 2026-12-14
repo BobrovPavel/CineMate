@@ -120,3 +120,28 @@ export function saveCardState(saved: boolean): SaveCardState {
 export function restartKeepsSaved(saved: boolean): boolean {
   return saved;
 }
+
+export type OAuthProvider = "yandex" | "vk";
+
+const OAUTH_PROVIDERS: OAuthProvider[] = ["yandex", "vk"];
+
+/** The sign-in methods to offer: known providers the server lists, in a fixed order. */
+export function oauthProviders(listed: string[] | undefined): OAuthProvider[] {
+  return OAUTH_PROVIDERS.filter((p) => listed?.includes(p));
+}
+
+/** Full-page address that sends the browser to the provider. */
+export function oauthStartUrl(provider: OAuthProvider): string {
+  return `/api/oauth/${provider}/start`;
+}
+
+export type OAuthNotice = { kind: "ok" } | { kind: "error"; reason: "denied" | "failed" };
+
+/** What the profile page says after coming back from a provider; `null` for a plain visit. */
+export function oauthNotice(search: string): OAuthNotice | null {
+  const params = new URLSearchParams(search);
+  if (params.get("oauth") === "ok") return { kind: "ok" };
+  const error = params.get("oauth_error");
+  if (error === null) return null;
+  return { kind: "error", reason: error === "denied" ? "denied" : "failed" };
+}
