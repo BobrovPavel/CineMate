@@ -101,6 +101,11 @@ const ru = {
   "want.label": "Буду смотреть",
   "want.aria": "Буду смотреть: {title}",
   "want.removed": "Убрали из «Буду смотреть»",
+  "want.tipAdd.title": "Добавить в «Буду смотреть»",
+  "want.tipAdd.text":
+    "Фильм уйдёт из ленты и будет ждать вас в профиле. Похожие фильмы могут чаще попадать в рекомендации.",
+  "want.tipRemove.title": "Убрать из «Буду смотреть»",
+  "want.tipRemove.text": "Фильм снова сможет появиться в ленте.",
   "feed.undoLate": "Реакция уже сохранена",
   "feed.endTitle": "Пока всё",
   "feed.endText": "Это все рекомендации на сейчас. Обновите подборку или оцените ещё фильмы.",
@@ -371,6 +376,11 @@ const en: Record<MessageKey, string> = {
   "want.label": "Watchlist",
   "want.aria": "Watchlist: {title}",
   "want.removed": "Removed from Watchlist",
+  "want.tipAdd.title": "Add to Watchlist",
+  "want.tipAdd.text":
+    "The movie leaves your feed and waits in your profile. Similar movies may show up more often in your recommendations.",
+  "want.tipRemove.title": "Remove from Watchlist",
+  "want.tipRemove.text": "The movie may appear in your feed again.",
   "feed.undoLate": "The reaction is already saved",
   "feed.endTitle": "That’s all for now",
   "feed.endText": "These are all the picks for now. Refresh the list or rate more movies.",
