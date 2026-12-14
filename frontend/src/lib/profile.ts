@@ -60,33 +60,9 @@ export function segmentCounts(
   };
 }
 
-/** The list without the movie (rated or removed); the others are the same objects. */
-export function withoutWatchlistItem(items: WatchlistItem[], movieId: number): WatchlistItem[] {
-  return items.filter((item) => item.movie_id !== movieId);
-}
-
-/** A movie of the list as a rated one, for the rating that takes it off the list. */
-export function ratedFromWatchlist(item: WatchlistItem, value: 1 | -1): ProfileItem {
-  return {
-    movie_id: item.movie_id,
-    title: item.title,
-    title_ru: item.title_ru,
-    year: item.year,
-    poster_path: item.poster_path,
-    value,
-    genres: item.genres,
-    genres_ru: item.genres_ru,
-  };
-}
-
 /** The tab to show first: an empty "all" with a non-empty list opens the list. */
 export function initialSegment(items: ProfileItem[], watchlist: WatchlistItem[]): ProfileSegment {
   return items.length === 0 && watchlist.length > 0 ? "want" : "all";
-}
-
-/** Copy of `items` where the movie has a new rating; the others are the same objects. */
-export function withValue(items: ProfileItem[], movieId: number, value: 1 | -1): ProfileItem[] {
-  return items.map((item) => (item.movie_id === movieId ? { ...item, value } : item));
 }
 
 export const SECRET_LINK = "secret_link";

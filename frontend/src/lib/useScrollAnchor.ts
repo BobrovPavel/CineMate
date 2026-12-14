@@ -34,12 +34,9 @@ function find(id: string): HTMLElement | null {
  * Returns to the same card after a movie page. Mark cards with `data-anchor-id`.
  * When a link in a card is clicked the card (id and offset from the screen top) is saved;
  * once `ready` the page is scrolled so that the card is at the same place again.
- * `fallbackId` names the card for links that are not inside one (e.g. a bottom sheet).
  */
-export function useScrollAnchor(key: string, ready: boolean, fallbackId?: () => string | null) {
+export function useScrollAnchor(key: string, ready: boolean) {
   const done = useRef(false);
-  const fallback = useRef(fallbackId);
-  fallback.current = fallbackId;
 
   // The browser and Next.js must not scroll on their own while the list is on screen.
   useEffect(() => {
@@ -59,11 +56,7 @@ export function useScrollAnchor(key: string, ready: boolean, fallbackId?: () => 
       const inCard = target?.closest?.(`[${ATTR}]`) != null;
       // Navigation links (the menu) are not a way back to a card.
       if (!inCard && !(link.getAttribute("href") ?? "").startsWith("/movies/")) return;
-      let el = target?.closest<HTMLElement>(`[${ATTR}]`);
-      if (!el) {
-        const id = fallback.current?.();
-        el = id ? find(id) : null;
-      }
+      const el = target?.closest<HTMLElement>(`[${ATTR}]`);
       if (el) {
         const top = el.getBoundingClientRect().top;
         saveAnchor(window.sessionStorage, key, { id: el.getAttribute(ATTR) ?? "", top });
