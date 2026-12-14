@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from cinemate.db.models import Event, User
 
-REACTION_TYPES = ("like", "dislike", "watched", "not_interested")
+REACTION_TYPES = ("like", "dislike", "watched", "not_interested", "want")
 STRATEGIES = ("collaborative", "fallback")
 
 
@@ -47,7 +47,8 @@ def log_impressions(
 
 
 def log_reaction(session: Session, user: User, session_id: str, movie_id: int, type: str) -> Event:
-    """Record a reaction (``like``, ``dislike``, ``watched``, ``not_interested``).
+    """Record a reaction (``like``, ``dislike``, ``watched``, ``not_interested``,
+    ``want``).
 
     The event gets the variant of the impressions of the same ``session_id`` (none if the
     session has no impression). Raises ``ValueError`` for any other type.

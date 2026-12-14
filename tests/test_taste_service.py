@@ -135,3 +135,32 @@ def test_not_interested_marks_count_as_soft_dislikes(factory):
         s.commit()
     result = _ids(factory, _settings(taste_weight=2))
     assert 40 not in {i.movie.id for i in result.items}
+
+
+def test_watchlist_lifts_similar_genres_without_rating(factory):
+    # 30 is an animation movie the user has not seen; drama has the better CF score
+    build(factory, {DRAMA: [10, 11, 12], ANIMATION: [20, 21, 22, 30]})
+    settings = _settings(taste_weight=1.0, want_weight=3.0)
+    before = [i.movie.id for i in _ids(factory, settings).items]
+    assert before.index(10) < before.index(20)
+    with factory() as s:
+        s.add(SeenMark(user_id=1, movie_id=30, type="want"))
+        s.commit()
+    after = [i.movie.id for i in _ids(factory, settings).items]
+    assert 30 not in after  # on the list: not recommended again
+    assert after.index(20) < after.index(10)
+    with factory() as s:
+        assert s.query(Rating).filter_by(user_id=1, movie_id=30).count() == 0
+
+
+def test_watchlist_ignored_with_zero_weight(factory):
+    build(factory, {DRAMA: [10, 11, 12], ANIMATION: [20, 21, 22, 30]})
+    with factory() as s:
+        s.add(SeenMark(user_id=1, movie_id=30, type="want"))
+        s.commit()
+    zero = [i.movie.id for i in _ids(factory, _settings(taste_weight=1.0, want_weight=0)).items]
+    with factory() as s:
+        s.query(SeenMark).delete()
+        s.commit()
+    none = [i.movie.id for i in _ids(factory, _settings(taste_weight=1.0)).items]
+    assert zero == [m for m in none if m != 30]

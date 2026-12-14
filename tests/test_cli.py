@@ -520,3 +520,25 @@ def test_format_table_has_dislike_and_like_share_columns():
     lines = format_table(EvaluationResult(cf=cf, baselines={}, n_users=1), top_n=5).splitlines()
     assert "dislike@5" in lines[0] and "like_share_judged" in lines[0]
     assert "0.0076" in lines[1] and "0.9590 (n=321)" in lines[1]
+
+
+def test_metrics_prints_the_likes_only_value_and_the_watchlist_share(tmp_path, capsys):
+    from cinemate.db.models import Event, Movie, User
+    from cinemate.db.session import create_all, make_engine
+
+    url = f"sqlite:///{tmp_path / 'w.db'}"
+    engine = make_engine(url)
+    create_all(engine)
+    from sqlalchemy.orm import Session
+
+    with Session(engine) as s:
+        s.add_all([User(id=1), Movie(id=1, title="a")])
+        s.flush()
+        for type_ in ("impression", "want"):
+            s.add(Event(user_id=1, session_id="s", type=type_, movie_id=1, strategy="fallback"))
+        s.commit()
+    assert main(["metrics", "--database-url", url]) == 0
+    out = capsys.readouterr().out
+    assert "good session rate: 1.0000 (1/1 sessions)" in out
+    assert "likes only (before the watchlist): 0.0000 (0/1)" in out
+    assert "watchlist share of reactions: 1.0000" in out

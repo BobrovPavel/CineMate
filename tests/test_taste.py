@@ -148,3 +148,21 @@ def test_reason_needs_a_sure_profile():
     sure = build_profile(data, liked=[0, 0, 0, 0, 1])
     assert taste_reason(sure, groups) == (GENRE, 14)
     assert taste_reason(sure, groups, kinds=[TYPE]) is None
+
+
+def test_want_counts_as_a_weaker_like():
+    data = _data([MovieFeatures(genres=(14,)), MovieFeatures(genres=(18,))], [1, 1])
+    liked = build_profile(data, liked=[0])
+    wanted = build_profile(data, liked=[1], want=[0], want_weight=0.3)
+    assert wanted.likes[(GENRE, 14)] == pytest.approx(0.3)
+    assert wanted.dislikes == {}
+    assert wanted.n_likes == pytest.approx(1.3)
+    assert 0 < wanted.contribution((GENRE, 14)) < liked.contribution((GENRE, 14))
+
+
+def test_want_weight_zero_changes_nothing():
+    data = _data([MovieFeatures(genres=(14,)), MovieFeatures(genres=(18,))], [1, 1])
+    plain = build_profile(data, liked=[1])
+    ignored = build_profile(data, liked=[1], want=[0], want_weight=0.0)
+    assert ignored.contribution((GENRE, 14)) == plain.contribution((GENRE, 14))
+    assert ignored.n_likes == plain.n_likes

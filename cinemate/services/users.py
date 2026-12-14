@@ -9,7 +9,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from cinemate.db.matrix_store import MatrixStore
@@ -154,6 +154,7 @@ def set_rating(
     """Create or update the user's rating (``+1`` or ``-1``) for a movie.
 
     Raises ``ValueError`` for any other value and ``LookupError`` for an unknown movie.
+    A movie on the "Буду смотреть" list leaves it: it has been watched and rated.
     Only flushes; the caller commits. If ``store`` is given, the user's pool cache is dropped.
     """
     if isinstance(value, bool) or value not in (1, -1):
@@ -167,6 +168,11 @@ def set_rating(
         session.add(rating)
     else:
         rating.value = value
+    session.execute(
+        delete(SeenMark).where(
+            SeenMark.user_id == user.id, SeenMark.movie_id == movie_id, SeenMark.type == "want"
+        )
+    )
     session.flush()
     if store is not None:
         store.invalidate(user.pool)
