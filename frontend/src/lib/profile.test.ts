@@ -16,13 +16,10 @@ import {
   oauthProviders,
   oauthStartUrl,
   profileStats,
-  ratedFromWatchlist,
   restartKeepsSaved,
   saveCardState,
   segmentCounts,
   tokenFromParam,
-  withoutWatchlistItem,
-  withValue,
 } from "./profile";
 
 const item = (id: number, value: 1 | -1, genres: string[] = []): ProfileItem => ({
@@ -87,16 +84,6 @@ describe("filterBySegment", () => {
   });
 });
 
-describe("withValue", () => {
-  it("меняет только нужный фильм и не мутирует исходный список", () => {
-    const items = [item(1, 1), item(2, -1)];
-    const out = withValue(items, 2, 1);
-    expect(out[0]).toBe(items[0]);
-    expect(out[1].value).toBe(1);
-    expect(items[1].value).toBe(-1);
-  });
-});
-
 describe("secret link helpers", () => {
   it("builds the personal link from the origin and token", () => {
     expect(loginUrl("https://cinemate.example", "abc_DEF-123")).toBe(
@@ -156,19 +143,6 @@ describe("watchlist tab", () => {
     const items = [item(1, 1), item(2, -1)];
     expect(filterBySegment(items, "want")).toEqual([]);
     expect(filterBySegment(items, "all")).toEqual(items);
-  });
-
-  it("takes a movie off the list or turns it into a rating", () => {
-    const list = [want(1), want(2)];
-    expect(withoutWatchlistItem(list, 1)).toEqual([list[1]]);
-    expect(withoutWatchlistItem(list, 9)).toEqual(list);
-    expect(ratedFromWatchlist(list[0], -1)).toMatchObject({
-      movie_id: 1,
-      title: "W1",
-      title_ru: "Ц1",
-      value: -1,
-      genres_ru: ["драма"],
-    });
   });
 
   it("opens the list first when there are no ratings", () => {

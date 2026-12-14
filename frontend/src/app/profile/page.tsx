@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { HiddenCategoriesSection } from "@/components/HiddenCategoriesSection";
 import { SaveCard } from "@/components/SaveCard";
-import { ActionStrip } from "@/components/ui/ActionStrip";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { Poster } from "@/components/ui/Poster";
@@ -17,11 +16,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   ApiError,
-  deleteWatchlist,
   fetchProfile,
   fetchWatchlist,
   logout,
-  postRating,
   resetSession,
   type ProfileItem,
   type WatchlistItem,
@@ -38,17 +35,14 @@ import {
   withoutParams,
   oauthProviders,
   profileStats,
-  ratedFromWatchlist,
   restartKeepsSaved,
   segmentCounts,
-  withoutWatchlistItem,
-  withValue,
   type OAuthProvider,
   type ProfileSegment,
 } from "@/lib/profile";
 import { useSavePrompt } from "@/lib/useSavePrompt";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
-import { displayGenres, displayTitle } from "@/lib/titles";
+import { displayTitle } from "@/lib/titles";
 
 type Status = "loading" | "ready" | "error";
 
@@ -71,9 +65,6 @@ function Profile() {
   const [saved, setSaved] = useState(false);
   const [oauth, setOauth] = useState<OAuthProvider[]>([]);
   const [segment, setSegment] = useState<ProfileSegment>("all");
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [openWantId, setOpenWantId] = useState<number | null>(null);
-  const [pending, setPending] = useState<Set<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -133,14 +124,8 @@ function Profile() {
     void load();
   }, [load, t, toast]);
 
-  const openIdRef = useRef<number | null>(null);
-  openIdRef.current = openId;
-  // The movie link sits in the bottom sheet; the anchor is the poster that opened it.
-  useScrollAnchor(
-    "profile",
-    status === "ready" && items.length > 0,
-    () => (openIdRef.current === null ? null : String(openIdRef.current)),
-  );
+  // The poster is the link: the anchor is the poster that was clicked.
+  useScrollAnchor("profile", status === "ready" && (items.length > 0 || watchlist.length > 0));
 
   // The tab lives in the address (`router.replace`: no new history entries).
   const changeSegment = useCallback(
@@ -157,84 +142,6 @@ function Profile() {
   const stats = useMemo(() => profileStats(items, lang), [items, lang]);
   const shown = useMemo(() => filterBySegment(items, segment), [items, segment]);
   const counts = useMemo(() => segmentCounts(items, watchlist), [items, watchlist]);
-  const opened = items.find((item) => item.movie_id === openId) ?? null;
-  const openedWant = watchlist.find((item) => item.movie_id === openWantId) ?? null;
-
-  async function rate(item: ProfileItem, next: 1 | -1) {
-    const id = item.movie_id;
-    if (pending.has(id) || item.value === next) return;
-    const previous = item.value;
-    setPending((s) => new Set(s).add(id));
-    setItems((prev) => withValue(prev, id, next));
-    try {
-      await postRating(id, next);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
-        return;
-      }
-      setItems((prev) => withValue(prev, id, previous));
-      toast.show({ message: t("profile.saveError") });
-    } finally {
-      setPending((s) => {
-        const copy = new Set(s);
-        copy.delete(id);
-        return copy;
-      });
-    }
-  }
-
-  function track(id: number, on: boolean) {
-    setPending((s) => {
-      const copy = new Set(s);
-      if (on) copy.add(id);
-      else copy.delete(id);
-      return copy;
-    });
-  }
-
-  /** Watched it: the rating takes the movie off the list (the server does the same). */
-  async function rateFromList(item: WatchlistItem, value: 1 | -1) {
-    const id = item.movie_id;
-    if (pending.has(id)) return;
-    track(id, true);
-    setOpenWantId(null);
-    setWatchlist((prev) => withoutWatchlistItem(prev, id));
-    setItems((prev) => [ratedFromWatchlist(item, value), ...prev]);
-    try {
-      await postRating(id, value);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
-        return;
-      }
-      setItems((prev) => prev.filter((p) => p.movie_id !== id));
-      setWatchlist((prev) => [item, ...prev]);
-      toast.show({ message: t("profile.saveError") });
-    } finally {
-      track(id, false);
-    }
-  }
-
-  async function removeFromList(item: WatchlistItem) {
-    const id = item.movie_id;
-    if (pending.has(id)) return;
-    track(id, true);
-    setOpenWantId(null);
-    setWatchlist((prev) => withoutWatchlistItem(prev, id));
-    try {
-      await deleteWatchlist(id);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
-        return;
-      }
-      setWatchlist((prev) => [item, ...prev]);
-      toast.show({ message: t("profile.saveError") });
-    } finally {
-      track(id, false);
-    }
-  }
 
   // Before starting over, offer to save the profile (inside the sheet, not blocking).
   function openRestart() {
@@ -359,10 +266,9 @@ function Profile() {
                     {watchlist.map((item) => {
                       const { primary } = displayTitle(item, lang);
                       return (
-                        <li key={item.movie_id} className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => setOpenWantId(item.movie_id)}
+                        <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
+                          <Link
+                            href={`/movies/${item.movie_id}`}
                             aria-label={t("profile.itemLabelWant", { title: primary })}
                             className="press group relative block w-full rounded-md text-left"
                           >
@@ -379,7 +285,7 @@ function Profile() {
                             >
                               <Bookmark size={16} fill="currentColor" />
                             </span>
-                          </button>
+                          </Link>
                         </li>
                       );
                     })}
@@ -395,9 +301,8 @@ function Profile() {
                     const value = liked ? t("reaction.like") : t("reaction.dislike");
                     return (
                       <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => setOpenId(item.movie_id)}
+                        <Link
+                          href={`/movies/${item.movie_id}`}
                           aria-label={t("profile.itemLabel", { title: primary, value })}
                           className="press group relative block w-full rounded-md text-left"
                         >
@@ -421,7 +326,7 @@ function Profile() {
                               <ThumbsDown size={16} fill="currentColor" />
                             )}
                           </span>
-                        </button>
+                        </Link>
                       </li>
                     );
                   })}
@@ -452,110 +357,6 @@ function Profile() {
           </section>
         </>
       )}
-
-      <Sheet
-        open={opened !== null}
-        onClose={() => setOpenId(null)}
-        title={opened ? displayTitle(opened, lang).primary : ""}
-      >
-        {opened && (
-          <div className="flex flex-col gap-4">
-            <div className="flex gap-4">
-              <div className="w-24 shrink-0">
-                <Poster
-                  path={opened.poster_path}
-                  title={displayTitle(opened, lang).primary}
-                  decorative
-                  width={96}
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1 text-small text-ink-2">
-                {displayTitle(opened, lang).secondary && (
-                  <p className="break-words">{displayTitle(opened, lang).secondary}</p>
-                )}
-                {opened.year && <p>{opened.year}</p>}
-                {displayGenres(opened, lang).length > 0 && (
-                  <p>{displayGenres(opened, lang).slice(0, 3).join(", ")}</p>
-                )}
-              </div>
-            </div>
-            <ActionStrip
-              label={displayTitle(opened, lang).primary}
-              state={{ liked: opened.value === 1, disliked: opened.value === -1 }}
-              disabled={pending.has(opened.movie_id)}
-              onLike={() => void rate(opened, 1)}
-              onDislike={() => void rate(opened, -1)}
-            />
-            <Link
-              href={`/movies/${opened.movie_id}`}
-              className="press inline-flex h-11 items-center justify-center rounded-full border border-line-strong px-5 text-ink"
-            >
-              {t("profile.open")}
-            </Link>
-          </div>
-        )}
-      </Sheet>
-
-      <Sheet
-        open={openedWant !== null}
-        onClose={() => setOpenWantId(null)}
-        title={openedWant ? displayTitle(openedWant, lang).primary : ""}
-      >
-        {openedWant && (
-          <div className="flex flex-col gap-4">
-            <div className="flex gap-4">
-              <div className="w-24 shrink-0">
-                <Poster
-                  path={openedWant.poster_path}
-                  title={displayTitle(openedWant, lang).primary}
-                  decorative
-                  width={96}
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1 text-small text-ink-2">
-                {displayTitle(openedWant, lang).secondary && (
-                  <p className="break-words">{displayTitle(openedWant, lang).secondary}</p>
-                )}
-                {openedWant.year && <p>{openedWant.year}</p>}
-                {displayGenres(openedWant, lang).length > 0 && (
-                  <p>{displayGenres(openedWant, lang).slice(0, 3).join(", ")}</p>
-                )}
-              </div>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Button
-                variant="secondary"
-                icon={Heart}
-                disabled={pending.has(openedWant.movie_id)}
-                onClick={() => void rateFromList(openedWant, 1)}
-              >
-                {t("profile.watchedLike")}
-              </Button>
-              <Button
-                variant="secondary"
-                icon={ThumbsDown}
-                disabled={pending.has(openedWant.movie_id)}
-                onClick={() => void rateFromList(openedWant, -1)}
-              >
-                {t("profile.watchedDislike")}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={pending.has(openedWant.movie_id)}
-                onClick={() => void removeFromList(openedWant)}
-              >
-                {t("profile.removeFromList")}
-              </Button>
-            </div>
-            <Link
-              href={`/movies/${openedWant.movie_id}`}
-              className="press inline-flex h-11 items-center justify-center rounded-full border border-line-strong px-5 text-ink"
-            >
-              {t("profile.open")}
-            </Link>
-          </div>
-        )}
-      </Sheet>
 
       <Sheet open={confirming} onClose={() => !restarting && closeRestart()} title={t("profile.restartTitle")}>
         {savePrompt.reason === "before_restart" && (
