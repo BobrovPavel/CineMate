@@ -98,6 +98,11 @@ describe("browser-bar colours", () => {
     expect(MANIFEST_COLOR).toBe(canvasOf(":root"));
   });
 
+  it("takes the viewport theme-color from THEME_COLORS", () => {
+    const source = readFileSync(join(__dirname, "..", "app", "layout.tsx"), "utf8");
+    expect(source).toMatch(/themeColor: THEME_COLORS\[/);
+  });
+
   it("takes manifest colours only from brand.ts", () => {
     const source = readFileSync(join(__dirname, "..", "app", "manifest.ts"), "utf8");
     expect(source).toMatch(/background_color: MANIFEST_COLOR/);
