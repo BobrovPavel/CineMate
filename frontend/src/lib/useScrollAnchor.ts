@@ -54,7 +54,11 @@ export function useScrollAnchor(key: string, ready: boolean, fallbackId?: () => 
   useEffect(() => {
     function onClick(e: MouseEvent) {
       const target = e.target as Element | null;
-      if (!target?.closest?.("a[href]")) return;
+      const link = target?.closest?.("a[href]");
+      if (!link) return;
+      const inCard = target?.closest?.(`[${ATTR}]`) != null;
+      // Navigation links (the menu) are not a way back to a card.
+      if (!inCard && !(link.getAttribute("href") ?? "").startsWith("/movies/")) return;
       let el = target.closest<HTMLElement>(`[${ATTR}]`);
       if (!el) {
         const id = fallback.current?.();
