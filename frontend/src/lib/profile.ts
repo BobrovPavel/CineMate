@@ -121,13 +121,29 @@ export function restartKeepsSaved(saved: boolean): boolean {
   return saved;
 }
 
-export type OAuthProvider = "yandex" | "vk" | "google" | "telegram";
+export type OAuthProvider = "yandex" | "vk" | "google" | "telegram" | "email";
 
-const OAUTH_PROVIDERS: OAuthProvider[] = ["yandex", "vk", "google", "telegram"];
+const OAUTH_PROVIDERS: OAuthProvider[] = ["yandex", "vk", "google", "telegram", "email"];
 
-/** Providers that are a plain link to the start address; Telegram is a widget instead. */
+/** Providers that are a plain link to the start address; Telegram is a widget and email a
+ * form instead. */
 export function isRedirectProvider(provider: OAuthProvider): boolean {
-  return provider !== "telegram";
+  return provider !== "telegram" && provider !== "email";
+}
+
+/** Whether the text can be sent as an address (the server checks it again). */
+export function looksLikeEmail(value: string): boolean {
+  return /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(value.trim());
+}
+
+export type EmailRequestResult = "sent" | "invalid" | "limit" | "error";
+
+/** What the email form says for the status of the request; 200 is the same for any address. */
+export function emailRequestResult(status: number | null): EmailRequestResult {
+  if (status === 200) return "sent";
+  if (status === 422) return "invalid";
+  if (status === 429) return "limit";
+  return "error";
 }
 
 /** The sign-in methods to offer: known providers the server lists, in a fixed order. */

@@ -252,6 +252,27 @@ class UserIdentity(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class EmailLoginToken(Base):
+    """A one-time sign-in link sent by email. Only hashes are stored: of the link token and
+    HMACs of the address and of the requester's IP (never the address itself). The rows also
+    serve the rate limit of the requests."""
+
+    __tablename__ = "email_login_tokens"
+    __table_args__ = (
+        Index("ix_email_login_tokens_email_hash", "email_hash", "created_at"),
+        Index("ix_email_login_tokens_ip_hash", "ip_hash", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    email_hash: Mapped[str] = mapped_column(String(64))
+    ip_hash: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Rating(Base):
     __tablename__ = "ratings"
     __table_args__ = (
