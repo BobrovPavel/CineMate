@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { MANIFEST_COLOR, THEME_COLORS } from "./brand";
+
 // DESIGN.md section 16.1: colours come only from design tokens.
 const PALETTE =
   "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
@@ -75,5 +77,35 @@ describe("design tokens", () => {
       findViolations(readFileSync(file, "utf8")).map((v) => `${file}: ${v}`),
     );
     expect(violations).toEqual([]);
+  });
+});
+
+function canvasOf(selector: string): string {
+  const css = readFileSync(join(__dirname, "..", "app", "globals.css"), "utf8");
+  const block = css.slice(css.indexOf(`${selector} {`));
+  const match = /--canvas:\s*(#[0-9a-fA-F]{6})/.exec(block);
+  if (!match) throw new Error(`no --canvas in ${selector}`);
+  return match[1].toUpperCase();
+}
+
+describe("browser-bar colours", () => {
+  it("match --canvas of each theme", () => {
+    expect(THEME_COLORS.dark).toBe(canvasOf(":root"));
+    expect(THEME_COLORS.light).toBe(canvasOf('[data-theme="light"]'));
+  });
+
+  it("gives the manifest the dark canvas", () => {
+    expect(MANIFEST_COLOR).toBe(canvasOf(":root"));
+  });
+
+  it("takes the viewport theme-color from THEME_COLORS", () => {
+    const source = readFileSync(join(__dirname, "..", "app", "layout.tsx"), "utf8");
+    expect(source).toMatch(/themeColor: THEME_COLORS\[/);
+  });
+
+  it("takes manifest colours only from brand.ts", () => {
+    const source = readFileSync(join(__dirname, "..", "app", "manifest.ts"), "utf8");
+    expect(source).toMatch(/background_color: MANIFEST_COLOR/);
+    expect(source).toMatch(/theme_color: MANIFEST_COLOR/);
   });
 });
