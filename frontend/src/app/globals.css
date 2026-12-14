@@ -199,6 +199,39 @@ body {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+
+  /* Tailwind v4 Preflight no longer gives buttons a pointer: everything clickable gets it here,
+     disabled things keep the default cursor (DESIGN.md section 11, "Кнопки"). */
+  button,
+  [role="button"],
+  [role="option"],
+  [role="tab"],
+  [role="switch"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="menuitem"],
+  summary,
+  select,
+  input[type="file"],
+  input[type="file"]::file-selector-button,
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  [role="option"][aria-disabled="true"],
+  [role="tab"][aria-disabled="true"],
+  [role="switch"][aria-disabled="true"],
+  [role="radio"][aria-disabled="true"],
+  [role="checkbox"][aria-disabled="true"],
+  [role="menuitem"][aria-disabled="true"],
+  select:disabled,
+  input[type="file"]:disabled,
+  input[type="file"]:disabled::file-selector-button,
+  [aria-disabled="true"] {
+    cursor: default;
+  }
 }
 
 /* Glass: navigation panels only (DESIGN.md section 7). */
