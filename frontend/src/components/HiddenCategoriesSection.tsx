@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { ChevronDown, Heart, ThumbsDown } from "lucide-react";
 import Link from "next/link";
@@ -158,13 +164,22 @@ export function HiddenCategoriesSection() {
   if (prefs === null && message === null) return null;
 
   return (
-    <section aria-labelledby="hidden-categories-title" className="mt-10 flex flex-col gap-3">
-      <h2 id="hidden-categories-title" className="text-title font-semibold text-ink">
+    <section
+      aria-labelledby="hidden-categories-title"
+      className="mt-10 flex flex-col gap-3"
+    >
+      <h2
+        id="hidden-categories-title"
+        className="text-title font-semibold text-ink"
+      >
         {t("categories.title")}
       </h2>
       <p className="text-small text-ink-2">{t("categories.hint")}</p>
       {message && (
-        <p role="alert" className="rounded-md bg-danger-soft p-3 text-small text-danger">
+        <p
+          role="alert"
+          className="rounded-md bg-danger-soft p-3 text-small text-danger"
+        >
           {message}
         </p>
       )}
@@ -174,7 +189,10 @@ export function HiddenCategoriesSection() {
       {prefs !== null && prefs.length > 0 && (
         <ul className="flex flex-col gap-2">
           {prefs.map((c) => (
-            <li key={categoryId(c)} className="min-w-0 rounded-lg border border-line bg-surface">
+            <li
+              key={categoryId(c)}
+              className="min-w-0 rounded-lg border border-line bg-surface"
+            >
               <CategoryRow
                 category={c}
                 open={openIds.has(categoryId(c))}
@@ -184,7 +202,9 @@ export function HiddenCategoriesSection() {
                 onToggleShow={() => void toggle(c)}
               >
                 <MovieList
-                  state={lists[categoryId(c)] ?? lists[`${categoryId(c)}:error`]}
+                  state={
+                    lists[categoryId(c)] ?? lists[`${categoryId(c)}:error`]
+                  }
                   category={c}
                   pending={ratingPending}
                   onChange={(m) => void changeRating(c, m)}
@@ -229,7 +249,7 @@ function CategoryRow({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={onToggleOpen}
-        className="flex min-h-14 w-full min-w-0 items-center gap-2 rounded-lg p-2 pl-3 text-left"
+        className="group flex min-h-14 w-full min-w-0 items-center gap-2 rounded-lg p-2 pl-3 text-left"
       >
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <Chip selected={category.show}>{name}</Chip>
@@ -237,8 +257,7 @@ function CategoryRow({
             {categoryCount(locale, category)} · {statusLabel}
           </span>
         </span>
-        <span className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-full bg-surface-3 px-4 text-small font-medium whitespace-nowrap text-ink"
-        >
+        <span className="relative inline-flex h-9 shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full bg-surface-3 group-hover:bg-hover px-4 text-small font-medium whitespace-nowrap text-ink">
           {t(toggleLabelKey(open))}
           <ChevronDown
             size={16}
@@ -286,9 +305,7 @@ function MovieList({
   const locale = useLocale();
   const t = useT();
   if (!state || state.status === "loading") {
-    return (
-      <p className="py-2 text-ink-2">{t("categories.moviesLoading")}</p>
-    );
+    return <p className="py-2 text-ink-2">{t("categories.moviesLoading")}</p>;
   }
   if (state.status === "error") {
     return (
@@ -316,7 +333,12 @@ function MovieList({
               aria-hidden="true"
               className="block w-10 shrink-0"
             >
-              <Poster path={m.poster_path} title={primary} decorative width={40} />
+              <Poster
+                path={m.poster_path}
+                title={primary}
+                decorative
+                width={40}
+              />
             </Link>
             <div className="flex min-w-0 flex-1 flex-col">
               <Link
