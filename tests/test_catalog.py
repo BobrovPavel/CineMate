@@ -274,3 +274,17 @@ def test_import_from_tmdb_race_returns_winner(tmp_path):
         assert movie.title == "Winner"
         s.commit()
         assert len(s.scalars(select(Movie)).all()) == 1
+
+
+def test_merge_movies_keeps_a_rated_movie_off_the_watchlist(session):
+    keep = _movie(session, "keep", tmdb_type="movie", tmdb_id=1)
+    drop = _movie(session, "drop", external_movielens_id=20)
+    user = User()
+    session.add(user)
+    session.flush()
+    _rate(session, user, keep, 1, 1)  # rated one duplicate, wants the other
+    session.add(SeenMark(user_id=user.id, movie_id=drop.id, type="want"))
+    session.flush()
+    merge_movies(session, keep.id, drop.id)
+    assert session.scalars(select(SeenMark)).all() == []
+    assert len(session.scalars(select(Rating)).all()) == 1

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from cinemate.recommender.categories import CategoryThresholds
+from cinemate.recommender.taste import WANT_WEIGHT
 
 # Named settings sets of the A/B test: ``taste`` keeps the configured settings.
 AB_VARIANTS = ("control", "taste")
@@ -34,7 +35,7 @@ class RecommenderSettings:
     blend_full_at: float = 0.0
     taste_weight: float = 0.5
     taste_interest_weight: float = 0.5
-    want_weight: float = 0.3
+    want_weight: float = WANT_WEIGHT
     dislike_item_weight: float = 0.5
     dislike_item_min_ratings: int = 50
     hide_studio_max_movies: int = 150
