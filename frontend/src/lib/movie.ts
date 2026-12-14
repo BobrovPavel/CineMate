@@ -127,6 +127,11 @@ export function arrowState(s: ScrollState): { left: boolean; right: boolean } {
   };
 }
 
+/** Which edges of a horizontally scrolling row fade out: only those with more content behind. */
+export function fadeEdges(s: ScrollState): { left: boolean; right: boolean } {
+  return arrowState(s);
+}
+
 /** The scrollLeft to move one page (90% of the visible width) left or right, kept in range. */
 export function nextScrollLeft(s: ScrollState, direction: -1 | 1): number {
   const target = s.scrollLeft + direction * s.clientWidth * 0.9;

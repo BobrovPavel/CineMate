@@ -1,8 +1,16 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 
 import { cx } from "@/lib/cx";
+import { fadeEdges } from "@/lib/movie";
 
 export type Segment<V extends string> = { value: V; label: string };
 
@@ -24,6 +32,33 @@ export function SegmentedControl<V extends string>({
   className,
 }: Props<V>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ left: false, right: false });
+
+  const update = useCallback(() => {
+    if (rowRef.current) setFade(fadeEdges(rowRef.current));
+  }, []);
+
+  useEffect(() => {
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [update, segments]);
+
+  const activeIndex = segments.findIndex((s) => s.value === value);
+  useEffect(() => {
+    refs.current[activeIndex]?.scrollIntoView?.({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [activeIndex]);
+
+  const edge = 24;
+  const mask = `linear-gradient(to right, ${fade.left ? `transparent, black ${edge}px` : "black, black"}, ${
+    fade.right ? `black calc(100% - ${edge}px), transparent` : "black, black"
+  })`;
+  const style: CSSProperties =
+    fade.left || fade.right ? { maskImage: mask, WebkitMaskImage: mask } : {};
 
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     const step =
@@ -41,10 +76,13 @@ export function SegmentedControl<V extends string>({
 
   return (
     <div
+      ref={rowRef}
+      onScroll={update}
+      style={style}
       role="radiogroup"
       aria-label={label}
       className={cx(
-        "flex h-10 max-w-full gap-1 overflow-x-auto rounded-full bg-surface-2 p-1 [scrollbar-width:none]",
+        "flex h-10 w-fit max-w-full scroll-px-6 gap-1 overflow-x-auto rounded-full bg-surface-2 p-1 [scrollbar-width:none]",
         className,
       )}
     >
