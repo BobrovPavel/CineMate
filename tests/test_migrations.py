@@ -570,7 +570,7 @@ def test_migration_0017_watchlist_adds_want_mark_and_date_keeping_rows(db_url):
     assert "created_at" not in {c["name"] for c in inspect(engine).get_columns("seen_marks")}
 
 
-def test_migration_0021_adds_save_prompt_events_and_downgrade_removes_them(db_url):
+def test_migration_0022_adds_save_prompt_events_and_downgrade_removes_them(db_url):
     from cinemate.db.migrations import alembic_config
 
     engine = make_engine(db_url)
@@ -589,7 +589,7 @@ def test_migration_0021_adds_save_prompt_events_and_downgrade_removes_them(db_ur
                     f"VALUES (1, 's', '{type_}', '2026-12-14')"
                 )
             )
-    command.downgrade(alembic_config(engine), "0020")
+    command.downgrade(alembic_config(engine), "0021")
     with engine.connect() as conn:
         types = [r[0] for r in conn.execute(text("SELECT type FROM events"))]
     assert types == ["like"]
