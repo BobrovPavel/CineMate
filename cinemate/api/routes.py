@@ -644,8 +644,8 @@ def search(
 
     The language follows the ``cinemate_lang`` cookie, then ``Accept-Language``.
     """
-    if len(q.strip()) < 1:
-        raise HTTPException(status_code=422, detail="q must have at least 1 character")
+    if not q.strip():
+        raise HTTPException(status_code=422, detail="q must not be blank")
     language = tmdb_language_for(language_from_request(request))
     selector = request.app.state.search_selector
     client: TmdbClient | None = request.app.state.tmdb_client
