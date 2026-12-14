@@ -3,11 +3,18 @@
 import { Check, Copy, LogOut, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { TelegramLogin } from "@/components/TelegramLogin";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { createProfileLink } from "@/lib/api";
 import { useT } from "@/lib/LocaleProvider";
-import { loginUrl, oauthStartUrl, saveCardState, type OAuthProvider } from "@/lib/profile";
+import {
+  isRedirectProvider,
+  loginUrl,
+  oauthStartUrl,
+  saveCardState,
+  type OAuthProvider,
+} from "@/lib/profile";
 import { qrDataUrl } from "@/lib/qr";
 
 /** "Save your profile" (DESIGN.md, section 12): a personal secret link and its QR code. */
@@ -32,6 +39,12 @@ export function SaveCard({
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const state = saveCardState(saved);
+
+  function providerLabel(provider: OAuthProvider): string {
+    if (provider === "yandex") return t("profile.oauthYandex");
+    if (provider === "google") return t("profile.oauthGoogle");
+    return t("profile.oauthVk");
+  }
 
   useEffect(() => {
     if (!url) return;
@@ -124,15 +137,16 @@ export function SaveCard({
         <div className="flex flex-col gap-2">
           <p className="text-small text-ink-2">{t("profile.oauthTitle")}</p>
           <div className="flex flex-wrap gap-2">
-            {oauth.map((provider) => (
+            {oauth.filter(isRedirectProvider).map((provider) => (
               <a
                 key={provider}
                 href={oauthStartUrl(provider)}
                 className="press inline-flex h-11 items-center justify-center rounded-full border border-line-strong px-5 font-medium text-ink"
               >
-                {provider === "yandex" ? t("profile.oauthYandex") : t("profile.oauthVk")}
+                {providerLabel(provider)}
               </a>
             ))}
+            {oauth.includes("telegram") && <TelegramLogin />}
           </div>
           <p className="text-small text-ink-2">{t("profile.oauthNote")}</p>
         </div>

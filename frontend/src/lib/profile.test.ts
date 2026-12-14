@@ -6,6 +6,7 @@ import {
   filterBySegment,
   initialSegment,
   loginUrl,
+  isRedirectProvider,
   oauthNotice,
   oauthProviders,
   oauthStartUrl,
@@ -176,12 +177,16 @@ describe("oauth sign-in", () => {
   it("offers only known providers the server lists, in a fixed order", () => {
     expect(oauthProviders(undefined)).toEqual([]);
     expect(oauthProviders([])).toEqual([]);
-    expect(oauthProviders(["vk", "yandex", "google"])).toEqual(["yandex", "vk"]);
+    expect(oauthProviders(["vk", "yandex", "google", "apple"])).toEqual(["yandex", "vk", "google"]);
+    expect(oauthProviders(["telegram", "google"])).toEqual(["google", "telegram"]);
     expect(oauthProviders(["vk"])).toEqual(["vk"]);
   });
 
-  it("builds the start address", () => {
+  it("builds the start address; Telegram is a widget, not a redirect", () => {
     expect(oauthStartUrl("yandex")).toBe("/api/oauth/yandex/start");
+    expect(oauthStartUrl("google")).toBe("/api/oauth/google/start");
+    expect(isRedirectProvider("google")).toBe(true);
+    expect(isRedirectProvider("telegram")).toBe(false);
   });
 
   it("reads the result of the return trip", () => {

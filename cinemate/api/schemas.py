@@ -32,7 +32,7 @@ class ProfileOut(BaseModel):
     items: list[ProfileItem]
     saved: bool
     providers: list[str]
-    # OAuth sign-in methods this person may use: configured ones, only in the ru pool
+    # OAuth sign-in methods this person may use: configured ones of this person's pool
     oauth_providers: list[str] = []
 
 

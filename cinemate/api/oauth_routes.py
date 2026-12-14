@@ -1,14 +1,18 @@
-"""Sign-in through Yandex ID and VK ID: ``/api/oauth/{provider}/start`` and ``/callback``.
+"""Sign-in through Yandex ID, VK ID, Google and Telegram: ``/api/oauth/{provider}/start`` and
+``/callback`` (Telegram: ``/api/oauth/telegram/widget`` and ``/callback``).
 
-The browser is sent to the provider and comes back with a code; the result is shown on the
-profile page (``/profile?oauth=ok`` or ``/profile?oauth_error=<reason>``).
+The browser is sent to the provider and comes back with a code (Telegram: the login widget
+sends the signed data); the result is shown on the profile page (``/profile?oauth=ok`` or
+``/profile?oauth_error=<reason>``). Each pool sees only its own methods.
 """
 
 import hmac
+import secrets
+import urllib.parse
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from cinemate.api.deps import (
@@ -19,16 +23,17 @@ from cinemate.api.deps import (
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.services.accounts import sign_in_with_identity
 from cinemate.services.oauth import (
+    TELEGRAM,
     OAuthError,
     OAuthSettings,
     fetch_identifier,
     start_auth,
+    verify_telegram,
 )
 from cinemate.services.users import get_device_session, get_user_by_token
 
 OAUTH_COOKIE = "cinemate_oauth"
 OAUTH_COOKIE_MAX_AGE = 600
-RU_POOL = "ru"
 
 router = APIRouter(prefix="/api/oauth")
 
@@ -54,21 +59,55 @@ def oauth_start(
     settings = _settings(request)
     token = session_token(request)
     user = get_user_by_token(session, token) if token else None
-    if provider not in settings.providers or (user is not None and user.pool != RU_POOL):
+    if provider == TELEGRAM or provider not in settings.providers:
+        raise HTTPException(status_code=404, detail="unknown provider")
+    if user is not None and provider not in settings.enabled(user.pool):
         raise HTTPException(status_code=404, detail="unknown provider")
     if user is None:
         return _back("session")
     started = start_auth(settings, provider)
     response = RedirectResponse(started.url, status_code=302)
+    _set_state_cookie(request, response, provider, started.state, started.verifier)
+    return response
+
+
+def _set_state_cookie(
+    request: Request, response: Response, provider: str, state: str, verifier: str
+) -> None:
     response.set_cookie(
         OAUTH_COOKIE,
-        f"{provider}.{started.state}.{started.verifier}",
+        f"{provider}.{state}.{verifier}",
         max_age=OAUTH_COOKIE_MAX_AGE,
         path="/api/oauth",
         httponly=True,
         samesite="lax",
         secure=request.app.state.cookie_secure,
     )
+
+
+@router.get("/telegram/widget")
+def telegram_widget(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+) -> JSONResponse:
+    """Bot name and return address for the Telegram login widget; the address carries a fresh
+    ``state`` that is also kept in a cookie. ``404`` when Telegram is off or not for the pool."""
+    settings = _settings(request)
+    token = session_token(request)
+    user = get_user_by_token(session, token) if token else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="no session")
+    if TELEGRAM not in settings.enabled(user.pool):
+        raise HTTPException(status_code=404, detail="unknown provider")
+    state = secrets.token_urlsafe(24)
+    query = urllib.parse.urlencode({"state": state})
+    response = JSONResponse(
+        {
+            "bot": settings.providers[TELEGRAM].client_id,
+            "auth_url": f"{settings.redirect_uri(TELEGRAM)}?{query}",
+        }
+    )
+    _set_state_cookie(request, response, TELEGRAM, state, "-")
     return response
 
 
@@ -99,6 +138,8 @@ def oauth_callback(
         del response.headers["set-cookie"]  # a stray request must not end a running login
         return response
     verifier = parts[2]
+    if provider == TELEGRAM:
+        return _telegram_callback(request, session, store, settings)
     if error:  # the person declined, or the provider refused
         return _back("denied" if error == "access_denied" else "failed")
     if not code:
@@ -107,7 +148,7 @@ def oauth_callback(
     user = get_user_by_token(session, token) if token else None
     if user is None:
         return _back("session")
-    if user.pool != RU_POOL:
+    if provider not in settings.enabled(user.pool):
         raise HTTPException(status_code=404, detail="unknown provider")
     http = request.app.state.oauth_http
     try:
@@ -118,4 +159,23 @@ def oauth_callback(
         return _back("failed")
     device = get_device_session(session, token) if token else None
     sign_in_with_identity(session, device, user, provider, identifier, store)
+    return _back(None)
+
+
+def _telegram_callback(
+    request: Request, session: Session, store: MatrixStore, settings: OAuthSettings
+) -> RedirectResponse:
+    """The widget sent the signed data in the query; check it and sign in with the Telegram ID."""
+    token = session_token(request)
+    user = get_user_by_token(session, token) if token else None
+    if user is None:
+        return _back("session")
+    if TELEGRAM not in settings.enabled(user.pool):
+        raise HTTPException(status_code=404, detail="unknown provider")
+    try:
+        identifier = verify_telegram(settings, dict(request.query_params))
+    except OAuthError:
+        return _back("failed")
+    device = get_device_session(session, token) if token else None
+    sign_in_with_identity(session, device, user, TELEGRAM, identifier, store)
     return _back(None)
