@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { MESSAGES, translate } from "./i18n";
 import type { CategoryMovie, CategoryPref } from "./api";
 import {
   categoryCount,
   categoryId,
   categoryState,
   shouldLoadMovies,
+  stateAction,
+  toggleLabelKey,
   toggleOpen,
   withMovieValue,
   withRatingChange,
@@ -107,5 +110,54 @@ describe("смена оценки в категории", () => {
     expect(categoryState(after)).toBe("lifted");
     expect(categoryState({ ...after, show: true })).toBe("shown");
     expect(categoryState(withShow([marvel], marvel, true)[0])).toBe("shown");
+  });
+});
+
+describe("toggleLabelKey", () => {
+  it("«Показать» для свёрнутого списка, «Скрыть» для раскрытого", () => {
+    expect(translate("ru")(toggleLabelKey(false))).toBe("Показать");
+    expect(translate("ru")(toggleLabelKey(true))).toBe("Скрыть");
+    expect(translate("en")(toggleLabelKey(false))).toBe("Show");
+    expect(translate("en")(toggleLabelKey(true))).toBe("Hide");
+  });
+});
+
+describe("stateAction", () => {
+  it("hidden: пояснение и «Вернуть в ленту»", () => {
+    const a = stateAction("hidden");
+    expect(translate("ru")(a.explain)).toBe("Фильмы этой категории опускаются ниже в ленте.");
+    expect(translate("ru")(a.button!)).toBe("Вернуть в ленту");
+    expect(translate("en")(a.button!)).toBe("Bring back to feed");
+    expect(translate("ru")(a.label!, { name: "Комедия" })).toBe(
+      "Вернуть категорию «Комедия» в ленту",
+    );
+  });
+
+  it("shown: пояснение и «Снова опускать ниже»", () => {
+    const a = stateAction("shown");
+    expect(translate("ru")(a.explain)).toBe("Категория в ленте наравне с остальными.");
+    expect(translate("ru")(a.button!)).toBe("Снова опускать ниже");
+    expect(translate("en")(a.explain)).toBe("This category is in your feed like any other.");
+    expect(translate("en")(a.button!)).toBe("Move down again");
+  });
+
+  it("lifted: только пояснение, без кнопки", () => {
+    const a = stateAction("lifted");
+    expect(a.button).toBeNull();
+    expect(a.label).toBeNull();
+    expect(translate("ru")(a.explain)).toBe(
+      "Правило снято: вам понравился фильм из этой категории.",
+    );
+    expect(translate("en")(a.explain)).toBe("Rule lifted: you liked a movie from this category.");
+  });
+
+  it("статус и подсказка в обоих языках; старых ключей нет", () => {
+    expect(translate("ru")("categories.shown")).toBe("снова в ленте");
+    expect(translate("en")("categories.shown")).toBe("back in your feed");
+    for (const lang of ["ru", "en"] as const) {
+      expect(MESSAGES[lang]).not.toHaveProperty("categories.show");
+      expect(MESSAGES[lang]).not.toHaveProperty("categories.hide");
+      expect(Object.values(MESSAGES[lang]).join("\n")).not.toMatch(/Показывать|Скрывать/);
+    }
   });
 });

@@ -75,3 +75,31 @@ export function withRatingChange(
       : c,
   );
 }
+
+/** The row button label: the action depends on whether the list is open. */
+export function toggleLabelKey(open: boolean): "categories.close" | "categories.open" {
+  return open ? "categories.close" : "categories.open";
+}
+
+/** The explanation and the action (if any) shown above the movie list for a state. */
+export function stateAction(state: CategoryState): {
+  explain: "categories.explainHidden" | "categories.explainShown" | "categories.explainLifted";
+  button: "categories.bringBack" | "categories.moveDown" | null;
+  label: "categories.bringBackLabel" | "categories.moveDownLabel" | null;
+} {
+  if (state === "hidden") {
+    return {
+      explain: "categories.explainHidden",
+      button: "categories.bringBack",
+      label: "categories.bringBackLabel",
+    };
+  }
+  if (state === "shown") {
+    return {
+      explain: "categories.explainShown",
+      button: "categories.moveDown",
+      label: "categories.moveDownLabel",
+    };
+  }
+  return { explain: "categories.explainLifted", button: null, label: null };
+}
