@@ -124,6 +124,8 @@ export type RecommendationsResponse = {
 };
 
 export type SeenType = "not_seen" | "watched" | "not_interested";
+/** What `user_mark` of a movie can be: a seen mark or the "Буду смотреть" list. */
+export type MovieMark = SeenType | "want";
 
 export function fetchRecommendations(
   limit = 20,
@@ -188,8 +190,51 @@ export function resetSession(): Promise<{
   return apiFetch("/api/session/reset", { method: "POST" });
 }
 
-export function fetchProfile(): Promise<ProfileItem[]> {
+export type Profile = {
+  items: ProfileItem[];
+  /** The profile has at least one way to sign in, so it survives a lost cookie. */
+  saved: boolean;
+  /** Connected sign-in methods, e.g. `secret_link`. */
+  providers: string[];
+  /** Sign-in services of this person's pool (ru: Yandex ID, VK ID; world: Google, Telegram, email),
+   * only those the server has keys for. */
+  oauth_providers?: string[];
+};
+
+export function fetchProfile(): Promise<Profile> {
   return apiFetch("/api/profile");
+}
+
+/** A new secret link token; the previous link stops working. Shown once. */
+export function createProfileLink(): Promise<{ token: string }> {
+  return apiFetch("/api/profile/link", { method: "POST" });
+}
+
+/** Bot name and return address for the Telegram login widget (also sets the state cookie). */
+export function telegramWidget(): Promise<{ bot: string; auth_url: string }> {
+  return apiFetch("/api/oauth/telegram/widget");
+}
+
+/** Sign in with a secret link token: this device switches to the saved profile. */
+export function loginWithLink(token: string): Promise<{ user_id: number; pool: "ru" | "world" }> {
+  return apiFetch("/api/login", { method: "POST", body: JSON.stringify({ token }) });
+}
+
+/** Send a one-time sign-in link to an email address (world pool). The answer is the same
+ * whether or not the address has a profile. */
+export function requestEmailLink(email: string): Promise<{ ok: boolean }> {
+  return apiFetch("/api/email/request", { method: "POST", body: JSON.stringify({ email }) });
+}
+
+/** Use the link from the letter: this device switches to the profile of the address. */
+export function loginWithEmailLink(
+  token: string,
+): Promise<{ user_id: number; pool: "ru" | "world" }> {
+  return apiFetch("/api/email/verify", { method: "POST", body: JSON.stringify({ token }) });
+}
+
+export function logout(): Promise<{ user_id: number; pool: "ru" | "world" }> {
+  return apiFetch("/api/session/logout", { method: "POST" });
 }
 
 export type SearchResult = {
@@ -201,6 +246,8 @@ export type SearchResult = {
   poster_path: string | null;
   movie_id: number | null;
   user_value: 1 | -1 | null;
+  /** On the "Буду смотреть" list; absent in answers cached earlier. */
+  wanted?: boolean;
   ratings: FeedRating[];
 };
 
@@ -325,11 +372,44 @@ export type MovieDetail = {
   cast: CastMember[];
   ratings: RatingSource[];
   user_value: 1 | -1 | null;
-  user_mark: SeenType | null;
+  user_mark: MovieMark | null;
 };
 
 export const TMDB_PROFILE_BASE = "/tmdb/t/p/w185";
 
 export function fetchMovie(id: number): Promise<MovieDetail> {
   return apiFetch(`/api/movies/${id}`);
+}
+
+/** A movie of the "Буду смотреть" list (titles and genres in both languages). */
+export type WatchlistItem = {
+  movie_id: number;
+  title: string;
+  title_ru: string | null;
+  year: number | null;
+  poster_path: string | null;
+  genres: string[];
+  genres_ru?: string[];
+  added_at: string | null;
+};
+
+export function fetchWatchlist(): Promise<WatchlistItem[]> {
+  return apiFetch("/api/watchlist");
+}
+
+/** Puts a movie on the list; `sessionId` makes it a `want` reaction of a feed session. */
+export function postWatchlist(
+  movieId: number,
+  sessionId?: string,
+  keepalive = false,
+): Promise<WriteResult> {
+  return apiFetch("/api/watchlist", {
+    method: "POST",
+    body: JSON.stringify({ movie_id: movieId, session_id: sessionId }),
+    keepalive,
+  });
+}
+
+export function deleteWatchlist(movieId: number): Promise<WriteResult> {
+  return apiFetch(`/api/watchlist/${movieId}`, { method: "DELETE" });
 }

@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,12 +26,16 @@ from cinemate.api.schemas import (
     CategoryPrefIn,
     CategoryPrefOut,
     CollectionOut,
+    ImportJobOut,
+    LinkOut,
+    LoginIn,
     MeOut,
     MovieCard,
     MovieDetail,
     OnboardingCard,
     PersonOut,
     ProfileItem,
+    ProfileOut,
     RatingIn,
     RatingSourceOut,
     RecommendationItem,
@@ -43,6 +47,8 @@ from cinemate.api.schemas import (
     ShowcaseOut,
     ShowcasePosterOut,
     Twin,
+    WatchlistIn,
+    WatchlistItem,
     WriteOut,
 )
 from cinemate.db.catalog import import_from_tmdb
@@ -53,6 +59,7 @@ from cinemate.db.models import (
     Collection,
     Company,
     Event,
+    ImportJob,
     Keyword,
     Movie,
     MovieCompany,
@@ -64,13 +71,31 @@ from cinemate.db.models import (
     User,
 )
 from cinemate.services.ab import assign_variant, settings_for_variant
+from cinemate.services.accounts import (
+    create_secret_link,
+    is_saved,
+    providers,
+    sign_in_with_link,
+    sign_out,
+)
 from cinemate.services.categories import (
     get_category_movies,
     get_category_prefs,
     set_category_pref,
 )
+from cinemate.services.email_login import POOL as EMAIL_POOL
 from cinemate.services.events import log_impressions, log_reaction
 from cinemate.services.feed_cache import MAX_FEED, FeedCache, FeedSnapshot, take_page
+from cinemate.services.history_import import (
+    MAX_BYTES,
+    MAX_PER_DAY,
+    SOURCES,
+    UploadTooLarge,
+    create_job,
+    parse_upload,
+    recent_jobs,
+    run_import,
+)
 from cinemate.services.onboarding import onboarding_for_user
 from cinemate.services.ratings import card_ratings, movie_ratings
 from cinemate.services.recommendations import (
@@ -81,13 +106,21 @@ from cinemate.services.recommendations import (
 from cinemate.services.search import search_local, search_movies
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.users import (
+    create_device_session,
     create_session_user,
+    get_device_session,
     get_ratings,
     get_user_by_token,
     pool_for_language,
     set_rating,
     set_seen_mark,
     tmdb_language_for,
+)
+from cinemate.services.watchlist import (
+    AlreadyRated,
+    add_to_watchlist,
+    get_watchlist,
+    remove_from_watchlist,
 )
 from cinemate.tmdb import TmdbClient, TmdbError, certification_country_for
 
@@ -110,18 +143,78 @@ def open_session(
     return SessionOut(user_id=user.id, pool=user.pool)
 
 
-def _new_session_user(request: Request, response: Response, session: Session) -> User:
-    """Create an anonymous user in the pool of the request language and set its cookie."""
-    user = create_session_user(session, pool_for_language(language_from_request(request)))
+def _set_session_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(
         SESSION_COOKIE,
-        user.session_token or "",
+        token,
         max_age=COOKIE_MAX_AGE,
         httponly=True,
         samesite="lax",
         secure=request.app.state.cookie_secure,
     )
+
+
+def _new_session_user(request: Request, response: Response, session: Session) -> User:
+    """Create an anonymous user in the pool of the request language and set its cookie."""
+    user = create_session_user(session, pool_for_language(language_from_request(request)))
+    _set_session_cookie(request, response, create_device_session(session, user))
     return user
+
+
+@router.post("/login", response_model=SessionOut)
+def login(
+    body: LoginIn,
+    request: Request,
+    response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+) -> SessionOut:
+    """Sign in with a secret link token: this device now uses the saved profile.
+
+    The anonymous profile of the device, if any, is merged into the saved one.
+    ``404`` for an unknown or replaced link.
+    """
+    token = session_token(request)
+    device = get_device_session(session, token) if token else None
+    user = sign_in_with_link(session, device, body.token, store)
+    if user is None:
+        raise HTTPException(status_code=404, detail="unknown link")
+    if device is None:
+        _set_session_cookie(request, response, create_device_session(session, user))
+    return SessionOut(user_id=user.id, pool=user.pool)
+
+
+@router.post("/session/logout", response_model=SessionOut)
+def logout(
+    request: Request,
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> SessionOut:
+    """Sign out of a saved profile: this device gets a new anonymous session.
+
+    ``409`` if the profile has no sign-in method (it could not be opened again).
+    """
+    if not is_saved(session, user):
+        raise HTTPException(status_code=409, detail="profile is not saved")
+    token = session_token(request)
+    device = get_device_session(session, token) if token else None
+    if device is not None:
+        sign_out(session, device)
+    fresh = _new_session_user(request, response, session)
+    return SessionOut(user_id=fresh.id, pool=fresh.pool)
+
+
+@router.post("/profile/link", response_model=LinkOut)
+def create_link(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> LinkOut:
+    """A new secret sign-in link token; the previous link stops working.
+
+    The token is shown once: only its hash is stored.
+    """
+    return LinkOut(token=create_secret_link(session, user))
 
 
 @router.post("/session/reset", response_model=SessionOut)
@@ -161,13 +254,14 @@ def me(
     return MeOut(user_id=user.id, pool=user.pool, rated_count=len(get_ratings(session, user)))
 
 
-@router.get("/profile", response_model=list[ProfileItem])
+@router.get("/profile", response_model=ProfileOut)
 def profile(
     request: Request,
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
-) -> list[ProfileItem]:
-    """Ratings of the current user, newest first; genres in both languages."""
+) -> ProfileOut:
+    """Ratings of the current user, newest first (genres in both languages), whether the
+    profile is saved and which sign-in methods are connected."""
     items = []
     ratings = list(reversed(get_ratings(session, user)))
     genres = _genre_names(session, [r.movie_id for r in ratings])
@@ -187,7 +281,13 @@ def profile(
                 genres_ru=genres.get(movie.id, NO_GENRES)[1],
             )
         )
-    return items
+    connected = providers(session, user)
+    oauth = request.app.state.oauth_settings.enabled(user.pool)
+    if request.app.state.email_settings is not None and user.pool == EMAIL_POOL:
+        oauth.append("email")
+    return ProfileOut(
+        items=items, saved=bool(connected), providers=connected, oauth_providers=oauth
+    )
 
 
 @router.get("/onboarding", response_model=list[OnboardingCard])
@@ -247,6 +347,61 @@ def seen(
         raise HTTPException(status_code=404, detail="movie not found") from exc
     if body.session_id and body.type != "not_seen":
         log_reaction(session, user, body.session_id, body.movie_id, body.type)
+    return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
+
+
+@router.get("/watchlist", response_model=list[WatchlistItem])
+def watchlist(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> list[WatchlistItem]:
+    """The "Буду смотреть" list, most recently added first (genres in both languages)."""
+    entries = get_watchlist(session, user)
+    genres = _genre_names(session, [e.movie.id for e in entries])
+    return [
+        WatchlistItem(
+            movie_id=e.movie.id,
+            title=e.movie.title,
+            title_ru=e.movie.title_ru,
+            year=e.movie.year,
+            poster_path=e.movie.poster_path,
+            genres=genres.get(e.movie.id, NO_GENRES)[0],
+            genres_ru=genres.get(e.movie.id, NO_GENRES)[1],
+            added_at=e.added_at,
+        )
+        for e in entries
+    ]
+
+
+@router.post("/watchlist", response_model=WriteOut)
+def add_watchlist(
+    body: WatchlistIn,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> WriteOut:
+    """Put a movie on the list; a ``want`` reaction is logged when ``session_id`` is given.
+
+    ``404`` for an unknown movie, ``409`` for a movie the user already rated.
+    """
+    try:
+        add_to_watchlist(session, user, body.movie_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="movie not found") from exc
+    except AlreadyRated as exc:
+        raise HTTPException(status_code=409, detail="movie already rated") from exc
+    if body.session_id:
+        log_reaction(session, user, body.session_id, body.movie_id, "want")
+    return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
+
+
+@router.delete("/watchlist/{movie_id}", response_model=WriteOut)
+def remove_watchlist(
+    movie_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> WriteOut:
+    """Take a movie off the list (also when it is not there)."""
+    remove_from_watchlist(session, user, movie_id)
     return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
 
 
@@ -521,6 +676,19 @@ def search(
         {m.id: m for m in session.scalars(select(Movie).where(Movie.id.in_(ids)))} if ids else {}
     )
     ratings = card_ratings(session, list(movies.values()), language_code)
+    wanted = (
+        set(
+            session.scalars(
+                select(SeenMark.movie_id).where(
+                    SeenMark.user_id == user.id,
+                    SeenMark.type == "want",
+                    SeenMark.movie_id.in_(ids),
+                )
+            )
+        )
+        if ids
+        else set()
+    )
     return [
         SearchResultOut(
             tmdb_type=r.item.tmdb_type,
@@ -531,6 +699,7 @@ def search(
             poster_path=r.item.poster_path,
             movie_id=r.movie_id,
             user_value=r.user_value,
+            wanted=r.movie_id in wanted,
             ratings=[RatingSourceOut(**vars(x)) for x in ratings.get(r.movie_id, [])],
         )
         for r in results
@@ -665,3 +834,95 @@ def movie_detail(
         user_mark=mark,
         **_credits(session, movie.id),
     )
+
+
+def import_quota(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> User:
+    """The current user, if they may start another import today (``429`` otherwise)."""
+    if recent_jobs(session, user) >= MAX_PER_DAY:
+        raise HTTPException(status_code=429, detail=f"не больше {MAX_PER_DAY} импортов в сутки")
+    return user
+
+
+async def read_upload(request: Request, _user: Annotated[User, Depends(import_quota)]) -> bytes:
+    """The raw request body, read in chunks so an oversized file stops at the limit (``413``)."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BYTES:
+        raise HTTPException(status_code=413, detail="файл больше 10 МБ")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BYTES:
+            raise HTTPException(status_code=413, detail="файл больше 10 МБ")
+    return bytes(body)
+
+
+def _job_out(job: ImportJob) -> ImportJobOut:
+    return ImportJobOut(
+        id=job.id,
+        source=job.source,
+        status=job.status,
+        total=job.total,
+        processed=job.processed,
+        found=job.found,
+        not_found=job.not_found,
+        imported=job.imported,
+        already_rated=job.already_rated,
+        unmatched=job.unmatched or [],
+        error=job.error,
+    )
+
+
+@router.post("/import", response_model=ImportJobOut, status_code=202)
+def start_import(
+    request: Request,
+    background: BackgroundTasks,
+    data: Annotated[bytes, Depends(read_upload)],
+    user: Annotated[User, Depends(import_quota)],
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+    source: Annotated[
+        str | None, Query(description="imdb or letterboxd; detected if omitted")
+    ] = None,
+) -> ImportJobOut:
+    """Upload an IMDb ``ratings.csv``, a Letterboxd ZIP or its ``ratings.csv`` (request body).
+
+    The file is parsed and checked at once (``413`` over 10 MB or 20 000 rows, ``422`` for a
+    broken or unknown file, ``429`` after three imports a day); matching runs in the background:
+    poll ``GET /api/import/{id}``. The file is not stored.
+    """
+    if source is not None and source not in SOURCES:
+        raise HTTPException(status_code=422, detail="source must be imdb or letterboxd")
+    try:
+        parsed = parse_upload(data, source)
+    except UploadTooLarge as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    job = create_job(session, user, parsed)
+    session.commit()  # the job must be visible to the background task and to the poller
+    background.add_task(
+        run_import,
+        request.app.state.session_factory,
+        job.id,
+        parsed,
+        request.app.state.tmdb_client,
+        store,
+    )
+    return _job_out(job)
+
+
+@router.get("/import/{job_id}", response_model=ImportJobOut)
+def import_status(
+    job_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> ImportJobOut:
+    """Progress of the user's own import; ``404`` for an unknown or foreign one."""
+    job = session.get(ImportJob, job_id)
+    if job is None or job.user_id != user.id:
+        raise HTTPException(status_code=404, detail="import not found")
+    session.refresh(job)
+    return _job_out(job)

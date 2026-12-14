@@ -175,7 +175,7 @@ export function HiddenCategoriesSection() {
                     onToggleOpen(c, (e.currentTarget as HTMLDetailsElement).open)
                   }
                 >
-                  <summary className="flex min-h-11 min-w-0 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1">
+                  <summary className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <Chip selected={c.show}>{displayName(c, locale)}</Chip>
                     <span className="min-w-0 text-small break-words text-ink-2">
                       {categoryCount(locale, c)} · {stateLabel(c)}

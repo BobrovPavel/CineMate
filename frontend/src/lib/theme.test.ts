@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, THEMES, isTheme, pickTheme, themeCookie } from "./theme";
+import { DEFAULT_THEME, THEMES, isTheme, pickTheme, themeCookie, toggleTheme } from "./theme";
 
 describe("pickTheme", () => {
   it("defaults to dark without a valid cookie", () => {
@@ -11,9 +11,21 @@ describe("pickTheme", () => {
     expect(pickTheme("neon")).toBe("dark");
   });
 
-  it("returns every valid cookie value, including system", () => {
+  it("returns every valid cookie value", () => {
+    expect([...THEMES]).toEqual(["dark", "light"]);
     for (const theme of THEMES) expect(pickTheme(theme)).toBe(theme);
-    expect(pickTheme("system")).toBe("system");
+  });
+
+  it("reads the retired system value as dark", () => {
+    expect(pickTheme("system")).toBe("dark");
+    expect(isTheme("system")).toBe(false);
+  });
+});
+
+describe("toggleTheme", () => {
+  it("switches between dark and light", () => {
+    expect(toggleTheme("dark")).toBe("light");
+    expect(toggleTheme("light")).toBe("dark");
   });
 });
 

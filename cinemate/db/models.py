@@ -210,13 +210,67 @@ class User(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    session_token: Mapped[str | None] = mapped_column(String(128), unique=True)
     email: Mapped[str | None] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     is_synthetic: Mapped[bool] = mapped_column(default=False)
     external_movielens_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     external_ratings_id: Mapped[int | None] = mapped_column(Integer)
     pool: Mapped[str] = mapped_column(String(8), default=DEFAULT_POOL, server_default=DEFAULT_POOL)
+
+
+class DeviceSession(Base):
+    """One signed-in device: the cookie token is kept only as a SHA-256 hash.
+
+    A user may have several (one per device); the table replaces ``users.session_token``.
+    """
+
+    __tablename__ = "sessions"
+    __table_args__ = (Index("ix_sessions_user_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class UserIdentity(Base):
+    """A way to sign in to a user. ``identifier`` is the provider's id or a hash of a secret;
+    no names, emails or phones are stored."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        UniqueConstraint("provider", "identifier", name="uq_user_identities_provider_identifier"),
+        Index("ix_user_identities_user_id", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    provider: Mapped[str] = mapped_column(String(32))
+    identifier: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EmailLoginToken(Base):
+    """A one-time sign-in link sent by email. Only hashes are stored: of the link token and
+    HMACs of the address and of the requester's IP (never the address itself). The rows also
+    serve the rate limit of the requests."""
+
+    __tablename__ = "email_login_tokens"
+    __table_args__ = (
+        Index("ix_email_login_tokens_email_hash", "email_hash", "created_at"),
+        Index("ix_email_login_tokens_ip_hash", "ip_hash", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    email_hash: Mapped[str] = mapped_column(String(64))
+    ip_hash: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Rating(Base):
@@ -234,13 +288,17 @@ class Rating(Base):
 
 
 class SeenMark(Base):
-    """Not a rating: never used for similarity, only for excluding movies from results."""
+    """Not a rating: never used for similarity, only for excluding movies from results.
+
+    ``want`` is the "Буду смотреть" list (watchlist): ``created_at`` is when it was added.
+    """
 
     __tablename__ = "seen_marks"
     __table_args__ = (
         UniqueConstraint("user_id", "movie_id", name="uq_seen_marks_user_movie"),
         CheckConstraint(
-            "type IN ('not_seen', 'watched', 'not_interested')", name="ck_seen_marks_type"
+            "type IN ('not_seen', 'watched', 'not_interested', 'want')",
+            name="ck_seen_marks_type",
         ),
     )
 
@@ -248,6 +306,7 @@ class SeenMark(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id"))
     type: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
 class UserCategoryPref(Base):
@@ -276,7 +335,8 @@ class Event(Base):
     __tablename__ = "events"
     __table_args__ = (
         CheckConstraint(
-            "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested')",
+            "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested', "
+            "'want', 'profile_saved', 'login', 'ratings_imported')",
             name="ck_events_type",
         ),
         CheckConstraint(
@@ -294,6 +354,40 @@ class Event(Base):
     strategy: Mapped[str | None] = mapped_column(String(16))
     variant: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    # counters of an event that has no movie (``ratings_imported``); never personal data
+    payload: Mapped[dict | None] = mapped_column(JSON)
+
+
+class ImportJob(Base):
+    """Import of a user's rating history from another service (the file itself is not kept).
+
+    ``status``: ``pending``, ``running``, ``done`` or ``failed``. ``unmatched`` lists up to
+    ``UNMATCHED_LIMIT`` items as ``{"title", "year", "reason"}``; ``not_found`` counts all.
+    """
+
+    __tablename__ = "import_jobs"
+    __table_args__ = (
+        CheckConstraint("source IN ('imdb', 'letterboxd')", name="ck_import_jobs_source"),
+        CheckConstraint(
+            "status IN ('pending', 'running', 'done', 'failed')", name="ck_import_jobs_status"
+        ),
+        Index("ix_import_jobs_user_id", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    source: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(8), default="pending")
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    processed: Mapped[int] = mapped_column(Integer, default=0)
+    found: Mapped[int] = mapped_column(Integer, default=0)
+    not_found: Mapped[int] = mapped_column(Integer, default=0)
+    imported: Mapped[int] = mapped_column(Integer, default=0)
+    already_rated: Mapped[int] = mapped_column(Integer, default=0)
+    unmatched: Mapped[list] = mapped_column(JSON, default=list)
+    error: Mapped[str | None] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class CatalogSync(Base):

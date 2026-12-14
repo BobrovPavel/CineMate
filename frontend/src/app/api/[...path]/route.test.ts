@@ -26,7 +26,7 @@ describe("API proxy", () => {
     );
     const request = new Request("http://site.test/api/ratings", {
       method: "POST",
-      headers: { cookie: "cinemate_session=abc", "content-type": "application/json", "accept-language": "ru-RU,ru;q=0.9", "x-evil": "1" },
+      headers: { cookie: "cinemate_session=abc", "content-type": "application/json", "accept-language": "ru-RU,ru;q=0.9", "x-forwarded-for": "203.0.113.7", "x-evil": "1" },
       body: '{"movie_id":1}',
     });
     const response = await POST(request, ctx("ratings"));
@@ -40,6 +40,7 @@ describe("API proxy", () => {
     expect(sent.get("cookie")).toBe("cinemate_session=abc");
     expect(sent.get("content-type")).toBe("application/json");
     expect(sent.get("accept-language")).toBe("ru-RU,ru;q=0.9");
+    expect(sent.get("x-forwarded-for")).toBe("203.0.113.7");
     expect(sent.get("x-evil")).toBeNull();
     expect(new TextDecoder().decode(init.body)).toBe('{"movie_id":1}');
   });
@@ -52,6 +53,16 @@ describe("API proxy", () => {
     const response = await POST(new Request("http://site.test/api/session", { method: "POST" }), ctx("session"));
     expect(response.headers.getSetCookie()).toEqual(["a=1; Path=/; HttpOnly", "b=2; Path=/"]);
     expect(response.headers.get("x-other")).toBeNull();
+  });
+
+  it("передаёт перенаправление (вход через провайдера)", async () => {
+    const upstream = new Headers({ location: "https://oauth.yandex.ru/authorize?x=1" });
+    upstream.append("set-cookie", "cinemate_oauth=s; Path=/api/oauth; HttpOnly");
+    fetchMock.mockResolvedValue(new Response(null, { status: 302, headers: upstream }));
+    const response = await GET(new Request("http://site.test/api/oauth/yandex/start"), ctx("oauth", "yandex", "start"));
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://oauth.yandex.ru/authorize?x=1");
+    expect(response.headers.getSetCookie()).toHaveLength(1);
   });
 
   it("сохраняет query-строку", async () => {

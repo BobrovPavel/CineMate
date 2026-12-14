@@ -16,7 +16,7 @@ async function proxy(request: Request, context: Context): Promise<Response> {
   const target = `${base}/api/${path.map(encodeURIComponent).join("/")}${search}`;
 
   const headers = new Headers();
-  for (const name of ["cookie", "content-type", "accept-language"]) {
+  for (const name of ["cookie", "content-type", "accept-language", "x-forwarded-for"]) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
@@ -37,6 +37,8 @@ async function proxy(request: Request, context: Context): Promise<Response> {
   const responseHeaders = new Headers();
   const contentType = upstream.headers.get("content-type");
   if (contentType !== null) responseHeaders.set("content-type", contentType);
+  const location = upstream.headers.get("location");
+  if (location !== null) responseHeaders.set("location", location);
   for (const cookie of upstream.headers.getSetCookie()) {
     responseHeaders.append("set-cookie", cookie);
   }

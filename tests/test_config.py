@@ -146,6 +146,14 @@ def test_taste_settings():
         RecommenderSettings.from_env({"REC_TASTE_WEIGHT": "-1"})
 
 
+def test_want_weight_setting():
+    assert RecommenderSettings().want_weight == 0.3
+    assert RecommenderSettings.from_env({"REC_WANT_WEIGHT": "0"}).want_weight == 0.0
+    assert RecommenderSettings.from_env({"REC_WANT_WEIGHT": "0.5"}).want_weight == 0.5
+    with pytest.raises(ValueError, match="REC_WANT_WEIGHT"):
+        RecommenderSettings.from_env({"REC_WANT_WEIGHT": "-1"})
+
+
 def test_category_rule_and_dislike_item_settings():
     s = RecommenderSettings()
     assert (s.dislike_item_weight, s.dislike_item_min_ratings) == (0.5, 50)

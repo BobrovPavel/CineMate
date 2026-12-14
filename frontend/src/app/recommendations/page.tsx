@@ -14,6 +14,7 @@ import {
   fetchRecommendations,
   postReactionRating,
   postReactionSeen,
+  postWatchlist,
   type RecommendationItem,
 } from "@/lib/api";
 import { cx } from "@/lib/cx";
@@ -35,16 +36,19 @@ import {
   COLLAPSE_MS,
   reactionRequest,
   TOAST_KEY,
-  type FeedReaction,
+  type CardAction,
   type ReactionRequest,
 } from "@/lib/feedCard";
 import { plural } from "@/lib/i18n";
+import { clearAnchor } from "@/lib/scrollAnchor";
+import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { ReactionQueue, type SendOptions } from "@/lib/reactionQueue";
 import { displayTitle } from "@/lib/titles";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 const LIMIT = 20;
+const ANCHOR_KEY = "feed";
 const PRELOAD_MARGIN = "600px 0px";
 const GRID = "grid grid-cols-1 md:grid-cols-3 md:gap-x-6 xl:grid-cols-4";
 
@@ -54,7 +58,7 @@ type Shown = RecommendationItem & { sessionId: string };
 /** A reaction between the click and the moment the card is gone. */
 type Entry = {
   item: Shown;
-  reaction: FeedReaction;
+  reaction: CardAction;
   timer: ReturnType<typeof setTimeout> | null;
   committed: boolean;
   /** "Undo" was pressed: the card must stay. */
@@ -113,12 +117,14 @@ function Feed() {
               request.sessionId,
               options.keepalive,
             )
-          : postReactionSeen(
-              request.movieId,
-              request.type,
-              request.sessionId,
-              options.keepalive,
-            );
+          : request.kind === "want"
+            ? postWatchlist(request.movieId, request.sessionId, options.keepalive)
+            : postReactionSeen(
+                request.movieId,
+                request.type,
+                request.sessionId,
+                options.keepalive,
+              );
       return send.catch((e: unknown) => {
         if (options.keepalive) return;
         if (e instanceof ApiError && e.status === 401) {
@@ -147,6 +153,7 @@ function Feed() {
       const first = reset || sessionId.current === null;
       if (reset) {
         clearFeed(window.sessionStorage);
+        clearAnchor(window.sessionStorage, ANCHOR_KEY);
         sessionId.current = null;
         offset.current = 0;
         reacted.current = new Set();
@@ -214,13 +221,13 @@ function Feed() {
       setItems(saved.items);
       setHasMore(saved.hasMore);
       setStatus("ready");
-      window.requestAnimationFrame(() => window.scrollTo(0, saved.scrollY));
       return;
     }
     void fetchPage(true);
   }, [fetchPage]);
 
-  // Keep the feed state in sessionStorage (cards, offset and scroll position).
+  // Keep the feed state in sessionStorage (cards and offset). `scrollY` is stored for
+  // compatibility only: the position comes from the scroll anchor, not from here.
   useEffect(() => {
     function save() {
       const cur = latest.current;
@@ -318,7 +325,7 @@ function Feed() {
   );
 
   const react = useCallback(
-    (item: Shown, reaction: FeedReaction) => {
+    (item: Shown, reaction: CardAction) => {
       const id = item.movie.id;
       if (entries.current.has(id)) return;
       reacted.current.add(id);
@@ -395,6 +402,9 @@ function Feed() {
     };
   }, []);
 
+  // Back from a movie: the same card at the same place (see useScrollAnchor).
+  useScrollAnchor(ANCHOR_KEY, status === "ready" && items.length > 0);
+
   const ratings = ratedCount ?? 0;
 
   return (
@@ -435,6 +445,7 @@ function Feed() {
             return (
               <li
                 key={id}
+                data-anchor-id={id}
                 className={cx(
                   "grid min-w-0 grid-cols-1 transition-[grid-template-rows,opacity] duration-200",
                   // Desktop: the card fades out, then the grid rebuilds; mobile collapses by height.
@@ -471,6 +482,8 @@ function Feed() {
                     onDislike={() => react(item, "dislike")}
                     onWatched={() => react(item, "watched")}
                     onHide={() => react(item, "hide")}
+                    onWant={() => react(item, "want")}
+                    wanted={entry?.reaction === "want"}
                   />
                 </div>
               </li>

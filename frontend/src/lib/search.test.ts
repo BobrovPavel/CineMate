@@ -68,3 +68,15 @@ describe("ratingKey", () => {
     expect(ratingKey(null)).toBeNull();
   });
 });
+
+describe("updateResult wanted", () => {
+  it("marks only the chosen result as on the list", () => {
+    const other = { ...base, tmdb_id: 11 };
+    const out = updateResult([base, other], resultKey(base), { wanted: true });
+    expect(out.map((r) => r.wanted)).toEqual([true, undefined]);
+    expect(updateResult(out, resultKey(base), { user_value: 1, wanted: false })[0]).toMatchObject({
+      user_value: 1,
+      wanted: false,
+    });
+  });
+});

@@ -1,11 +1,12 @@
 "use client";
 
-import { Film, Heart, ThumbsDown } from "lucide-react";
+import { Bookmark, Film, Heart, ThumbsDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { HiddenCategoriesSection } from "@/components/HiddenCategoriesSection";
+import { SaveCard } from "@/components/SaveCard";
 import { ActionStrip } from "@/components/ui/ActionStrip";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
@@ -14,16 +15,35 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
-import { ApiError, fetchProfile, postRating, resetSession, type ProfileItem } from "@/lib/api";
+import {
+  ApiError,
+  deleteWatchlist,
+  fetchProfile,
+  fetchWatchlist,
+  logout,
+  postRating,
+  resetSession,
+  type ProfileItem,
+  type WatchlistItem,
+} from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { LANGUAGES, setLanguage } from "@/lib/locale";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import {
   filterBySegment,
+  initialSegment,
+  oauthNotice,
+  oauthProviders,
   profileStats,
+  ratedFromWatchlist,
+  restartKeepsSaved,
+  segmentCounts,
+  withoutWatchlistItem,
   withValue,
+  type OAuthProvider,
   type ProfileSegment,
 } from "@/lib/profile";
+import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { displayGenres, displayTitle } from "@/lib/titles";
 
 type Status = "loading" | "ready" | "error";
@@ -43,17 +63,27 @@ function Profile() {
   const toast = useToast();
   const [status, setStatus] = useState<Status>("loading");
   const [items, setItems] = useState<ProfileItem[]>([]);
+  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
+  const [saved, setSaved] = useState(false);
+  const [oauth, setOauth] = useState<OAuthProvider[]>([]);
   const [segment, setSegment] = useState<ProfileSegment>("all");
   const [openId, setOpenId] = useState<number | null>(null);
+  const [openWantId, setOpenWantId] = useState<number | null>(null);
   const [pending, setPending] = useState<Set<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const started = useRef(false);
 
   const load = useCallback(async () => {
     setStatus("loading");
     try {
-      setItems(await fetchProfile());
+      const [profile, list] = await Promise.all([fetchProfile(), fetchWatchlist()]);
+      setItems(profile.items);
+      setWatchlist(list);
+      setSegment(initialSegment(profile.items, list));
+      setSaved(profile.saved);
+      setOauth(oauthProviders(profile.oauth_providers));
       setStatus("ready");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
@@ -67,12 +97,35 @@ function Profile() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    const notice = oauthNotice(window.location.search);
+    if (notice) {
+      window.history.replaceState(null, "", window.location.pathname);
+      toast.show({
+        message:
+          notice.kind === "ok"
+            ? t("profile.oauthOk")
+            : notice.reason === "denied"
+              ? t("profile.oauthDenied")
+              : t("profile.oauthFailed"),
+      });
+    }
     void load();
-  }, [load]);
+  }, [load, t, toast]);
+
+  const openIdRef = useRef<number | null>(null);
+  openIdRef.current = openId;
+  // The movie link sits in the bottom sheet; the anchor is the poster that opened it.
+  useScrollAnchor(
+    "profile",
+    status === "ready" && items.length > 0,
+    () => (openIdRef.current === null ? null : String(openIdRef.current)),
+  );
 
   const stats = useMemo(() => profileStats(items, lang), [items, lang]);
   const shown = useMemo(() => filterBySegment(items, segment), [items, segment]);
+  const counts = useMemo(() => segmentCounts(items, watchlist), [items, watchlist]);
   const opened = items.find((item) => item.movie_id === openId) ?? null;
+  const openedWant = watchlist.find((item) => item.movie_id === openWantId) ?? null;
 
   async function rate(item: ProfileItem, next: 1 | -1) {
     const id = item.movie_id;
@@ -98,6 +151,58 @@ function Profile() {
     }
   }
 
+  function track(id: number, on: boolean) {
+    setPending((s) => {
+      const copy = new Set(s);
+      if (on) copy.add(id);
+      else copy.delete(id);
+      return copy;
+    });
+  }
+
+  /** Watched it: the rating takes the movie off the list (the server does the same). */
+  async function rateFromList(item: WatchlistItem, value: 1 | -1) {
+    const id = item.movie_id;
+    if (pending.has(id)) return;
+    track(id, true);
+    setOpenWantId(null);
+    setWatchlist((prev) => withoutWatchlistItem(prev, id));
+    setItems((prev) => [ratedFromWatchlist(item, value), ...prev]);
+    try {
+      await postRating(id, value);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        router.replace("/onboarding");
+        return;
+      }
+      setItems((prev) => prev.filter((p) => p.movie_id !== id));
+      setWatchlist((prev) => [item, ...prev]);
+      toast.show({ message: t("profile.saveError") });
+    } finally {
+      track(id, false);
+    }
+  }
+
+  async function removeFromList(item: WatchlistItem) {
+    const id = item.movie_id;
+    if (pending.has(id)) return;
+    track(id, true);
+    setOpenWantId(null);
+    setWatchlist((prev) => withoutWatchlistItem(prev, id));
+    try {
+      await deleteWatchlist(id);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        router.replace("/onboarding");
+        return;
+      }
+      setWatchlist((prev) => [item, ...prev]);
+      toast.show({ message: t("profile.saveError") });
+    } finally {
+      track(id, false);
+    }
+  }
+
   async function restart() {
     setRestarting(true);
     try {
@@ -110,11 +215,27 @@ function Profile() {
     }
   }
 
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      await logout();
+      router.push("/onboarding");
+    } catch {
+      toast.show({ message: t("profile.signOutError") });
+      setSigningOut(false);
+    }
+  }
+
+  const withCount = (value: ProfileSegment, label: string) => ({
+    value,
+    label: t("profile.segCount", { label, n: counts[value] }),
+  });
   const segments = [
-    { value: "all", label: t("profile.segAll") },
-    { value: "liked", label: t("reaction.like") },
-    { value: "disliked", label: t("reaction.dislike") },
-  ] as const;
+    withCount("all", t("profile.segAll")),
+    withCount("liked", t("reaction.like")),
+    withCount("disliked", t("reaction.dislike")),
+    withCount("want", t("want.label")),
+  ];
 
   return (
     <main className="mx-auto w-full max-w-300 px-4 py-6 md:px-6 xl:px-8">
@@ -148,7 +269,15 @@ function Profile() {
             <StatTile value={stats.favoriteGenre ?? "—"} label={t("profile.statGenre")} text />
           </div>
 
-          {items.length === 0 ? (
+          <SaveCard
+            saved={saved}
+            oauth={oauth}
+            signingOut={signingOut}
+            onSaved={() => setSaved(true)}
+            onSignOut={() => void signOut()}
+          />
+
+          {items.length === 0 && watchlist.length === 0 ? (
             <EmptyState
               icon={Film}
               title={t("profile.empty")}
@@ -170,7 +299,41 @@ function Profile() {
                 onChange={setSegment}
                 className="md:max-w-md"
               />
-              {shown.length === 0 ? (
+              {segment === "want" ? (
+                watchlist.length === 0 ? (
+                  <p className="py-10 text-center text-ink-2">{t("profile.emptyWant")}</p>
+                ) : (
+                  <ul className="mt-4 grid grid-cols-3 gap-3 md:grid-cols-6">
+                    {watchlist.map((item) => {
+                      const { primary } = displayTitle(item, lang);
+                      return (
+                        <li key={item.movie_id} className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setOpenWantId(item.movie_id)}
+                            aria-label={t("profile.itemLabelWant", { title: primary })}
+                            className="press group relative block w-full rounded-md text-left"
+                          >
+                            <Poster
+                              path={item.poster_path}
+                              title={primary}
+                              decorative
+                              width={160}
+                              maxWidth={240}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-1.5 right-1.5 inline-flex size-7 items-center justify-center rounded-full bg-surface/85 text-accent backdrop-blur-sm"
+                            >
+                              <Bookmark size={16} fill="currentColor" />
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )
+              ) : shown.length === 0 ? (
                 <p className="py-10 text-center text-ink-2">{t("profile.emptySegment")}</p>
               ) : (
                 <ul className="mt-4 grid grid-cols-3 gap-3 md:grid-cols-6">
@@ -179,7 +342,7 @@ function Profile() {
                     const liked = item.value === 1;
                     const value = liked ? t("reaction.like") : t("reaction.dislike");
                     return (
-                      <li key={item.movie_id} className="min-w-0">
+                      <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
                         <button
                           type="button"
                           onClick={() => setOpenId(item.movie_id)}
@@ -281,8 +444,71 @@ function Profile() {
         )}
       </Sheet>
 
+      <Sheet
+        open={openedWant !== null}
+        onClose={() => setOpenWantId(null)}
+        title={openedWant ? displayTitle(openedWant, lang).primary : ""}
+      >
+        {openedWant && (
+          <div className="flex flex-col gap-4">
+            <div className="flex gap-4">
+              <div className="w-24 shrink-0">
+                <Poster
+                  path={openedWant.poster_path}
+                  title={displayTitle(openedWant, lang).primary}
+                  decorative
+                  width={96}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col gap-1 text-small text-ink-2">
+                {displayTitle(openedWant, lang).secondary && (
+                  <p className="break-words">{displayTitle(openedWant, lang).secondary}</p>
+                )}
+                {openedWant.year && <p>{openedWant.year}</p>}
+                {displayGenres(openedWant, lang).length > 0 && (
+                  <p>{displayGenres(openedWant, lang).slice(0, 3).join(", ")}</p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Button
+                variant="secondary"
+                icon={Heart}
+                disabled={pending.has(openedWant.movie_id)}
+                onClick={() => void rateFromList(openedWant, 1)}
+              >
+                {t("profile.watchedLike")}
+              </Button>
+              <Button
+                variant="secondary"
+                icon={ThumbsDown}
+                disabled={pending.has(openedWant.movie_id)}
+                onClick={() => void rateFromList(openedWant, -1)}
+              >
+                {t("profile.watchedDislike")}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={pending.has(openedWant.movie_id)}
+                onClick={() => void removeFromList(openedWant)}
+              >
+                {t("profile.removeFromList")}
+              </Button>
+            </div>
+            <Link
+              href={`/movies/${openedWant.movie_id}`}
+              className="press inline-flex h-11 items-center justify-center rounded-full border border-line-strong px-5 text-ink"
+            >
+              {t("profile.open")}
+            </Link>
+          </div>
+        )}
+      </Sheet>
+
       <Sheet open={confirming} onClose={() => !restarting && setConfirming(false)} title={t("profile.restartTitle")}>
-        <p className="text-ink-2">{t("profile.restartConfirm")}</p>
+        <p className="text-ink-2">
+          {restartKeepsSaved(saved) ? t("profile.restartConfirmSaved") : t("profile.restartConfirm")}
+        </p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row-reverse">
           <Button
             variant="danger"

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from cinemate.recommender.categories import CategoryThresholds
+from cinemate.recommender.taste import WANT_WEIGHT
 
 # Named settings sets of the A/B test: ``taste`` keeps the configured settings.
 AB_VARIANTS = ("control", "taste")
@@ -34,6 +35,7 @@ class RecommenderSettings:
     blend_full_at: float = 0.0
     taste_weight: float = 0.5
     taste_interest_weight: float = 0.5
+    want_weight: float = WANT_WEIGHT
     dislike_item_weight: float = 0.5
     dislike_item_min_ratings: int = 50
     hide_studio_max_movies: int = 150
@@ -52,6 +54,8 @@ class RecommenderSettings:
         ``REC_SIGNIFICANCE``, ``REC_BLEND_FULL_AT`` (0 turns the hybrid off),
         ``REC_MIN_USER_RATINGS``, ``REC_FALLBACK_POOL_FACTOR``, ``REC_TASTE_WEIGHT`` (``gamma``
         of the taste re-ranking, 0 turns it off), ``REC_TASTE_INTEREST_WEIGHT`` (``w_i``),
+        ``REC_WANT_WEIGHT`` (how much a "Буду смотреть" movie counts as a like in the taste
+        profile, 0 ignores the list),
         ``REC_DISLIKE_ITEM_WEIGHT`` (``epsilon`` of the similarity-to-disliked penalty, 0 turns it
         off), ``REC_DISLIKE_ITEM_MIN_RATINGS``, ``REC_HIDE_STUDIO_MAX_MOVIES`` and
         ``REC_HIDE_DISLIKES_COLLECTION`` / ``_STUDIO`` / ``_ANIME`` / ``_GENRE`` (dislikes that
@@ -93,6 +97,9 @@ class RecommenderSettings:
                 default.taste_interest_weight,
                 lambda v: v >= 0,
                 ">= 0",
+            ),
+            want_weight=_read(
+                env, "REC_WANT_WEIGHT", float, default.want_weight, lambda v: v >= 0, ">= 0"
             ),
             dislike_item_weight=_read(
                 env,

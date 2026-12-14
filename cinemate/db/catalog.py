@@ -137,10 +137,18 @@ def merge_movies(session: Session, keep_id: int, drop_id: int) -> None:
         if mine is None:
             mark.movie_id = keep_id
         elif mark.id > mine.id:
-            mine.type = mark.type
+            mine.type, mine.created_at = mark.type, mark.created_at
             session.delete(mark)
         else:
             session.delete(mark)
+    session.flush()
+    session.execute(
+        delete(SeenMark).where(
+            SeenMark.movie_id == keep_id,
+            SeenMark.type == "want",
+            SeenMark.user_id.in_(select(Rating.user_id).where(Rating.movie_id == keep_id)),
+        )
+    )
     session.flush()
 
     for source, value in _legacy_ids(drop):

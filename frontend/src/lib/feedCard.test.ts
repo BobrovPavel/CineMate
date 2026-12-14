@@ -9,6 +9,7 @@ import {
   cardRatings,
   ratingSource,
   reactionRequest,
+  TOAST_KEY,
 } from "./feedCard";
 import { restoreItem } from "./feed";
 import { translate } from "./i18n";
@@ -157,6 +158,14 @@ describe("reactionRequest", () => {
       kind: "seen",
       type: "not_interested",
     });
+  });
+  it("maps the bookmark to a want request without a rating", () => {
+    expect(reactionRequest("want", 3, "s")).toEqual({ kind: "want", movieId: 3, sessionId: "s" });
+  });
+  it("has a toast for the bookmark and no reaction state for it", () => {
+    expect(TOAST_KEY.want).toBe("feed.toastWant");
+    expect(ru("feed.toastWant")).toBe("Добавили в «Буду смотреть»");
+    expect(activeState("want")).toEqual({ liked: false, disliked: false, watched: false });
   });
   it("marks only the chosen reaction as active", () => {
     expect(activeState("like")).toEqual({

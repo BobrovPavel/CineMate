@@ -1,48 +1,44 @@
 "use client";
 
-import { Moon, Sun, SunMoon, type LucideIcon } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useState } from "react";
 
-import { HeaderMenu } from "@/components/HeaderMenu";
 import { useT } from "@/lib/LocaleProvider";
-import type { MessageKey } from "@/lib/i18n";
-import { THEMES, setTheme, type Theme } from "@/lib/theme";
+import { setTheme, toggleTheme, type Theme } from "@/lib/theme";
 
-const ICONS: Record<Theme, LucideIcon> = { dark: Moon, light: Sun, system: SunMoon };
-const LABELS: Record<Theme, MessageKey> = {
-  dark: "theme.dark",
-  light: "theme.light",
-  system: "theme.system",
-};
-
-/** The theme comes from the server (cookie), so the button matches the rendered page. */
+/**
+ * One-click light/dark switch. The theme comes from the server (cookie), so the switch matches the
+ * rendered page. The 44 px hit area is the button; the visible pill is smaller.
+ */
 export function ThemeSwitcher({ initial }: { initial: Theme }) {
   const t = useT();
   const [theme, setCurrent] = useState<Theme>(initial);
-  const Icon = ICONS[theme];
+  const light = theme === "light";
   return (
-    <HeaderMenu
-      buttonLabel={`${t("nav.theme")}: ${t(LABELS[theme])}`}
-      listLabel={t("nav.theme")}
-      buttonClassName="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
-      buttonContent={<Icon aria-hidden="true" size={20} />}
-      items={THEMES.map((id) => {
-        const ItemIcon = ICONS[id];
-        return {
-          id,
-          label: (
-            <>
-              <ItemIcon aria-hidden="true" size={18} />
-              <span>{t(LABELS[id])}</span>
-            </>
-          ),
-        };
-      })}
-      currentIndex={THEMES.indexOf(theme)}
-      onChoose={(index) => {
-        setTheme(THEMES[index]);
-        setCurrent(THEMES[index]);
+    <button
+      type="button"
+      role="switch"
+      aria-checked={light}
+      aria-label={t("nav.theme")}
+      onClick={() => {
+        const next = toggleTheme(theme);
+        setTheme(next);
+        setCurrent(next);
       }}
-    />
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full"
+    >
+      <span
+        aria-hidden="true"
+        className="relative flex h-7 w-14 items-center justify-between rounded-full border border-line-strong bg-surface-2 px-1.5 text-ink-2"
+      >
+        <span
+          className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-accent-strong transition-transform duration-200 ease-standard motion-reduce:transition-none ${
+            light ? "translate-x-0" : "translate-x-7"
+          }`}
+        />
+        <Sun size={14} className={`relative ${light ? "text-on-accent" : ""}`} />
+        <Moon size={14} className={`relative ${light ? "" : "text-on-accent"}`} />
+      </span>
+    </button>
   );
 }

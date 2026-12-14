@@ -7,10 +7,12 @@ from cinemate.cli import main
 from cinemate.db.models import Event, Movie, User
 from cinemate.db.session import create_all, make_engine
 from cinemate.services.metrics import (
+    LIKE_ONLY,
     good_session_rate,
     good_session_rate_by_strategy,
     metrics_by_variant,
     retention_7d,
+    want_share,
 )
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -220,3 +222,41 @@ def test_cli_metrics_by_variant(tmp_path, capsys):
     assert "control: users 1, sessions 2" in out
     assert "likes/dislikes 1.00 (1/1)" in out
     assert "likes/dislikes n/a (2/0)" in out
+
+
+def _want_log(session):
+    ev(session, "a", "impression", "collaborative", variant="taste")
+    ev(session, "a", "want")
+    ev(session, "b", "impression", "collaborative", variant="taste")
+    ev(session, "b", "like")
+    ev(session, "b", "dislike")
+    ev(session, "c", "impression", "fallback", variant="taste")
+    ev(session, "c", "dislike")
+    ev(session, "stray", "want")  # no impression: not a session
+
+
+def test_want_is_a_positive_signal_but_not_a_like(session):
+    _want_log(session)
+    both = good_session_rate(session)
+    assert (both.total, both.good) == (3, 2)
+    likes_only = good_session_rate(session, signals=LIKE_ONLY)
+    assert (likes_only.total, likes_only.good) == (3, 1)
+    by_strategy = good_session_rate_by_strategy(session)
+    assert (by_strategy["collaborative"].total, by_strategy["collaborative"].good) == (2, 2)
+    assert by_strategy["fallback"].good == 0
+
+
+def test_want_share_of_feed_reactions(session):
+    assert want_share(session) == 0.0
+    _want_log(session)
+    assert want_share(session) == pytest.approx(1 / 4)  # the stray want is not counted
+
+
+def test_variant_metrics_with_the_watchlist(session):
+    _want_log(session)
+    taste = metrics_by_variant(session, now=T0 + timedelta(days=1))["taste"]
+    assert taste.good_session_rate == pytest.approx(2 / 3)
+    assert taste.like_only_good_session_rate == pytest.approx(1 / 3)
+    assert (taste.wants, taste.want_share) == (1, pytest.approx(1 / 4))
+    assert (taste.likes, taste.dislikes) == (1, 2)
+    assert taste.not_interested_share == 0.0

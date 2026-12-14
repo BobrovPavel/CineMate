@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Film } from "lucide-react";
+import { ArrowLeft, Bookmark, Film } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,9 +18,11 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   ApiError,
+  deleteWatchlist,
   fetchMovie,
   postReactionRating,
   postReactionSeen,
+  postWatchlist,
   TMDB_PROFILE_BASE,
   type MovieDetail,
 } from "@/lib/api";
@@ -29,13 +31,16 @@ import { useLocale, useT } from "@/lib/LocaleProvider";
 import { backTarget, factRows, pillLabels } from "@/lib/movie";
 import {
   feedItemFor,
+  canWant,
   initials,
   isReactionSet,
+  isWanted,
   movieMeta,
   reactionState,
   rollbackReaction,
   titleInBar,
   withReaction,
+  withWanted,
 } from "@/lib/movieView";
 import { tmdbImage } from "@/lib/tmdbImage";
 import { displayGenres, displayTitle } from "@/lib/titles";
@@ -132,7 +137,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
       try {
         if (request.kind === "rating") {
           await postReactionRating(request.movieId, request.value, request.sessionId);
-        } else {
+        } else if (request.kind === "seen") {
           await postReactionSeen(request.movieId, request.type, request.sessionId);
         }
         if (reaction === "hide") {
@@ -155,6 +160,44 @@ function MovieScreen({ movieId }: { movieId: number }) {
     },
     [movie, router, t, toast],
   );
+
+  /** The "Буду смотреть" toggle: optimistic, rolled back on a failure. */
+  const toggleWant = useCallback(async () => {
+    if (!movie || inFlight.current) return;
+    inFlight.current = true;
+    const previous = movie;
+    const on = !isWanted(movie);
+    setMovie(withWanted(movie, on));
+    try {
+      if (on) await postWatchlist(movie.id, sessionId.current);
+      else await deleteWatchlist(movie.id);
+      toast.show({
+        message: t(on ? "feed.toastWant" : "want.removed"),
+        actionLabel: on ? t("ui.undo") : undefined,
+        onAction: on
+          ? () => {
+              setMovie((current) => (current ? withWanted(current, false) : current));
+              void deleteWatchlist(previous.id).catch(() =>
+                toast.show({ message: t("movie.saveError") }),
+              );
+            }
+          : undefined,
+      });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        router.replace("/onboarding");
+        return;
+      }
+      setMovie((current) => (current ? { ...current, user_mark: previous.user_mark } : current));
+      toast.show({
+        message: t("movie.saveError"),
+        actionLabel: t("common.retry"),
+        onAction: () => void toggleWant(),
+      });
+    } finally {
+      inFlight.current = false;
+    }
+  }, [movie, router, t, toast]);
 
   const backButton = (
     <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={goBack} className="-ml-2">
@@ -219,9 +262,27 @@ function MovieScreen({ movieId }: { movieId: number }) {
     />
   );
   const meta = movieMeta(movie, lang, t);
+  const wanted = isWanted(movie);
+  // Rated means watched: the bookmark is only for a movie that has not been rated.
+  const wantButton = (className: string) =>
+    canWant(movie) ? (
+      <button
+        type="button"
+        aria-pressed={wanted}
+        onClick={() => void toggleWant()}
+        className={cx(
+          "press inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 font-medium whitespace-nowrap",
+          wanted ? "bg-accent-soft text-accent" : "bg-surface-3 text-ink hover:bg-hover",
+          className,
+        )}
+      >
+        <Bookmark size={20} aria-hidden="true" fill={wanted ? "currentColor" : "none"} />
+        {t("want.label")}
+      </button>
+    ) : null;
 
   return (
-    <main className="relative isolate overflow-clip pb-44 md:pb-12">
+    <main className="relative isolate overflow-clip pb-56 md:pb-12">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-136 overflow-hidden">
         {movie.poster_path && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -305,7 +366,10 @@ function MovieScreen({ movieId }: { movieId: number }) {
               </section>
             )}
 
-            <div className="hidden md:block">{strip("max-w-md -ml-2")}</div>
+            <div className="hidden items-center gap-3 md:flex">
+              {strip("max-w-md -ml-2 flex-1")}
+              {wantButton("shrink-0")}
+            </div>
 
             {explanations.length > 0 && (
               <section className="flex flex-col gap-2">
@@ -394,6 +458,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
       </div>
 
       <div className="glass fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 border-t px-2 md:hidden">
+        {canWant(movie) && <div className="mx-auto max-w-md pt-2">{wantButton("w-full")}</div>}
         {strip("mx-auto max-w-md")}
       </div>
     </main>
