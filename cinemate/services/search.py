@@ -151,6 +151,9 @@ def _normalized_column(col):
     return func.trim(expr)
 
 
+SHORT_QUERY_LENGTH = 2  # queries up to this length match the start of a title only
+
+
 def search_local(
     session: Session,
     query: str,
@@ -173,10 +176,16 @@ def search_local(
     esc = "\\"
     tokens = [f"%{_like_escape(t)}%" for t in q.split()]
     # substring / all words: served by the trigram indexes on PostgreSQL
+    short = len(q) <= SHORT_QUERY_LENGTH
     contains = or_(*(and_(*(n.like(t, escape=esc) for t in tokens)) for n in names))
+    if short:
+        # trigram indexes do not help below three characters, and a substring match would
+        # read the whole catalog: match only the start of a title (btree prefix indexes)
+        contains = or_(*(n.like(f"{_like_escape(q)}%", escape=esc) for n in names))
     exact = or_(*(n == q for n in names))
     prefix = or_(*(n.like(f"{_like_escape(q)}%", escape=esc) for n in names))
-    group = case((exact, 0), (prefix, 1), else_=2)
+    # a short query only matches title starts, so everything but an exact title is a prefix match
+    group = case((exact, 0), else_=1) if short else case((exact, 0), (prefix, 1), else_=2)
     base = select(Movie).where(Movie.tmdb_id.is_not(None), Movie.tmdb_type.is_not(None))
 
     def run(match, *order):
@@ -185,7 +194,7 @@ def search_local(
         return session.scalars(stmt).all()
 
     rows = run(contains)
-    if not rows and page == 1 and session.get_bind().dialect.name == "postgresql":
+    if not rows and page == 1 and not short and session.get_bind().dialect.name == "postgresql":
         # nothing contains the query: fall back to trigram similarity (typos, word order)
         similar = or_(*(n.op("%")(q) for n in names))
         best = func.greatest(*(func.coalesce(func.similarity(n, q), 0) for n in names))

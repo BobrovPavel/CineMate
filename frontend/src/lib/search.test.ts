@@ -32,9 +32,11 @@ describe("normalizeQuery", () => {
 });
 
 describe("isSearchable", () => {
-  it("нужно минимум 2 символа без учёта пробелов по краям", () => {
+  it("нужен минимум 1 символ без учёта пробелов по краям", () => {
     expect(isSearchable("")).toBe(false);
-    expect(isSearchable(" a ")).toBe(false);
+    expect(isSearchable(" ")).toBe(false);
+    expect(isSearchable("a")).toBe(true);
+    expect(isSearchable(" д ")).toBe(true);
     expect(isSearchable("ab")).toBe(true);
   });
 });
