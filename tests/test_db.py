@@ -29,6 +29,7 @@ def test_create_all_makes_tables():
     create_all(engine)
     assert set(inspect(engine).get_table_names()) == {
         "movies",
+        "import_jobs",
         "movie_external_ids",
         "catalog_sync",
         "genres",
