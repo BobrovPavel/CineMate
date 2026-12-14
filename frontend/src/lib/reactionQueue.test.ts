@@ -68,3 +68,74 @@ describe("ReactionQueue", () => {
     expect(queue.hasPending).toBe(false);
   });
 });
+
+describe("ReactionQueue.flush promise", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("resolves true when nothing is pending", async () => {
+    const queue = new ReactionQueue<string>(vi.fn());
+    await expect(queue.flush()).resolves.toBe(true);
+  });
+
+  it("resolves only after the request has been answered", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const send = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const queue = new ReactionQueue<string>(send);
+    queue.enqueue("a");
+    let done = false;
+    const flushed = queue.flush().then((ok) => {
+      done = true;
+      return ok;
+    });
+    await Promise.resolve();
+    expect(done).toBe(false);
+    answer(undefined);
+    await expect(flushed).resolves.toBe(true);
+    expect(queue.hasPending).toBe(false);
+  });
+
+  it("waits for a request that already left on the timer", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const queue = new ReactionQueue<string>(() => new Promise((resolve) => (answer = resolve)));
+    queue.enqueue("a");
+    vi.advanceTimersByTime(5000);
+    let done = false;
+    const flushed = queue.flush().then((ok) => (done = ok));
+    await Promise.resolve();
+    expect(done).toBe(false);
+    answer(undefined);
+    await flushed;
+    expect(done).toBe(true);
+  });
+
+  it("resolves false on a rejected or false result and keeps working", async () => {
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(undefined);
+    const queue = new ReactionQueue<string>(send);
+    queue.enqueue("a");
+    await expect(queue.flush()).resolves.toBe(false);
+    queue.enqueue("b");
+    await expect(queue.flush()).resolves.toBe(false);
+    queue.enqueue("c");
+    await expect(queue.flush()).resolves.toBe(true);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("resolves false when the sender throws, and the queue still works", async () => {
+    const send = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error("boom");
+      })
+      .mockResolvedValue(undefined);
+    const queue = new ReactionQueue<string>(send);
+    queue.enqueue("a");
+    await expect(queue.flush()).resolves.toBe(false);
+    queue.enqueue("b");
+    await expect(queue.flush()).resolves.toBe(true);
+  });
+});

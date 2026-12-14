@@ -29,6 +29,7 @@ import {
   SEARCH_DEBOUNCE_MS,
   updateResult,
 } from "@/lib/search";
+import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 
@@ -194,7 +195,10 @@ function Search() {
       if (on) await postWatchlist(movieId);
       else await deleteWatchlist(movieId);
       setResults((prev) => updateResult(prev, key, { wanted: on }));
-      toast.show({ message: t(on ? "feed.toastWant" : "want.removed") });
+      toast.show({
+        message: t(on ? "feed.toastWant" : "want.removed"),
+        link: on ? { text: t("feed.toastWantLink"), href: WANT_LIST_HREF } : undefined,
+      });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         router.replace("/onboarding");

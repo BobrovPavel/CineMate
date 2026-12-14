@@ -204,6 +204,17 @@ function Showcase() {
           >
             With action
           </Button>
+          <Button
+            onClick={() =>
+              toast.show({
+                message: t("feed.toastWant"),
+                link: { text: t("feed.toastWantLink"), href: "/profile?list=want" },
+                actionLabel: t("ui.undo"),
+              })
+            }
+          >
+            With link
+          </Button>
         </Row>
       </Section>
 

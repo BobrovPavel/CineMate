@@ -166,3 +166,36 @@ export function oauthNotice(search: string): OAuthNotice | null {
   if (error === null) return null;
   return { kind: "error", reason: error === "denied" ? "denied" : "failed" };
 }
+
+export const PROFILE_LIST_PARAM = "list";
+
+/** The profile on the "Буду смотреть" tab: where the toast link after a bookmark goes. */
+export const WANT_LIST_HREF = `/profile?${PROFILE_LIST_PARAM}=want`;
+
+const SEGMENTS: ProfileSegment[] = ["all", "liked", "disliked", "want"];
+
+/** The tab named by `?list=`; an unknown, empty or missing value is "no parameter" (`null`). */
+export function parseListParam(search: string): ProfileSegment | null {
+  const value = new URLSearchParams(search).get(PROFILE_LIST_PARAM);
+  return SEGMENTS.find((segment) => segment === value) ?? null;
+}
+
+/** The address of the page for a tab: `?list=` is replaced, other parameters and the hash stay. */
+export function listUrl(
+  pathname: string,
+  search: string,
+  hash: string,
+  segment: ProfileSegment,
+): string {
+  const params = new URLSearchParams(search);
+  params.set(PROFILE_LIST_PARAM, segment);
+  return `${pathname}?${params.toString()}${hash}`;
+}
+
+/** `search` without the named parameters, as a query string (with `?`) or `""`. */
+export function withoutParams(search: string, names: string[]): string {
+  const params = new URLSearchParams(search);
+  for (const name of names) params.delete(name);
+  const rest = params.toString();
+  return rest ? `?${rest}` : "";
+}
