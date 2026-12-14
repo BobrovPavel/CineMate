@@ -24,7 +24,7 @@ export function resultKey(
 export function updateResult(
   results: SearchResult[],
   key: string,
-  patch: Partial<Pick<SearchResult, "movie_id" | "user_value">>,
+  patch: Partial<Pick<SearchResult, "movie_id" | "user_value" | "wanted">>,
 ): SearchResult[] {
   return results.map((r) => (resultKey(r) === key ? { ...r, ...patch } : r));
 }

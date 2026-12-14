@@ -8,6 +8,7 @@ import { Poster } from "@/components/ui/Poster";
 import { RatingBadge } from "@/components/ui/RatingBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ActionStrip, type ReactionState } from "@/components/ui/ActionStrip";
+import { BookmarkButton } from "@/components/ui/BookmarkButton";
 import type { FeedRating } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { ratingSource, type CardExplanation } from "@/lib/feedCard";
@@ -32,6 +33,10 @@ type MovieCardProps = {
   onDislike: () => void;
   onWatched: () => void;
   onHide: () => void;
+  /** The bookmark on the poster ("Буду смотреть"); without it the card has none. */
+  onWant?: () => void;
+  /** The movie is on the list (filled bookmark). */
+  wanted?: boolean;
   /** `responsive`: horizontal below 768 px, vertical from there (the feed). */
   variant?: MovieCardVariant;
   priority?: boolean;
@@ -59,6 +64,8 @@ export function MovieCard({
   onDislike,
   onWatched,
   onHide,
+  onWant,
+  wanted = false,
   variant = "responsive",
   priority = false,
   className,
@@ -90,27 +97,29 @@ export function MovieCard({
               : "flex-row md:flex-col",
         )}
       >
-        <Link
-          href={href}
-          tabIndex={-1}
-          aria-hidden="true"
+        <div
           className={cx(
-            "group block shrink-0",
+            "relative shrink-0",
             aligned && "sg:row-start-1",
             horizontal ? "w-24" : vertical ? "w-full" : "w-24 md:w-full",
           )}
         >
-          <Poster
-            path={posterPath}
-            title={title}
-            kind={kind}
-            decorative
-            priority={priority}
-            width={horizontal ? 96 : 230}
-            maxWidth={horizontal ? 96 : 360}
-            className="[@media(hover:hover)]:transition-transform [@media(hover:hover)]:group-hover:scale-[1.02]"
-          />
-        </Link>
+          <Link href={href} tabIndex={-1} aria-hidden="true" className="group block">
+            <Poster
+              path={posterPath}
+              title={title}
+              kind={kind}
+              decorative
+              priority={priority}
+              width={horizontal ? 96 : 230}
+              maxWidth={horizontal ? 96 : 360}
+              className="[@media(hover:hover)]:transition-transform [@media(hover:hover)]:group-hover:scale-[1.02]"
+            />
+          </Link>
+          {onWant && (
+            <BookmarkButton title={title} pressed={wanted} disabled={disabled} onClick={onWant} />
+          )}
+        </div>
         <div className={cx("flex min-w-0 flex-1 flex-col gap-2", aligned && "sg:contents")}>
           <div className={cx("min-w-0", aligned && "sg:row-start-2 sg:mt-3")}>
             <h2 className="line-clamp-2 text-title font-semibold break-words text-ink">

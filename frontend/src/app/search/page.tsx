@@ -12,7 +12,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   ApiError,
+  deleteWatchlist,
   postRating,
+  postWatchlist,
   resolveMovie,
   searchMovies,
   type SearchResult,
@@ -163,7 +165,36 @@ function Search() {
         setResults((prev) => updateResult(prev, key, { movie_id: movieId }));
       }
       await postRating(movieId, value);
-      setResults((prev) => updateResult(prev, key, { user_value: value }));
+      // a rating takes the movie off the list
+      setResults((prev) => updateResult(prev, key, { user_value: value, wanted: false }));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        router.replace("/onboarding");
+        return;
+      }
+      toast.show({ message: t("search.saveError") });
+    } finally {
+      track(key, false);
+    }
+  }
+
+  /** The bookmark: put the movie on the "Буду смотреть" list or take it off. */
+  async function want(item: SearchResult) {
+    const key = resultKey(item);
+    if (pending.has(key)) return;
+    commit();
+    track(key, true);
+    const on = !item.wanted;
+    try {
+      let movieId = item.movie_id;
+      if (movieId === null) {
+        movieId = (await resolveMovie(item.tmdb_type, item.tmdb_id)).id;
+        setResults((prev) => updateResult(prev, key, { movie_id: movieId }));
+      }
+      if (on) await postWatchlist(movieId);
+      else await deleteWatchlist(movieId);
+      setResults((prev) => updateResult(prev, key, { wanted: on }));
+      toast.show({ message: t(on ? "feed.toastWant" : "want.removed") });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         router.replace("/onboarding");
@@ -281,6 +312,8 @@ function Search() {
                     disabled={pending.has(key)}
                     onLike={() => void rate(item, 1)}
                     onDislike={() => void rate(item, -1)}
+                    onWant={item.user_value === null ? () => void want(item) : undefined}
+                    wanted={item.wanted === true}
                   />
                 </li>
               );

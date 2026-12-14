@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, ThumbsDown } from "lucide-react";
+import { Bookmark, Heart, ThumbsDown } from "lucide-react";
 import Link from "next/link";
 
 import { IconButton } from "@/components/ui/IconButton";
@@ -26,6 +26,9 @@ type MovieRowProps = {
   disabled?: boolean;
   onLike: () => void;
   onDislike: () => void;
+  /** The bookmark ("Буду смотреть"); not shown for a rated movie (it was watched). */
+  onWant?: () => void;
+  wanted?: boolean;
   className?: string;
 };
 
@@ -43,6 +46,8 @@ export function MovieRow({
   disabled,
   onLike,
   onDislike,
+  onWant,
+  wanted = false,
   className,
 }: MovieRowProps) {
   const lang = useLocale();
@@ -102,6 +107,16 @@ export function MovieRow({
           onClick={onDislike}
           className={value === -1 ? "bg-rose-soft text-rose!" : undefined}
         />
+        {onWant && (
+          <IconButton
+            label={t("want.aria", { title })}
+            icon={Bookmark}
+            pressed={wanted}
+            disabled={disabled}
+            onClick={onWant}
+            className={wanted ? "bg-accent-soft" : undefined}
+          />
+        )}
       </div>
     </article>
   );

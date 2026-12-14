@@ -65,10 +65,12 @@ from cinemate.movielens import Rating, iter_ratings, parse_ratings
 from cinemate.ratings_csv import CSV_MIN_RATINGS, load_ratings
 from cinemate.recommender.taste import MovieFeatures
 from cinemate.services.metrics import (
+    LIKE_ONLY,
     good_session_rate,
     good_session_rate_by_strategy,
     metrics_by_variant,
     retention_7d,
+    want_share,
 )
 from cinemate.tmdb import (
     BULK_CONSECUTIVE_429,
@@ -830,10 +832,17 @@ def _run_metrics(args: argparse.Namespace) -> int:
         return 2
     with Session(engine) as session:
         overall = good_session_rate(session, args.since)
+        like_only = good_session_rate(session, args.since, LIKE_ONLY)
+        wants = want_share(session, args.since)
         by_strategy = good_session_rate_by_strategy(session, args.since)
         retention = retention_7d(session)
         variants = metrics_by_variant(session, args.since) if args.by_variant else {}
     print(f"good session rate: {overall.rate:.4f} ({overall.good}/{overall.total} sessions)")
+    print(
+        f"  likes only (before the watchlist): {like_only.rate:.4f} "
+        f"({like_only.good}/{like_only.total})"
+    )
+    print(f"  watchlist share of reactions: {wants:.4f}")
     for strategy, rate in by_strategy.items():
         print(f"  {strategy}: {rate.rate:.4f} ({rate.good}/{rate.total})")
     print(f"7-day retention: {retention:.4f}")
@@ -844,6 +853,8 @@ def _run_metrics(args: argparse.Namespace) -> int:
         print(
             f"  {name}: users {m.users}, sessions {m.sessions}, "
             f"good session rate {m.good_session_rate:.4f} ({m.good_sessions}/{m.sessions}), "
+            f"likes only {m.like_only_good_session_rate:.4f}, "
+            f"watchlist share {m.want_share:.4f} ({m.wants}), "
             f"likes/dislikes {ratio} ({m.likes}/{m.dislikes}), "
             f"not interested {m.not_interested_share:.4f}, 7-day retention {m.retention_7d:.4f}"
         )

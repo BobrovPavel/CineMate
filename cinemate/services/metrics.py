@@ -5,7 +5,9 @@ Definitions:
 * A **session** is a unique ``session_id`` that has at least one ``impression`` event.
   Events of a ``session_id`` without any impression (e.g. a stray ``like``) do not
   create a session.
-* A session is **good** if it also contains at least one ``like`` event.
+* A session is **good** if it also contains at least one positive signal: a ``like`` or a
+  ``want`` ("Буду смотреть") event. ``LIKE_ONLY`` gives the former like-only definition, kept
+  for comparison with earlier numbers.
 * A session's **variant** is the A/B variant recorded on its first impression;
   sessions without one are grouped under ``"none"``.
 * A session's **strategy** is the strategy recorded on its impressions (the first one
@@ -23,7 +25,9 @@ from cinemate.db.models import Event
 RETENTION_WINDOW = timedelta(days=7)
 UNKNOWN_STRATEGY = "unknown"
 NO_VARIANT = "none"
-FEED_REACTIONS = ("like", "dislike", "watched", "not_interested")
+FEED_REACTIONS = ("like", "dislike", "watched", "not_interested", "want")
+POSITIVE_SIGNALS = ("like", "want")
+LIKE_ONLY = ("like",)
 
 
 @dataclass(frozen=True)
@@ -42,8 +46,10 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
-def _session_stats(session: Session, since: datetime | None) -> dict[str, tuple[str, bool]]:
-    """Map each session id to ``(strategy, has_like)`` for sessions with an impression."""
+def _session_stats(
+    session: Session, since: datetime | None, signals: tuple[str, ...] = POSITIVE_SIGNALS
+) -> dict[str, tuple[str, bool]]:
+    """Map each session id to ``(strategy, has_signal)`` for sessions with an impression."""
     stmt = select(Event.session_id, Event.type, Event.strategy).order_by(Event.id)
     if since is not None:
         stmt = stmt.where(Event.created_at >= since)
@@ -52,18 +58,21 @@ def _session_stats(session: Session, since: datetime | None) -> dict[str, tuple[
     for session_id, type_, strategy in session.execute(stmt):
         if type_ == "impression":
             strategies.setdefault(session_id, strategy or UNKNOWN_STRATEGY)
-        elif type_ == "like":
+        elif type_ in signals:
             liked.add(session_id)
     return {sid: (strategy, sid in liked) for sid, strategy in strategies.items()}
 
 
-def good_session_rate(session: Session, since: datetime | None = None) -> SessionRate:
-    """Share of sessions with at least one ``like``; ``rate`` is 0.0 when there are none.
+def good_session_rate(
+    session: Session, since: datetime | None = None, signals: tuple[str, ...] = POSITIVE_SIGNALS
+) -> SessionRate:
+    """Share of sessions with at least one positive signal (``signals``: ``like`` or ``want``);
+    ``rate`` is 0.0 when there are none.
 
     ``since`` filters events, not sessions: only events created at or after that moment
     count, so a session whose impression predates ``since`` is not counted at all.
     """
-    stats = _session_stats(session, since)
+    stats = _session_stats(session, since, signals)
     return _rate(len(stats), sum(1 for _, has_like in stats.values() if has_like))
 
 
@@ -77,6 +86,16 @@ def good_session_rate_by_strategy(
         counts[0] += 1
         counts[1] += has_like
     return {s: _rate(total, good) for s, (total, good) in sorted(totals.items())}
+
+
+def want_share(session: Session, since: datetime | None = None) -> float:
+    """Share of ``want`` among the feed reactions (of sessions with an impression)."""
+    sessions = _session_stats(session, since)
+    stmt = select(Event.session_id, Event.type).where(Event.type.in_(FEED_REACTIONS))
+    if since is not None:
+        stmt = stmt.where(Event.created_at >= since)
+    reactions = [type_ for sid, type_ in session.execute(stmt) if sid in sessions]
+    return reactions.count("want") / len(reactions) if reactions else 0.0
 
 
 def retention_7d(
@@ -110,13 +129,18 @@ class VariantMetrics:
     """Metrics of one A/B variant.
 
     ``like_dislike_ratio`` is ``None`` without dislikes; ``not_interested_share`` is the share
-    of ``not_interested`` among the feed reactions (like, dislike, watched, not_interested).
+    of ``not_interested`` among the feed reactions (like, dislike, watched, not_interested,
+    want); ``want_share`` is the share of ``want``. A session is good with a ``like`` or a
+    ``want``; ``like_only_good_session_rate`` counts ``like`` alone (the former definition).
     """
 
     users: int
     sessions: int
     good_sessions: int
     good_session_rate: float
+    like_only_good_session_rate: float
+    wants: int
+    want_share: float
     likes: int
     dislikes: int
     like_dislike_ratio: float | None
@@ -155,13 +179,16 @@ def metrics_by_variant(
         users.setdefault(variant, set()).add(session_users[session_id])
     counts: dict[str, dict[str, int]] = {v: dict.fromkeys(FEED_REACTIONS, 0) for v in sessions}
     good: dict[str, set[str]] = {v: set() for v in sessions}
+    liked: dict[str, set[str]] = {v: set() for v in sessions}
     for session_id, type_ in reactions:
         variant = variants.get(session_id)
         if variant is None:
             continue
         counts[variant][type_] += 1
-        if type_ == "like":
+        if type_ in POSITIVE_SIGNALS:
             good[variant].add(session_id)
+        if type_ == "like":
+            liked[variant].add(session_id)
 
     result: dict[str, VariantMetrics] = {}
     for variant in sorted(sessions):
@@ -173,6 +200,9 @@ def metrics_by_variant(
             sessions=total,
             good_sessions=len(good[variant]),
             good_session_rate=len(good[variant]) / total,
+            like_only_good_session_rate=len(liked[variant]) / total,
+            wants=c["want"],
+            want_share=c["want"] / reacted if reacted else 0.0,
             likes=c["like"],
             dislikes=c["dislike"],
             like_dislike_ratio=c["like"] / c["dislike"] if c["dislike"] else None,

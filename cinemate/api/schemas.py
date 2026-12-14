@@ -1,5 +1,6 @@
 """Pydantic request/response models of the HTTP API."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, PositiveInt, StrictInt, field_validator
@@ -126,7 +127,7 @@ class MovieDetail(MovieCard):
     cast: list[CastOut]
     ratings: list[RatingSourceOut]
     user_value: Literal[1, -1] | None
-    user_mark: Literal["not_seen", "watched", "not_interested"] | None
+    user_mark: Literal["not_seen", "watched", "not_interested", "want"] | None
 
 
 class BecauseOf(BaseModel):
@@ -198,6 +199,24 @@ class SeenIn(BaseModel):
     session_id: str | None = None
 
 
+class WatchlistIn(BaseModel):
+    movie_id: int
+    session_id: str | None = None
+
+
+class WatchlistItem(BaseModel):
+    """A movie of the "Буду смотреть" list; titles and genres in both languages."""
+
+    movie_id: int
+    title: str
+    title_ru: str | None
+    year: int | None
+    poster_path: str | None
+    genres: list[str]
+    genres_ru: list[str]
+    added_at: datetime | None
+
+
 class WriteOut(BaseModel):
     ok: bool
     rated_count: int
@@ -212,6 +231,7 @@ class SearchResultOut(BaseModel):
     poster_path: str | None
     movie_id: int | None
     user_value: int | None
+    wanted: bool = False
     ratings: list[RatingSourceOut]
 
 

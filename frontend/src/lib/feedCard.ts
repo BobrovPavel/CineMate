@@ -22,6 +22,8 @@ export const ACTIVE_MS = 300;
 export const COLLAPSE_MS = 200;
 
 export type FeedReaction = "like" | "dislike" | "watched" | "hide";
+/** A reaction of a feed card: the four of the strip plus the bookmark ("Буду смотреть"). */
+export type CardAction = FeedReaction | "want";
 
 /** "2021 · 2 h 35 min · Sci-Fi, Drama"; a series starts with "Series". Parts without data are left out. */
 export function cardMeta(
@@ -98,10 +100,11 @@ export function cardExplanation(
 /** The request behind a reaction. */
 export type ReactionRequest =
   | { kind: "rating"; movieId: number; value: 1 | -1; sessionId: string }
-  | { kind: "seen"; movieId: number; type: SeenType; sessionId: string };
+  | { kind: "seen"; movieId: number; type: SeenType; sessionId: string }
+  | { kind: "want"; movieId: number; sessionId: string };
 
 export function reactionRequest(
-  reaction: FeedReaction,
+  reaction: CardAction,
   movieId: number,
   sessionId: string,
 ): ReactionRequest {
@@ -114,18 +117,21 @@ export function reactionRequest(
       return { kind: "seen", movieId, type: "watched", sessionId };
     case "hide":
       return { kind: "seen", movieId, type: "not_interested", sessionId };
+    case "want":
+      return { kind: "want", movieId, sessionId };
   }
 }
 
-export const TOAST_KEY: Record<FeedReaction, MessageKey> = {
+export const TOAST_KEY: Record<CardAction, MessageKey> = {
   like: "feed.toastLike",
   dislike: "feed.toastDislike",
   watched: "feed.toastWatched",
   hide: "feed.toastHide",
+  want: "feed.toastWant",
 };
 
 /** The active state of the strip for a reaction that is being shown. */
-export function activeState(reaction: FeedReaction | undefined) {
+export function activeState(reaction: CardAction | undefined) {
   return {
     liked: reaction === "like",
     disliked: reaction === "dislike",

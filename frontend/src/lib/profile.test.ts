@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import type { ProfileItem } from "./api";
+import type { ProfileItem, WatchlistItem } from "./api";
 import {
+  capitalize,
   filterBySegment,
+  initialSegment,
   loginUrl,
   oauthNotice,
   oauthProviders,
   oauthStartUrl,
   profileStats,
+  ratedFromWatchlist,
   restartKeepsSaved,
   saveCardState,
+  segmentCounts,
   tokenFromParam,
+  withoutWatchlistItem,
   withValue,
 } from "./profile";
 
@@ -27,7 +32,7 @@ const item = (id: number, value: 1 | -1, genres: string[] = []): ProfileItem => 
 describe("profileStats", () => {
   it("любимый жанр на языке интерфейса", () => {
     const withRu = { ...item(1, 1, ["Drama"]), genres_ru: ["драма"] };
-    expect(profileStats([withRu], "ru").favoriteGenre).toBe("драма");
+    expect(profileStats([withRu], "ru").favoriteGenre).toBe("Драма");
     expect(profileStats([withRu], "en").favoriteGenre).toBe("Drama");
   });
 
@@ -112,6 +117,58 @@ describe("secret link helpers", () => {
   it("warns on restart only for a saved profile", () => {
     expect(restartKeepsSaved(true)).toBe(true);
     expect(restartKeepsSaved(false)).toBe(false);
+  });
+});
+
+const want = (id: number): WatchlistItem => ({
+  movie_id: id,
+  title: `W${id}`,
+  title_ru: `Ц${id}`,
+  year: 2020,
+  poster_path: "/p.jpg",
+  genres: ["Drama"],
+  genres_ru: ["драма"],
+  added_at: null,
+});
+
+describe("watchlist tab", () => {
+  it("capitalizes the favourite genre only", () => {
+    expect(capitalize("боевик")).toBe("Боевик");
+    expect(capitalize("Sci-Fi")).toBe("Sci-Fi");
+    expect(capitalize("")).toBe("");
+    expect(profileStats([item(1, 1, ["боевик"])], "ru").favoriteGenre).toBe("Боевик");
+    expect(profileStats([], "ru").favoriteGenre).toBeNull();
+  });
+
+  it("counts the movies of every tab", () => {
+    const items = [item(1, 1), item(2, -1), item(3, 1)];
+    expect(segmentCounts(items, [want(7)])).toEqual({ all: 3, liked: 2, disliked: 1, want: 1 });
+    expect(segmentCounts([], [])).toEqual({ all: 0, liked: 0, disliked: 0, want: 0 });
+  });
+
+  it("keeps the list out of the rated tabs", () => {
+    const items = [item(1, 1), item(2, -1)];
+    expect(filterBySegment(items, "want")).toEqual([]);
+    expect(filterBySegment(items, "all")).toEqual(items);
+  });
+
+  it("takes a movie off the list or turns it into a rating", () => {
+    const list = [want(1), want(2)];
+    expect(withoutWatchlistItem(list, 1)).toEqual([list[1]]);
+    expect(withoutWatchlistItem(list, 9)).toEqual(list);
+    expect(ratedFromWatchlist(list[0], -1)).toMatchObject({
+      movie_id: 1,
+      title: "W1",
+      title_ru: "Ц1",
+      value: -1,
+      genres_ru: ["драма"],
+    });
+  });
+
+  it("opens the list first when there are no ratings", () => {
+    expect(initialSegment([], [want(1)])).toBe("want");
+    expect(initialSegment([item(1, 1)], [want(1)])).toBe("all");
+    expect(initialSegment([], [])).toBe("all");
   });
 });
 

@@ -56,7 +56,7 @@ from cinemate.recommender.taste import (
 REASON_KINDS = (GENRE, ANIMATION)
 
 # Marks that remove a movie from the results; ``not_seen`` is only a signal (VISION.md).
-EXCLUDING_MARKS = ("watched", "not_interested")
+EXCLUDING_MARKS = ("watched", "not_interested", "want")
 
 
 @dataclass(frozen=True)
@@ -246,6 +246,16 @@ def _collapse(
     return [(columns[m], score) for m, score, _ in collapsed], franchises
 
 
+def _columns_of(movie_ids: list[int], wanted: set[int], rated: set[int]) -> list[int]:
+    """Matrix columns of the ``wanted`` movies that are in the matrix and not rated."""
+    columns = []
+    for movie_id in wanted:
+        j = bisect_left(movie_ids, movie_id)
+        if j < len(movie_ids) and movie_ids[j] == movie_id and j not in rated:
+            columns.append(j)
+    return columns
+
+
 def get_recommendations(
     session: Session,
     store: MatrixStore,
@@ -267,7 +277,8 @@ def get_recommendations(
 
     With ``settings.taste_weight`` > 0 the collaborative strategy takes up to ``CANDIDATES``
     candidates, re-ranks them by ``z(cf) + weight * z(taste)`` (the taste profile comes from the
-    user's ratings and ``not_interested`` marks over the features cached in the store), limits
+    user's ratings, ``not_interested`` marks and the "Буду смотреть" list over the features
+    cached in the store), limits
     genre and franchise runs and cuts the list to ``limit``. ``because_taste`` names the
     feature behind the movie when the profile is sure about it (in both languages).
     """
@@ -285,6 +296,7 @@ def get_recommendations(
     ).all()
     excluded_ids = {movie_id for movie_id, _ in marks}
     not_interested_ids = {movie_id for movie_id, mark in marks if mark == "not_interested"}
+    want_ids = {movie_id for movie_id, mark in marks if mark == "want"}
     excluded_cols = {i for i, movie_id in enumerate(data.movie_ids) if movie_id in excluded_ids}
 
     neighbors = None
@@ -354,13 +366,9 @@ def get_recommendations(
             candidates,
             settings.taste_weight,
             settings.taste_interest_weight,
-            not_interested=[
-                j
-                for movie_id in not_interested_ids
-                if (j := bisect_left(data.movie_ids, movie_id)) < len(data.movie_ids)
-                and data.movie_ids[j] == movie_id
-                and j not in rated
-            ],
+            not_interested=_columns_of(data.movie_ids, not_interested_ids, rated),
+            want=_columns_of(data.movie_ids, want_ids, rated),
+            want_weight=settings.want_weight,
             penalties=dislike_similarity(matrix, [j for j, _ in candidates], disliked_cols)
             if penalty_on
             else None,

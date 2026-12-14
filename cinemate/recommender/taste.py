@@ -31,6 +31,7 @@ JAPANESE = "ja"
 DEFAULT_PRIOR = 2.0
 DEFAULT_INTEREST_WEIGHT = 0.5
 NOT_INTERESTED_WEIGHT = 0.5  # a "not interested" mark counts as half a dislike
+WANT_WEIGHT = 0.3  # a movie on the "Буду смотреть" list counts as 0.3 of a like
 MIN_REASON_LIKES = 3
 MIN_REASON_CONTRIBUTION = 0.5
 CANDIDATES = 200
@@ -121,7 +122,7 @@ class TasteProfile:
 
     likes: dict[FeatureKey, float]
     dislikes: dict[FeatureKey, float]
-    n_likes: int
+    n_likes: float
     base: dict[FeatureKey, float] = field(repr=False)
     prior: float = DEFAULT_PRIOR
     interest_weight: float = DEFAULT_INTEREST_WEIGHT
@@ -146,22 +147,28 @@ def build_profile(
     prior: float = DEFAULT_PRIOR,
     interest_weight: float = DEFAULT_INTEREST_WEIGHT,
     non_negative: Iterable[FeatureKey] = (),
+    want: Iterable[int] = (),
+    want_weight: float = WANT_WEIGHT,
 ) -> TasteProfile:
     """Profile from column indices; ``not_interested`` columns count as dislikes of weight 0.5.
+
+    ``want`` columns (the "Буду смотреть" list) count as likes of weight ``want_weight``: a sign
+    of interest, less than a like. They also enlarge the expected likes of the interest term.
 
     ``non_negative`` features never contribute below zero (a category the user chose to show).
     """
     likes: Counter[FeatureKey] = Counter()
     dislikes: Counter[FeatureKey] = Counter()
-    n_likes = 0
+    n_likes = 0.0
     for columns, weight, target in (
         (liked, 1.0, likes),
+        (want, want_weight, likes),
         (disliked, 1.0, dislikes),
         (not_interested, NOT_INTERESTED_WEIGHT, dislikes),
     ):
         for j in columns:
             if target is likes:
-                n_likes += 1
+                n_likes += weight
             for group in data.groups[j]:
                 for key in group:
                     target[key] += weight
@@ -277,11 +284,14 @@ def rerank_candidates(
     penalty_weight: float = 0.0,
     non_negative: Iterable[FeatureKey] = (),
     limit_runs: bool = True,
+    want: Iterable[int] = (),
+    want_weight: float = WANT_WEIGHT,
 ) -> tuple[list[tuple[int, float]], TasteProfile]:
     """Re-rank CF ``(column, score)`` candidates for the user whose matrix row is ``row``.
 
     The profile is built from the row's likes and dislikes (``+1`` / ``-1``) and the
-    ``not_interested`` columns; the order is :func:`rerank` followed by :func:`diversify`.
+    ``not_interested`` and ``want`` columns; the order is :func:`rerank` followed by
+    :func:`diversify`.
     ``penalties[i]`` (e.g. the similarity to disliked movies) of candidate ``i`` is subtracted
     as ``penalty_weight * z(penalty)``. ``non_negative`` features are floored at 0 in the
     profile. Returns the new order (scores unchanged) and the profile. With ``limit_runs=False``
@@ -294,6 +304,8 @@ def rerank_candidates(
         not_interested=not_interested,
         interest_weight=interest_weight,
         non_negative=non_negative,
+        want=want,
+        want_weight=want_weight,
     )
     tastes = [taste_score(profile, data.groups[j]) for j, _ in candidates]
     order = rerank([score for _, score in candidates], tastes, weight, penalties, penalty_weight)

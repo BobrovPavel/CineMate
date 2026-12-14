@@ -1,4 +1,4 @@
-import type { ProfileItem } from "./api";
+import type { ProfileItem, WatchlistItem } from "./api";
 import { displayGenres } from "./titles";
 
 export type ProfileStats = {
@@ -27,15 +27,61 @@ export function profileStats(items: ProfileItem[], lang: string): ProfileStats {
       favoriteGenre = genre;
     }
   }
-  return { total: items.length, liked, favoriteGenre };
+  return { total: items.length, liked, favoriteGenre: favoriteGenre && capitalize(favoriteGenre) };
 }
 
-export type ProfileSegment = "all" | "liked" | "disliked";
+/** "боевик" -> "Боевик"; only the first letter changes. */
+export function capitalize(text: string): string {
+  const [first = ""] = Array.from(text);
+  return first.toUpperCase() + text.slice(first.length);
+}
+
+/** Rated movies plus the "Буду смотреть" list ("want"; not a rating, so not in "all"). */
+export type ProfileSegment = "all" | "liked" | "disliked" | "want";
 
 export function filterBySegment(items: ProfileItem[], segment: ProfileSegment): ProfileItem[] {
   if (segment === "all") return items;
+  if (segment === "want") return [];
   const value = segment === "liked" ? 1 : -1;
   return items.filter((item) => item.value === value);
+}
+
+/** Number of movies in each tab: "all" is the ratings, "want" the list. */
+export function segmentCounts(
+  items: ProfileItem[],
+  watchlist: WatchlistItem[],
+): Record<ProfileSegment, number> {
+  const liked = items.filter((item) => item.value === 1).length;
+  return {
+    all: items.length,
+    liked,
+    disliked: items.length - liked,
+    want: watchlist.length,
+  };
+}
+
+/** The list without the movie (rated or removed); the others are the same objects. */
+export function withoutWatchlistItem(items: WatchlistItem[], movieId: number): WatchlistItem[] {
+  return items.filter((item) => item.movie_id !== movieId);
+}
+
+/** A movie of the list as a rated one, for the rating that takes it off the list. */
+export function ratedFromWatchlist(item: WatchlistItem, value: 1 | -1): ProfileItem {
+  return {
+    movie_id: item.movie_id,
+    title: item.title,
+    title_ru: item.title_ru,
+    year: item.year,
+    poster_path: item.poster_path,
+    value,
+    genres: item.genres,
+    genres_ru: item.genres_ru,
+  };
+}
+
+/** The tab to show first: an empty "all" with a non-empty list opens the list. */
+export function initialSegment(items: ProfileItem[], watchlist: WatchlistItem[]): ProfileSegment {
+  return items.length === 0 && watchlist.length > 0 ? "want" : "all";
 }
 
 /** Copy of `items` where the movie has a new rating; the others are the same objects. */

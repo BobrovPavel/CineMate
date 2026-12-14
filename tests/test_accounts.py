@@ -241,3 +241,18 @@ def test_last_seen_is_refreshed_rarely(app):
         with app.state.session_factory() as s:
             seen = s.scalars(select(DeviceSession)).one().last_seen_at
             assert datetime.now(UTC) - seen.replace(tzinfo=UTC) < timedelta(minutes=1)
+
+
+def test_login_keeps_a_rated_movie_off_the_watchlist(app):
+    with _device(app) as phone, _device(app) as laptop:
+        phone.post("/api/session")
+        _rate(phone, 1, 1)  # saved profile rated 1 ...
+        phone.post("/api/watchlist", json={"movie_id": 2})  # ... and wants 2
+        token = _link(phone)
+        laptop.post("/api/session")
+        laptop.post("/api/watchlist", json={"movie_id": 1})  # anonymous wants 1 ...
+        _rate(laptop, 2, -1)  # ... and rated 2
+        laptop.post("/api/watchlist", json={"movie_id": 3})
+        laptop.post("/api/login", json={"token": token})
+        assert _items(laptop) == {1: 1, 2: -1}
+        assert [i["movie_id"] for i in laptop.get("/api/watchlist").json()] == [3]

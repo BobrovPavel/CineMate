@@ -97,6 +97,7 @@ def test_search_results_language_and_shape(client, tmdb):
         "poster_path": "/l.jpg",
         "movie_id": None,
         "user_value": None,
+        "wanted": False,
         "ratings": [],
     }
     client.get("/api/search", params={"q": "other"}, headers={"Accept-Language": "en-US"})

@@ -47,6 +47,8 @@ from cinemate.api.schemas import (
     ShowcaseOut,
     ShowcasePosterOut,
     Twin,
+    WatchlistIn,
+    WatchlistItem,
     WriteOut,
 )
 from cinemate.db.catalog import import_from_tmdb
@@ -112,6 +114,12 @@ from cinemate.services.users import (
     set_rating,
     set_seen_mark,
     tmdb_language_for,
+)
+from cinemate.services.watchlist import (
+    AlreadyRated,
+    add_to_watchlist,
+    get_watchlist,
+    remove_from_watchlist,
 )
 from cinemate.tmdb import TmdbClient, TmdbError, certification_country_for
 
@@ -336,6 +344,61 @@ def seen(
         raise HTTPException(status_code=404, detail="movie not found") from exc
     if body.session_id and body.type != "not_seen":
         log_reaction(session, user, body.session_id, body.movie_id, body.type)
+    return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
+
+
+@router.get("/watchlist", response_model=list[WatchlistItem])
+def watchlist(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> list[WatchlistItem]:
+    """The "Буду смотреть" list, most recently added first (genres in both languages)."""
+    entries = get_watchlist(session, user)
+    genres = _genre_names(session, [e.movie.id for e in entries])
+    return [
+        WatchlistItem(
+            movie_id=e.movie.id,
+            title=e.movie.title,
+            title_ru=e.movie.title_ru,
+            year=e.movie.year,
+            poster_path=e.movie.poster_path,
+            genres=genres.get(e.movie.id, NO_GENRES)[0],
+            genres_ru=genres.get(e.movie.id, NO_GENRES)[1],
+            added_at=e.added_at,
+        )
+        for e in entries
+    ]
+
+
+@router.post("/watchlist", response_model=WriteOut)
+def add_watchlist(
+    body: WatchlistIn,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> WriteOut:
+    """Put a movie on the list; a ``want`` reaction is logged when ``session_id`` is given.
+
+    ``404`` for an unknown movie, ``409`` for a movie the user already rated.
+    """
+    try:
+        add_to_watchlist(session, user, body.movie_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="movie not found") from exc
+    except AlreadyRated as exc:
+        raise HTTPException(status_code=409, detail="movie already rated") from exc
+    if body.session_id:
+        log_reaction(session, user, body.session_id, body.movie_id, "want")
+    return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
+
+
+@router.delete("/watchlist/{movie_id}", response_model=WriteOut)
+def remove_watchlist(
+    movie_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> WriteOut:
+    """Take a movie off the list (also when it is not there)."""
+    remove_from_watchlist(session, user, movie_id)
     return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
 
 
@@ -610,6 +673,19 @@ def search(
         {m.id: m for m in session.scalars(select(Movie).where(Movie.id.in_(ids)))} if ids else {}
     )
     ratings = card_ratings(session, list(movies.values()), language_code)
+    wanted = (
+        set(
+            session.scalars(
+                select(SeenMark.movie_id).where(
+                    SeenMark.user_id == user.id,
+                    SeenMark.type == "want",
+                    SeenMark.movie_id.in_(ids),
+                )
+            )
+        )
+        if ids
+        else set()
+    )
     return [
         SearchResultOut(
             tmdb_type=r.item.tmdb_type,
@@ -620,6 +696,7 @@ def search(
             poster_path=r.item.poster_path,
             movie_id=r.movie_id,
             user_value=r.user_value,
+            wanted=r.movie_id in wanted,
             ratings=[RatingSourceOut(**vars(x)) for x in ratings.get(r.movie_id, [])],
         )
         for r in results

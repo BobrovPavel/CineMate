@@ -103,6 +103,15 @@ def merge_user(session: Session, source: User, target: User) -> None:
             session.delete(mark)
         else:
             mark.user_id = target.id
+    session.flush()
+    # a rated movie has been watched: it does not stay on the "Буду смотреть" list
+    session.execute(
+        delete(SeenMark).where(
+            SeenMark.user_id == target.id,
+            SeenMark.type == "want",
+            SeenMark.movie_id.in_(select(Rating.movie_id).where(Rating.user_id == target.id)),
+        )
+    )
     prefs = set(
         session.execute(
             select(UserCategoryPref.kind, UserCategoryPref.key).where(

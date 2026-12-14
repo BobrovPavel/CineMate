@@ -267,13 +267,17 @@ class Rating(Base):
 
 
 class SeenMark(Base):
-    """Not a rating: never used for similarity, only for excluding movies from results."""
+    """Not a rating: never used for similarity, only for excluding movies from results.
+
+    ``want`` is the "Буду смотреть" list (watchlist): ``created_at`` is when it was added.
+    """
 
     __tablename__ = "seen_marks"
     __table_args__ = (
         UniqueConstraint("user_id", "movie_id", name="uq_seen_marks_user_movie"),
         CheckConstraint(
-            "type IN ('not_seen', 'watched', 'not_interested')", name="ck_seen_marks_type"
+            "type IN ('not_seen', 'watched', 'not_interested', 'want')",
+            name="ck_seen_marks_type",
         ),
     )
 
@@ -281,6 +285,7 @@ class SeenMark(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id"))
     type: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
 class UserCategoryPref(Base):
@@ -310,7 +315,7 @@ class Event(Base):
     __table_args__ = (
         CheckConstraint(
             "type IN ('impression', 'like', 'dislike', 'watched', 'not_interested', "
-            "'profile_saved', 'login', 'ratings_imported')",
+            "'want', 'profile_saved', 'login', 'ratings_imported')",
             name="ck_events_type",
         ),
         CheckConstraint(
