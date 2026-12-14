@@ -1,3 +1,5 @@
+import { THEME_COLORS } from "./brand";
+
 /** The one list of interface themes. */
 export const THEMES = ["dark", "light"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -28,4 +30,21 @@ export function themeCookie(theme: Theme): string {
 export function setTheme(theme: Theme): void {
   document.cookie = themeCookie(theme);
   document.documentElement.dataset.theme = theme;
+  syncThemeColor(theme);
+}
+
+/** Keep the browser-bar colour in step with a theme chosen by the switch. */
+export function syncThemeColor(theme: Theme): void {
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  if (metas.length === 0) {
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    document.head.appendChild(meta);
+    meta.content = THEME_COLORS[theme];
+    return;
+  }
+  metas.forEach((meta) => {
+    meta.content = THEME_COLORS[theme];
+    meta.removeAttribute("media");
+  });
 }

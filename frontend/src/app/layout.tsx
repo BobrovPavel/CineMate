@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Onest, Unbounded } from "next/font/google";
 import { Nav } from "@/components/Nav";
+import { THEME_COLORS, siteUrl } from "@/lib/brand";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
 import { getServerLanguage } from "@/lib/serverLocale";
@@ -20,7 +21,16 @@ const onest = Onest({
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = translate(await getServerLanguage());
-  return { title: t("meta.title"), description: t("meta.description") };
+  return {
+    metadataBase: siteUrl(),
+    title: t("meta.title"),
+    description: t("meta.description"),
+  };
+}
+
+/** The theme comes from a cookie, not the system, so one theme-color matches the rendered page. */
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: THEME_COLORS[await getServerTheme()] };
 }
 
 export default async function RootLayout({
