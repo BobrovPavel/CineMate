@@ -1,31 +1,40 @@
-/** Brand mark: two overlapping circles, the overlap filled with the accent. */
-export function LogoMark({ size = 28 }: { size?: number }) {
+/* Brand SVGs come from docs/brand/svg as is (copies in public/). Both theme versions are in the
+ * markup and the right one is shown by CSS on [data-theme] (see .logo-* in globals.css), so a
+ * theme switch changes the logo at once and there is no flash on load. */
+
+/** The mark alone (two gradient circles with a play button), for places without the wordmark. */
+export function LogoMark({ height = 28, className = "" }: { height?: number; className?: string }) {
   return (
-    <svg
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/logo.svg"
+      alt=""
       aria-hidden="true"
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      className="shrink-0"
-    >
-      <defs>
-        <clipPath id="cinemate-logo-clip">
-          <circle cx="9" cy="12" r="7" />
-        </clipPath>
-      </defs>
-      <circle cx="15" cy="12" r="7" className="fill-accent" clipPath="url(#cinemate-logo-clip)" />
-      <circle cx="9" cy="12" r="7" className="stroke-ink" strokeWidth="2" />
-      <circle cx="15" cy="12" r="7" className="stroke-ink" strokeWidth="2" />
-    </svg>
+      height={height}
+      width={Math.round((height * 220) / 140)}
+      className={`shrink-0 ${className}`}
+      style={{ height }}
+    />
   );
 }
 
-export function Logo() {
+/** Full logo for the header: mark + "Cine" + accent "Mate". The accessible name comes from
+ *  the surrounding link (aria-label); the pictures are decorative. */
+export function Logo({ height = 30 }: { height?: number }) {
+  const width = Math.round((height * 760) / 180);
+  const common = {
+    alt: "",
+    "aria-hidden": true as const,
+    height,
+    width,
+    style: { height },
+  };
   return (
-    <span className="inline-flex items-center gap-2">
-      <LogoMark />
-      <span className="font-display text-title font-semibold text-ink">CineMate</span>
+    <span className="inline-flex shrink-0 items-center">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/cinemate-logo-dark.svg" className="logo-dark" {...common} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/cinemate-logo-light.svg" className="logo-light" {...common} />
     </span>
   );
 }
