@@ -48,6 +48,7 @@ def test_create_all_makes_tables():
         "external_ratings",
         "sessions",
         "user_identities",
+        "email_login_tokens",
         "keywords",
         "movie_keywords",
     }

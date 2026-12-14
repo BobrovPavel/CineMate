@@ -83,6 +83,7 @@ from cinemate.services.categories import (
     get_category_prefs,
     set_category_pref,
 )
+from cinemate.services.email_login import POOL as EMAIL_POOL
 from cinemate.services.events import log_impressions, log_reaction
 from cinemate.services.feed_cache import MAX_FEED, FeedCache, FeedSnapshot, take_page
 from cinemate.services.history_import import (
@@ -282,6 +283,8 @@ def profile(
         )
     connected = providers(session, user)
     oauth = request.app.state.oauth_settings.enabled(user.pool)
+    if request.app.state.email_settings is not None and user.pool == EMAIL_POOL:
+        oauth.append("email")
     return ProfileOut(
         items=items, saved=bool(connected), providers=connected, oauth_providers=oauth
     )

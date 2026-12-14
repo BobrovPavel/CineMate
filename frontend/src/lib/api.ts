@@ -196,7 +196,7 @@ export type Profile = {
   saved: boolean;
   /** Connected sign-in methods, e.g. `secret_link`. */
   providers: string[];
-  /** Sign-in services of this person's pool (ru: Yandex ID, VK ID; world: Google, Telegram),
+  /** Sign-in services of this person's pool (ru: Yandex ID, VK ID; world: Google, Telegram, email),
    * only those the server has keys for. */
   oauth_providers?: string[];
 };
@@ -218,6 +218,19 @@ export function telegramWidget(): Promise<{ bot: string; auth_url: string }> {
 /** Sign in with a secret link token: this device switches to the saved profile. */
 export function loginWithLink(token: string): Promise<{ user_id: number; pool: "ru" | "world" }> {
   return apiFetch("/api/login", { method: "POST", body: JSON.stringify({ token }) });
+}
+
+/** Send a one-time sign-in link to an email address (world pool). The answer is the same
+ * whether or not the address has a profile. */
+export function requestEmailLink(email: string): Promise<{ ok: boolean }> {
+  return apiFetch("/api/email/request", { method: "POST", body: JSON.stringify({ email }) });
+}
+
+/** Use the link from the letter: this device switches to the profile of the address. */
+export function loginWithEmailLink(
+  token: string,
+): Promise<{ user_id: number; pool: "ru" | "world" }> {
+  return apiFetch("/api/email/verify", { method: "POST", body: JSON.stringify({ token }) });
 }
 
 export function logout(): Promise<{ user_id: number; pool: "ru" | "world" }> {

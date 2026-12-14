@@ -6,7 +6,9 @@ import {
   filterBySegment,
   initialSegment,
   loginUrl,
+  emailRequestResult,
   isRedirectProvider,
+  looksLikeEmail,
   oauthNotice,
   oauthProviders,
   oauthStartUrl,
@@ -187,6 +189,7 @@ describe("oauth sign-in", () => {
     expect(oauthStartUrl("google")).toBe("/api/oauth/google/start");
     expect(isRedirectProvider("google")).toBe(true);
     expect(isRedirectProvider("telegram")).toBe(false);
+    expect(isRedirectProvider("email")).toBe(false);
   });
 
   it("reads the result of the return trip", () => {
@@ -195,5 +198,26 @@ describe("oauth sign-in", () => {
     expect(oauthNotice("?oauth_error=denied")).toEqual({ kind: "error", reason: "denied" });
     expect(oauthNotice("?oauth_error=state")).toEqual({ kind: "error", reason: "failed" });
     expect(oauthNotice("?oauth_error=session")).toEqual({ kind: "error", reason: "failed" });
+  });
+});
+
+describe("email sign-in", () => {
+  it("lists email among the providers the server offers", () => {
+    expect(oauthProviders(["email", "google"])).toEqual(["google", "email"]);
+  });
+
+  it("checks that the text looks like an address", () => {
+    expect(looksLikeEmail(" a@b.co ")).toBe(true);
+    for (const bad of ["", "a", "a@b", "a b@c.de", "a@b.c,d@e.fg"]) {
+      expect(looksLikeEmail(bad)).toBe(false);
+    }
+  });
+
+  it("maps the answer of the request to a message", () => {
+    expect(emailRequestResult(200)).toBe("sent");
+    expect(emailRequestResult(422)).toBe("invalid");
+    expect(emailRequestResult(429)).toBe("limit");
+    expect(emailRequestResult(503)).toBe("error");
+    expect(emailRequestResult(null)).toBe("error");
   });
 });

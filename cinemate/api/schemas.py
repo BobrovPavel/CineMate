@@ -44,6 +44,14 @@ class LoginIn(BaseModel):
     token: str = Field(min_length=16, max_length=256)
 
 
+class EmailRequestIn(BaseModel):
+    email: str = Field(min_length=1, max_length=320)
+
+
+class OkOut(BaseModel):
+    ok: bool
+
+
 class ShowcasePosterOut(BaseModel):
     movie_id: int
     poster_path: str

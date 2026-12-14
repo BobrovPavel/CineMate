@@ -3,6 +3,7 @@
 import { Check, Copy, LogOut, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { EmailLogin } from "@/components/EmailLogin";
 import { TelegramLogin } from "@/components/TelegramLogin";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -148,6 +149,7 @@ export function SaveCard({
             ))}
             {oauth.includes("telegram") && <TelegramLogin />}
           </div>
+          {oauth.includes("email") && <EmailLogin />}
           <p className="text-small text-ink-2">{t("profile.oauthNote")}</p>
         </div>
       )}
