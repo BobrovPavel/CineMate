@@ -79,7 +79,9 @@ class PasskeySettings:
         parts = urlsplit(base)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             return None
-        return cls(rp_id=parts.hostname, origin=f"{parts.scheme}://{parts.netloc}")
+        host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+        port = f":{parts.port}" if parts.port else ""
+        return cls(rp_id=parts.hostname, origin=f"{parts.scheme}://{host}{port}")
 
 
 def _now() -> datetime:
@@ -288,8 +290,8 @@ def sign_in_with_passkey(
         raise PasskeyError("passkey of another pool")
     stored.sign_count = verified.new_sign_count
     identity.last_login_at = moment
-    if device is not None and previous is not None and previous.id != target.id:
-        if not is_saved(session, previous):
+    if device is not None and (previous is None or previous.id != target.id):
+        if previous is not None and not is_saved(session, previous):
             merge_user(session, previous, target)
             if store is not None:
                 store.invalidate(previous.pool)
