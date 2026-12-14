@@ -17,6 +17,8 @@ import {
   searchMovies,
   type SearchResult,
 } from "@/lib/api";
+import { useScrollAnchor } from "@/lib/useScrollAnchor";
+import { loadAnchor } from "@/lib/scrollAnchor";
 import { addRecent, loadRecent, removeRecent, saveRecent } from "@/lib/recentSearches";
 import {
   isSearchable,
@@ -27,6 +29,9 @@ import {
 } from "@/lib/search";
 import { displayTitle } from "@/lib/titles";
 import { useLocale, useT } from "@/lib/LocaleProvider";
+
+const ANCHOR_KEY = "search";
+const QUERY_KEY = "cinemate.search.query";
 
 type Status = "idle" | "loading" | "ready" | "unavailable" | "error";
 
@@ -53,7 +58,26 @@ function Search() {
   useEffect(() => {
     field.current?.querySelector("input")?.focus();
     setRecent(loadRecent(window.localStorage));
+    // Back from a movie: the same query, so the same results (and the card) come back.
+    if (loadAnchor(window.sessionStorage, ANCHOR_KEY)) {
+      try {
+        const saved = window.sessionStorage.getItem(QUERY_KEY);
+        if (saved) setQuery(saved);
+      } catch {
+        // Storage blocked: start with an empty query.
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(QUERY_KEY, query);
+    } catch {
+      // ignore
+    }
+  }, [query]);
+
+  useScrollAnchor(ANCHOR_KEY, status === "ready" && results.length > 0);
 
   function store(list: string[]) {
     setRecent(list);
@@ -241,7 +265,7 @@ function Search() {
                   ? item.original_title
                   : secondary;
               return (
-                <li key={key}>
+                <li key={key} data-anchor-id={key}>
                   <MovieRow
                     title={primary}
                     secondaryTitle={original}

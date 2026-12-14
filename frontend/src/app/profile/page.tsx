@@ -26,6 +26,7 @@ import {
   withValue,
   type ProfileSegment,
 } from "@/lib/profile";
+import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { displayGenres, displayTitle } from "@/lib/titles";
 
 type Status = "loading" | "ready" | "error";
@@ -75,6 +76,15 @@ function Profile() {
     started.current = true;
     void load();
   }, [load]);
+
+  const openIdRef = useRef<number | null>(null);
+  openIdRef.current = openId;
+  // The movie link sits in the bottom sheet; the anchor is the poster that opened it.
+  useScrollAnchor(
+    "profile",
+    status === "ready" && items.length > 0,
+    () => (openIdRef.current === null ? null : String(openIdRef.current)),
+  );
 
   const stats = useMemo(() => profileStats(items, lang), [items, lang]);
   const shown = useMemo(() => filterBySegment(items, segment), [items, segment]);
@@ -203,7 +213,7 @@ function Profile() {
                     const liked = item.value === 1;
                     const value = liked ? t("reaction.like") : t("reaction.dislike");
                     return (
-                      <li key={item.movie_id} className="min-w-0">
+                      <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
                         <button
                           type="button"
                           onClick={() => setOpenId(item.movie_id)}
