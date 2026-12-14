@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 
 import { cx } from "@/lib/cx";
 
@@ -12,6 +12,7 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ari
   variant?: "default" | "ghost";
   /** Active state: the icon is filled. */
   pressed?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 };
 
 export function IconButton({

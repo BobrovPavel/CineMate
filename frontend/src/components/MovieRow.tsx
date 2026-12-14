@@ -6,10 +6,12 @@ import Link from "next/link";
 import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
 import { RatingBadge } from "@/components/ui/RatingBadge";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { FeedRating } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { cardRatings, ratingSource } from "@/lib/feedCard";
 import { useLocale, useT } from "@/lib/LocaleProvider";
+import { wantTooltip } from "@/lib/tooltip";
 
 type MovieRowProps = {
   title: string;
@@ -52,6 +54,7 @@ export function MovieRow({
 }: MovieRowProps) {
   const lang = useLocale();
   const t = useT();
+  const wantTip = wantTooltip(t, wanted);
   const shown = cardRatings(ratings);
   return (
     <article
@@ -108,14 +111,19 @@ export function MovieRow({
           className={value === -1 ? "bg-rose-soft text-rose!" : undefined}
         />
         {onWant && (
-          <IconButton
-            label={t("want.aria", { title })}
-            icon={Bookmark}
-            pressed={wanted}
-            disabled={disabled}
-            onClick={onWant}
-            className={wanted ? "bg-accent-soft" : undefined}
-          />
+          <Tooltip title={wantTip.title} text={wantTip.text}>
+            {(trigger) => (
+              <IconButton
+                label={t("want.aria", { title })}
+                icon={Bookmark}
+                pressed={wanted}
+                disabled={disabled}
+                onClick={onWant}
+                className={wanted ? "bg-accent-soft" : undefined}
+                {...trigger}
+              />
+            )}
+          </Tooltip>
         )}
       </div>
     </article>

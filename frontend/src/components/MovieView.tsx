@@ -15,6 +15,7 @@ import { Explanation } from "@/components/ui/Explanation";
 import { Poster } from "@/components/ui/Poster";
 import { RatingBadge } from "@/components/ui/RatingBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   ApiError,
@@ -43,6 +44,7 @@ import {
   withWanted,
 } from "@/lib/movieView";
 import { tmdbImage } from "@/lib/tmdbImage";
+import { wantTooltip } from "@/lib/tooltip";
 import { displayGenres, displayTitle } from "@/lib/titles";
 import { cx } from "@/lib/cx";
 
@@ -263,22 +265,28 @@ function MovieScreen({ movieId }: { movieId: number }) {
   );
   const meta = movieMeta(movie, lang, t);
   const wanted = isWanted(movie);
+  const wantTip = wantTooltip(t, wanted);
   // Rated means watched: the bookmark is only for a movie that has not been rated.
   const wantButton = (className: string) =>
     canWant(movie) ? (
-      <button
-        type="button"
-        aria-pressed={wanted}
-        onClick={() => void toggleWant()}
-        className={cx(
-          "press inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 font-medium whitespace-nowrap",
-          wanted ? "bg-accent-soft text-accent" : "bg-surface-3 text-ink hover:bg-hover",
-          className,
+      <Tooltip title={wantTip.title} text={wantTip.text}>
+        {(trigger) => (
+          <button
+            type="button"
+            aria-pressed={wanted}
+            onClick={() => void toggleWant()}
+            className={cx(
+              "press inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 font-medium whitespace-nowrap",
+              wanted ? "bg-accent-soft text-accent" : "bg-surface-3 text-ink hover:bg-hover",
+              className,
+            )}
+            {...trigger}
+          >
+            <Bookmark size={20} aria-hidden="true" fill={wanted ? "currentColor" : "none"} />
+            {t("want.label")}
+          </button>
         )}
-      >
-        <Bookmark size={20} aria-hidden="true" fill={wanted ? "currentColor" : "none"} />
-        {t("want.label")}
-      </button>
+      </Tooltip>
     ) : null;
 
   return (
