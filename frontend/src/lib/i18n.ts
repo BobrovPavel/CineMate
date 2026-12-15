@@ -285,7 +285,6 @@ const ru = {
 
   "import.title": "Импорт оценок",
   "import.lead": "Загрузите оценки с IMDb или Letterboxd — подборка будет точной сразу.",
-  "import.back": "Назад",
   "import.link": "Есть оценки на IMDb или Letterboxd? Загрузите — подборка будет точной сразу",
   "import.profileTitle": "Импорт оценок",
   "import.profileText": "Загрузите выгрузку с IMDb или Letterboxd — оценки появятся в профиле.",
@@ -315,7 +314,6 @@ const ru = {
   "import.unmatchedMore": "Показаны первые {shown} из {n}",
   "import.toFeed": "К подборке",
   "import.again": "Загрузить другой файл",
-  "import.retry": "Попробовать снова",
   "import.reason.not_found": "не нашли в каталоге",
   "import.reason.ambiguous": "несколько подходящих фильмов",
   "import.reason.no_year": "нет года",
@@ -615,7 +613,6 @@ const en: Record<MessageKey, string> = {
 
   "import.title": "Import ratings",
   "import.lead": "Upload your IMDb or Letterboxd ratings — your picks will be accurate right away.",
-  "import.back": "Back",
   "import.link": "Have ratings on IMDb or Letterboxd? Upload them — your picks will be accurate right away",
   "import.profileTitle": "Import ratings",
   "import.profileText": "Upload an export from IMDb or Letterboxd — the ratings will appear in your profile.",
@@ -645,7 +642,6 @@ const en: Record<MessageKey, string> = {
   "import.unmatchedMore": "Showing the first {shown} of {n}",
   "import.toFeed": "To your picks",
   "import.again": "Upload another file",
-  "import.retry": "Try again",
   "import.reason.not_found": "not in the catalog",
   "import.reason.ambiguous": "several matching movies",
   "import.reason.no_year": "no year",

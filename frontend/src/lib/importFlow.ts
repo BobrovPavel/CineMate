@@ -131,3 +131,8 @@ export async function pollImport(
   }
   throw new ImportFailed("timeout");
 }
+
+/** The profile has a way in already; unknown (the request failed) counts as saved: no offer. */
+export function profileIsSaved(me: { saved?: boolean } | null): boolean {
+  return me === null || me.saved !== false;
+}

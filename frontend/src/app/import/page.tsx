@@ -10,6 +10,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   ApiError,
   fetchImportJob,
+  fetchMe,
   uploadImport,
   type ImportJob,
   type ImportSource,
@@ -20,6 +21,7 @@ import {
   checkFile,
   IMPORT_SOURCES,
   pollImport,
+  profileIsSaved,
   progressPercent,
   reasonKey,
   summarize,
@@ -79,8 +81,9 @@ export default function ImportPage() {
           return;
         }
         setPhase({ name: "done", job });
+        const me = await fetchMe().catch(() => null);
         savePrompt.request({
-          saved: false,
+          saved: profileIsSaved(me),
           rated: job.imported + job.already_rated,
           imported: job.imported > 0,
         });

@@ -9,6 +9,7 @@ import {
   isFinished,
   MAX_UPLOAD_BYTES,
   pollImport,
+  profileIsSaved,
   progressPercent,
   reasonKey,
   summarize,
@@ -182,5 +183,14 @@ describe("pollImport", () => {
     await expect(
       pollImport(1, () => Promise.resolve(job()), () => {}, { sleep: noSleep }),
     ).rejects.toBeInstanceOf(ImportFailed);
+  });
+});
+
+describe("profileIsSaved", () => {
+  it("предложение только тому, у кого профиль не сохранён", () => {
+    expect(profileIsSaved({ saved: false })).toBe(false);
+    expect(profileIsSaved({ saved: true })).toBe(true);
+    expect(profileIsSaved({})).toBe(true);
+    expect(profileIsSaved(null)).toBe(true);
   });
 });
