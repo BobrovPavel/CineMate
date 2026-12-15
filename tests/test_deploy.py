@@ -214,7 +214,13 @@ def _git(cwd: Path, *args: str) -> str:
 class DeployEnv:
     """A server checkout (clone of a local origin) with fake docker and curl on PATH."""
 
-    def __init__(self, tmp_path: Path, new_migration: bool, new_caddyfile: bool = False):
+    def __init__(
+        self,
+        tmp_path: Path,
+        new_migration: bool,
+        new_caddyfile: bool = False,
+        third_commit: bool = False,
+    ):
         self.tmp = tmp_path
         origin = tmp_path / "origin"
         origin.mkdir()
@@ -235,6 +241,11 @@ class DeployEnv:
         _git(origin, "add", ".")
         _git(origin, "commit", "-q", "-m", "two")
         self.new = _git(origin, "rev-parse", "HEAD")
+        self.third = ""
+        if third_commit:
+            (origin / "code.txt").write_text("newest")
+            _git(origin, "commit", "-q", "-am", "three")
+            self.third = _git(origin, "rev-parse", "HEAD")
         self.work = tmp_path / "work"
         _git(tmp_path, "clone", "-q", str(origin), str(self.work))
         _git(self.work, "reset", "-q", "--hard", self.old)
@@ -275,11 +286,32 @@ class DeployEnv:
             "FAKE_LOG": str(self.log),
         }
 
-    def run(self, tag: str | None = None, **extra: str):
+    def run(self, tag: str | None = None, *words: str, **extra: str):
         env = {**self.env, **extra}
-        args = [] if tag is None else [tag]
+        args = [] if tag is None else [tag, *words]
         return subprocess.run(
             ["bash", str(DEPLOY_SH), *args], env=env, capture_output=True, text=True
+        )
+
+    def start(self, tag: str, **extra: str) -> subprocess.Popen:
+        return subprocess.Popen(
+            ["bash", str(DEPLOY_SH), tag],
+            env={**self.env, **extra},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+    def set_live(self, commit: str) -> None:
+        line = f"sha-{commit[:12]} {commit}\n"
+        (self.state / "current").write_text(line)
+        _git(self.work, "reset", "-q", "--hard", commit)
+
+    def snapshot(self) -> tuple[str, str, str]:
+        return (
+            self.head(),
+            (self.state / "current").read_text(),
+            (self.state / "history").read_text(),
         )
 
     def calls(self) -> list[str]:
@@ -416,23 +448,206 @@ def test_changed_caddyfile_recreates_caddy(deploy_env):
     assert not any("restart scheduler" in c for c in env.calls())
 
 
-def test_deploy_refuses_a_second_concurrent_run(deploy_env):
-    if shutil.which("flock") is None:
-        pytest.skip("flock is not installed")
-    env = deploy_env(new_migration=False)
-    holder = subprocess.Popen(
-        ["flock", "-n", str(env.state / "deploy.lock"), "sleep", "5"],
-    )
-    try:
-        for _ in range(100):
-            if subprocess.run(["flock", "-n", str(env.state / "deploy.lock"), "true"]).returncode:
+class _LockHolder:
+    """Holds the deploy lock until release() is called; no sleeps, it polls for a file."""
+
+    def __init__(self, env: DeployEnv):
+        self.ready = env.tmp / "holder-ready"
+        self.go = env.tmp / "holder-release"
+        script = (
+            f"touch {shlex.quote(str(self.ready))}; "
+            f"while [ ! -e {shlex.quote(str(self.go))} ]; do sleep 0.05; done"
+        )
+        self.proc = subprocess.Popen(["flock", str(env.state / "deploy.lock"), "sh", "-c", script])
+        for _ in range(200):
+            if self.ready.exists():
                 break
             time.sleep(0.05)
-        result = env.run(env.new_tag)
-        assert result.returncode != 0
-        assert "another deploy is running" in result.stderr
-    finally:
-        holder.kill()
+        assert self.ready.exists()
+
+    def release(self) -> None:
+        self.go.touch()
+        self.proc.wait(timeout=30)
+
+    def close(self) -> None:
+        self.go.touch()
+        self.proc.kill()
+        self.proc.wait()
+
+
+@pytest.fixture
+def lock_holder():
+    holders = []
+
+    def make(env):
+        if shutil.which("flock") is None:
+            pytest.skip("flock is not installed")
+        holders.append(_LockHolder(env))
+        return holders[-1]
+
+    yield make
+    for holder in holders:
+        holder.close()
+
+
+def test_deploy_gives_up_when_the_lock_is_never_released(deploy_env, lock_holder):
+    env = deploy_env(new_migration=False)
+    lock_holder(env)
+    result = env.run(env.new_tag, DEPLOY_LOCK_WAIT="1")
+    assert result.returncode != 0
+    assert "waiting for another deploy" in result.stdout
+    assert "another deploy is still running" in result.stderr
+    assert env.calls() == []
+    assert env.head() == env.old
+
+
+def test_deploy_waits_for_a_running_deploy_then_deploys(deploy_env, lock_holder):
+    env = deploy_env(new_migration=False)
+    holder = lock_holder(env)
+    proc = env.start(env.new_tag)
+    assert "waiting for another deploy" in proc.stdout.readline()
+    assert env.calls() == []  # still queued behind the lock
+    holder.release()
+    out, err = proc.communicate(timeout=60)
+    assert proc.returncode == 0, err
+    assert env.head() == env.new
+
+
+def test_deploy_that_waited_decides_after_the_first_one_finished(deploy_env, lock_holder):
+    env = deploy_env(new_migration=False, third_commit=True)
+    holder = lock_holder(env)
+    proc = env.start(env.new_tag)
+    assert "waiting for another deploy" in proc.stdout.readline()
+    env.set_live(env.third)  # the deploy that held the lock put a newer commit live
+    holder.release()
+    out, err = proc.communicate(timeout=60)
+    assert proc.returncode == 0, err
+    assert "пропускаю" in out
+    assert env.calls() == []
+    assert env.head() == env.third
+
+
+def test_same_commit_is_skipped_and_nothing_is_touched(deploy_env):
+    env = deploy_env(new_migration=True)
+    before = env.snapshot()
+    result = env.run(env.old_tag)
+    assert result.returncode == 0, result.stderr
+    assert f"уже выложен {env.old_tag} (новее или тот же), пропускаю" in result.stdout
+    assert env.calls() == []
+    assert env.snapshot() == before
+
+
+def test_older_commit_is_skipped_and_nothing_is_touched(deploy_env):
+    env = deploy_env(new_migration=True)
+    env.set_live(env.new)
+    before = env.snapshot()
+    result = env.run(env.old_tag)
+    assert result.returncode == 0, result.stderr
+    assert f"уже выложен {env.new_tag} (новее или тот же), пропускаю" in result.stdout
+    assert env.calls() == []
+    assert env.snapshot() == before
+
+
+def test_newer_commit_is_deployed(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag)
+    assert result.returncode == 0, result.stderr
+    assert "пропускаю" not in result.stdout
+    assert env.head() == env.new
+    assert any(" up -d" in c for c in env.calls())
+
+
+def test_older_commit_with_force_is_deployed(deploy_env):
+    env = deploy_env(new_migration=False)
+    env.set_live(env.new)
+    result = env.run(env.old_tag, "force")
+    assert result.returncode == 0, result.stderr
+    assert env.head() == env.old
+    assert (env.state / "current").read_text().split()[0] == env.old_tag
+    assert any(" up -d" in c for c in env.calls())
+
+
+def test_same_commit_with_force_is_redeployed(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.old_tag, "force")
+    assert result.returncode == 0, result.stderr
+    assert any(" up -d" in c for c in env.calls())
+
+
+def test_ssh_command_accepts_a_tag_with_optional_force(deploy_env):
+    env = deploy_env(new_migration=False)
+    env.set_live(env.new)
+    result = env.run(None, SSH_ORIGINAL_COMMAND=f"{env.old_tag} force")
+    assert result.returncode == 0, result.stderr
+    assert env.head() == env.old
+    result = env.run(None, SSH_ORIGINAL_COMMAND=env.old_tag)  # no force: already live, skip
+    assert result.returncode == 0, result.stderr
+    assert "пропускаю" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "{tag} forced",
+        "{tag} FORCE",
+        "{tag} force extra",
+        "{tag} force force",
+        "{tag}  force",
+        "{tag} --force",
+        "{tag} ",
+        " {tag}",
+        "{tag} force; id",
+        "{tag}\nforce",
+        "force {tag}",
+        "force",
+    ],
+)
+def test_ssh_command_rejects_anything_but_tag_and_force(deploy_env, command):
+    env = deploy_env(new_migration=False)
+    env.set_live(env.new)
+    before = env.snapshot()
+    result = env.run(None, SSH_ORIGINAL_COMMAND=command.format(tag=env.old_tag))
+    assert result.returncode != 0
+    assert "invalid" in result.stderr
+    assert env.calls() == []
+    assert env.snapshot() == before
+
+
+@pytest.mark.parametrize("words", [["forced"], ["force", "x"], ["x"], [""]])
+def test_arguments_reject_anything_but_force(deploy_env, words):
+    env = deploy_env(new_migration=False)
+    env.set_live(env.new)
+    result = env.run(env.old_tag, *words)
+    assert result.returncode != 0
+    assert "invalid" in result.stderr
+    assert env.calls() == []
+    assert env.head() == env.new
+
+
+def test_deploy_of_2026_12_14_keeps_the_newest_commit_live(deploy_env):
+    # The newest commit is deployed first, then older ones finish CI and arrive.
+    env = deploy_env(new_migration=True, third_commit=True)
+    third_tag = f"sha-{env.third[:12]}"
+    assert env.run(third_tag).returncode == 0
+    assert env.head() == env.third
+    calls_after_newest = env.calls()
+    for tag in (env.new_tag, env.old_tag, env.new_tag):
+        result = env.run(tag)
+        assert result.returncode == 0, result.stderr
+        assert "пропускаю" in result.stdout
+    assert env.head() == env.third
+    assert (env.state / "current").read_text().split()[0] == third_tag
+    assert env.calls() == calls_after_newest  # no pull, backup, migrate or restart
+    assert len((env.state / "history").read_text().splitlines()) == 2
+
+
+def test_any_arrival_order_ends_on_the_newest_commit(deploy_env):
+    env = deploy_env(new_migration=False, third_commit=True)
+    third_tag = f"sha-{env.third[:12]}"
+    for tag in (env.new_tag, third_tag, env.old_tag, env.new_tag):
+        assert env.run(tag).returncode == 0
+    assert env.head() == env.third
+    assert (env.state / "current").read_text().split()[0] == third_tag
 
 
 def test_main_tag_is_recorded_as_immutable_sha(deploy_env):
