@@ -459,7 +459,7 @@ class _LockHolder:
             f"while [ ! -e {shlex.quote(str(self.go))} ]; do sleep 0.05; done"
         )
         self.proc = subprocess.Popen(["flock", str(env.state / "deploy.lock"), "sh", "-c", script])
-        for _ in range(200):
+        for _ in range(1200):
             if self.ready.exists():
                 break
             time.sleep(0.05)
