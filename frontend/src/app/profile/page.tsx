@@ -337,6 +337,19 @@ function Profile() {
 
           <HiddenCategoriesSection />
 
+          <section className="mt-10 flex flex-col gap-3 border-t border-line pt-6">
+            <h2 className="text-title font-semibold text-ink">{t("import.profileTitle")}</h2>
+            <p className="text-ink-2">{t("import.profileText")}</p>
+            <div>
+              <Link
+                href="/import"
+                className="press inline-flex h-11 items-center rounded-full bg-surface-3 px-5 text-ink"
+              >
+                {t("import.profileAction")}
+              </Link>
+            </div>
+          </section>
+
           <section className="mt-10 flex flex-col gap-4 border-t border-line pt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-title font-semibold text-ink">{t("profile.language")}</h2>
