@@ -13,14 +13,18 @@ on:
         description: "Image tag: sha-<12 hex chars of the commit> or main"
         required: true
         default: main
+      force:
+        description: "Принудительно: выложить, даже если коммит тот же или старше (откат, повтор)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# One deploy at a time; the next one waits instead of cancelling a running one.
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
+# No `concurrency` group on purpose: GitHub keeps only one pending run per group and cancels the
+# older pending ones, so a deploy of the newest commit could be lost. Every run reaches the
+# server instead; deploy.sh queues them behind its lock (flock -w) and skips any commit that is
+# not newer than the live one, so the newest commit always ends up live.
 
 jobs:
   deploy:
@@ -54,6 +58,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_FORCE: ${{ inputs.force }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           if [ "$EVENT" = workflow_dispatch ]; then
@@ -64,6 +69,10 @@ jobs:
           if ! [[ "$tag" =~ ^(sha-[0-9a-f]{12}|main)$ ]]; then
             echo "invalid tag: $tag" >&2
             exit 1
+          fi
+          # Only a manual run with the checkbox ever sends `force`; automatic deploys never do.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$INPUT_FORCE" = true ]; then
+            tag="$tag force"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Prepare SSH
@@ -81,15 +90,21 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          # The server's authorized_keys forces deploy/deploy.sh; the tag is its only input.
+          # The server's authorized_keys forces deploy/deploy.sh; its input is `<tag>` or `<tag> force`.
           log="$(mktemp)"
           set +e
           ssh -i ~/.ssh/deploy_key \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o ServerAliveInterval=30 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             "$DEPLOY_USER@$DEPLOY_HOST" "$TAG" 2>&1 | tee "$log"
           status="${PIPESTATUS[0]}"
           set -e
+          if [ "$status" -eq 0 ]; then
+            skipped="$(sed -n 's/^deploy: уже выложен \(sha-[0-9a-f]\{12\}\) .*/\1/p' "$log" | head -n 1)"
+            if [ -n "$skipped" ]; then
+              echo "::notice::Пропущено: уже выложен более новый $skipped (или тот же). Откат или повтор: запустите вручную с галочкой «Принудительно»."
+            fi
+          fi
           if [ "$status" -ne 0 ]; then
             if grep -q 'Host key verification failed' "$log"; then
               echo "::error::Host key verification failed: проверьте секрет DEPLOY_KNOWN_HOSTS и что в нём то же имя или IP, что в DEPLOY_HOST. См. docs/DEPLOY.md, раздел 11, «Частые ошибки»."

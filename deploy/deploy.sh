@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Deploy one released version: deploy/deploy.sh <tag>   (tag: sha-<12 hex> or main).
-# Used by the GitHub workflow over SSH (forced command in authorized_keys, the tag arrives in
-# SSH_ORIGINAL_COMMAND) and by the owner by hand. Steps: lock, validate the tag, check out that
-# commit, pull images, back up + migrate when there are new migrations, up -d, health check,
+# Deploy one released version: deploy/deploy.sh <tag> [force]   (tag: sha-<12 hex> or main).
+# Used by the GitHub workflow over SSH (forced command in authorized_keys, the same words arrive
+# in SSH_ORIGINAL_COMMAND) and by the owner by hand. Deploys only go forward: a commit that is
+# already live or older than the live one is skipped (exit 0, nothing touched) unless the second
+# word is exactly `force` (manual rollback or redeploy). Steps: lock (waits for a running deploy),
+# validate the command, skip if not newer, check out that commit, pull images,
+# back up + migrate when there are new migrations, up -d, health check,
 # roll back to the previous good tag on failure. Migrations are never rolled back: keep them
 # compatible with the previous code (docs/DEPLOY.md).
 set -euo pipefail
@@ -12,6 +15,7 @@ DEPLOY_DIR="${DEPLOY_DIR:-$(dirname "$(dirname "$SELF")")}"
 STATE_DIR="${STATE_DIR:-$DEPLOY_DIR/.deploy-state}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 HEALTH_INTERVAL="${HEALTH_INTERVAL:-5}"
+LOCK_WAIT="${DEPLOY_LOCK_WAIT:-1000}"
 KEEP_VERSIONS=3
 IMAGES=(cinemate-app cinemate-scheduler cinemate-frontend)
 REGISTRY="${REGISTRY:-ghcr.io/bobrovpavel}"
@@ -70,14 +74,33 @@ prune_images() {
 }
 
 main() {
-    local tag="${1:-${SSH_ORIGINAL_COMMAND:-}}"
+    local tag force=""
+    if [ "$#" -gt 0 ]; then
+        [ "$#" -le 2 ] || die "invalid command (expected <tag> or <tag> force)"
+        tag="$1"
+        force="${2:-}"
+        [ "$#" -lt 2 ] || [ "$force" = force ] || die "invalid command (expected <tag> or <tag> force)"
+    else
+        local cmd="${SSH_ORIGINAL_COMMAND:-}"
+        if [[ "$cmd" =~ ^([^\ ]+)(\ force)?$ ]]; then
+            tag="${BASH_REMATCH[1]}"
+            force="${BASH_REMATCH[2]# }"
+        else
+            die "invalid command (expected <tag> or <tag> force)"
+        fi
+    fi
     if [[ ! "$tag" =~ ^(sha-[0-9a-f]{12}|main)$ ]]; then
         die "invalid tag (expected sha-<12 hex> or main)"
     fi
 
     mkdir -p "$STATE_DIR"
     exec 9> "$STATE_DIR/deploy.lock"
-    flock -n 9 || die "another deploy is running"
+    # Deploys queue here, so every one reaches the server and the forward-only check below
+    # drops the stale ones; the newest commit always ends up live.
+    if ! flock -n 9; then
+        log "waiting for another deploy (up to ${LOCK_WAIT}s)"
+        flock -w "$LOCK_WAIT" 9 || die "another deploy is still running after ${LOCK_WAIT}s"
+    fi
 
     cd "$DEPLOY_DIR"
     git fetch --quiet origin main || die "git fetch failed"
@@ -94,6 +117,14 @@ main() {
     prev_commit=""
     if [ -s "$STATE_DIR/current" ]; then
         read -r prev_tag prev_commit < "$STATE_DIR/current"
+    fi
+
+    # Forward only: what is live is the last verified deploy (state), else the checkout.
+    local live="${prev_commit:-$old_commit}"
+    if [ "$force" != force ] && git cat-file -e "$live^{commit}" 2> /dev/null &&
+        git merge-base --is-ancestor "$new_commit" "$live"; then
+        log "уже выложен sha-${live:0:12} (новее или тот же), пропускаю"
+        return 0
     fi
 
     # Only the tracked files move; .env, data/ and backups/ are untouched (no git clean).
