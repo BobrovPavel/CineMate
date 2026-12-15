@@ -458,3 +458,38 @@ export function postWatchlist(
 export function deleteWatchlist(movieId: number): Promise<WriteResult> {
   return apiFetch(`/api/watchlist/${movieId}`, { method: "DELETE" });
 }
+
+export type ImportSource = "imdb" | "letterboxd";
+export type ImportUnmatchedReason = "not_found" | "ambiguous" | "no_year" | "tmdb_error";
+
+export type ImportJob = {
+  id: number;
+  source: ImportSource;
+  status: "pending" | "running" | "done" | "failed";
+  total: number;
+  processed: number;
+  found: number;
+  not_found: number;
+  imported: number;
+  already_rated: number;
+  unmatched: { title: string | null; year: number | null; reason: ImportUnmatchedReason }[];
+  error: string | null;
+};
+
+/** The file goes as the request body; the server matches it in the background (`202`). */
+export async function uploadImport(file: File, source: ImportSource): Promise<ImportJob> {
+  const response = await fetch(`${API_URL}/api/import?source=${source}`, {
+    method: "POST",
+    body: file,
+    headers: { "Content-Type": "application/octet-stream" },
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, `Импорт завершился ошибкой ${response.status}`);
+  }
+  return (await response.json()) as ImportJob;
+}
+
+export function fetchImportJob(id: number): Promise<ImportJob> {
+  return apiFetch(`/api/import/${id}`);
+}

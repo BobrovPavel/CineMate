@@ -2,6 +2,7 @@
 
 import { markVisitShown } from "@/lib/useSavePrompt";
 import { Heart, Undo2, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
@@ -379,6 +380,12 @@ function Onboarding() {
             </div>
           </>
         )}
+        <Link
+          href="/import"
+          className="mt-auto self-center text-center text-small text-accent underline underline-offset-2"
+        >
+          {t("import.link")}
+        </Link>
       </main>
     </div>
   );
