@@ -73,12 +73,31 @@ def _fake_pg_tools(directory: Path, dump: str, restore_ok: bool) -> None:
     pg_restore = directory / "pg_restore"
     pg_restore.write_text(f"#!/usr/bin/env bash\nexit {0 if restore_ok else 1}\n")
     cinemate = directory / "cinemate"
-    cinemate.write_text('#!/usr/bin/env bash\necho "rotate $*"\n')
-    for tool in (pg_dump, pg_restore, cinemate):
+    cinemate.write_text(
+        '#!/usr/bin/env bash\necho "rotate $*"\n'
+        '[ "$1" = upload-backup ] && { [ -n "${FAKE_UPLOAD_FAIL:-}" ] && exit 1; '
+        'cp "$3" "$(dirname "$3")/uploaded.copy"; }\nexit 0\n'
+    )
+    age = directory / "age"
+    age.write_text(
+        '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do case "$1" in -o) out="$2";; -r) rcpt="$2";; '
+        'esac; shift; done\n[ -n "${FAKE_AGE_FAIL:-}" ] && exit 1\n'
+        'printf "age:%s" "$rcpt" > "$out"\n'
+    )
+    for tool in (pg_dump, pg_restore, cinemate, age):
         tool.chmod(0o755)
 
 
-def _run_backup(tmp_path, dump="PGDMP", restore_ok=True):
+OFFSITE_ENV = {
+    "BACKUP_S3_ENDPOINT": "https://x.r2.cloudflarestorage.com",
+    "BACKUP_S3_BUCKET": "cinemate-backups",
+    "BACKUP_S3_ACCESS_KEY_ID": "id",
+    "BACKUP_S3_SECRET_ACCESS_KEY": "secret",
+    "BACKUP_AGE_RECIPIENT": "age1pub",
+}
+
+
+def _run_backup(tmp_path, dump="PGDMP", restore_ok=True, extra_env=None):
     if shutil.which("bash") is None:
         pytest.skip("bash is not installed")
     tools = tmp_path / "bin"
@@ -90,6 +109,8 @@ def _run_backup(tmp_path, dump="PGDMP", restore_ok=True):
         "PATH": f"{tools}:{os.environ['PATH']}",
         "DATABASE_URL": "postgresql+psycopg://u:p@db:5432/cinemate",
         "BACKUP_DIR": str(backups),
+        **{name: "" for name in OFFSITE_ENV},
+        **(extra_env or {}),
     }
     result = subprocess.run(["bash", str(BACKUP_SH)], env=env, capture_output=True, text=True)
     return result, backups
@@ -118,6 +139,57 @@ def test_backup_script_rejects_unreadable_dump(tmp_path):
     assert result.returncode != 0
     assert "pg_restore --list" in result.stderr
     assert not list(backups.glob("*cinemate-*"))
+
+
+def test_backup_without_offsite_settings_skips_upload(tmp_path):
+    result, backups = _run_backup(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "offsite upload skipped" in result.stdout
+    assert "upload-backup" not in result.stdout
+    assert not (backups / "uploaded.copy").exists()
+
+
+def test_backup_uploads_encrypted_dump_after_check(tmp_path):
+    result, backups = _run_backup(tmp_path, extra_env=OFFSITE_ENV)
+    assert result.returncode == 0, result.stderr
+    assert "offsite upload OK" in result.stdout
+    assert (backups / "uploaded.copy").read_text() == "age:age1pub"  # encrypted, not PGDMP
+    assert not list(backups.glob("*.age*"))
+    assert len(list(backups.glob("cinemate-*.dump"))) == 1
+    assert result.stdout.index("backup OK") < result.stdout.index("upload-backup --file")
+
+
+@pytest.mark.parametrize("bad", [{"dump": ""}, {"restore_ok": False}])
+def test_backup_does_not_upload_unchecked_dump(tmp_path, bad):
+    result, backups = _run_backup(tmp_path, extra_env=OFFSITE_ENV, **bad)
+    assert result.returncode != 0
+    assert "upload-backup" not in result.stdout
+    assert not (backups / "uploaded.copy").exists()
+
+
+def test_backup_upload_failure_keeps_local_dump_and_fails(tmp_path):
+    result, backups = _run_backup(tmp_path, extra_env={**OFFSITE_ENV, "FAKE_UPLOAD_FAIL": "1"})
+    assert result.returncode != 0
+    assert "offsite upload FAILED" in result.stderr
+    dumps = list(backups.glob("cinemate-*.dump"))
+    assert len(dumps) == 1 and dumps[0].read_text() == "PGDMP"
+    assert not list(backups.glob("*.age*"))
+
+
+def test_backup_without_public_key_does_not_upload(tmp_path):
+    env = {**OFFSITE_ENV, "BACKUP_AGE_RECIPIENT": ""}
+    result, backups = _run_backup(tmp_path, extra_env=env)
+    assert result.returncode != 0
+    assert "BACKUP_AGE_RECIPIENT" in result.stderr
+    assert "upload-backup" not in result.stdout
+    assert len(list(backups.glob("cinemate-*.dump"))) == 1
+
+
+def test_backup_encryption_failure_fails_without_upload(tmp_path):
+    result, backups = _run_backup(tmp_path, extra_env={**OFFSITE_ENV, "FAKE_AGE_FAIL": "1"})
+    assert result.returncode != 0
+    assert "upload-backup" not in result.stdout
+    assert len(list(backups.glob("cinemate-*.dump"))) == 1
 
 
 def _prod_compose_config(*args: str) -> str:
