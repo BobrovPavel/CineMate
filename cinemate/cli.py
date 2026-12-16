@@ -736,6 +736,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=4,
         help="newest Sunday dumps to keep (default 4)",
     )
+    ub = sub.add_parser(
+        "upload-backup",
+        help="upload an encrypted dump (cinemate-YYYYMMDD.dump.age) to S3-compatible storage "
+        "and rotate the copies there; settings from env BACKUP_S3_* and BACKUP_AGE_RECIPIENT",
+    )
+    ub.add_argument("--file", type=Path, required=True, help="the .dump.age file to upload")
     sv = sub.add_parser("serve", help="run the web API")
     sv.add_argument("--host", default="127.0.0.1", help="bind address (default: %(default)s)")
     sv.add_argument("--port", type=int, default=8000, help="bind port (default: %(default)s)")
@@ -788,6 +794,19 @@ def _run_rotate_backups(args: argparse.Namespace) -> int:
     for path in removed:
         print(f"removed {path.name}")
     print(f"rotate-backups: removed {len(removed)} old dump(s) from {args.dir}")
+    return 0
+
+
+def _run_upload_backup(args: argparse.Namespace) -> int:
+    from cinemate.offsite import OffsiteConfig, OffsiteError, make_client, upload_and_rotate
+
+    try:
+        config = OffsiteConfig.from_env()
+        removed = upload_and_rotate(args.file, make_client(config), config.bucket)
+    except OffsiteError as exc:
+        print(f"cinemate upload-backup: error: {exc}", file=sys.stderr)
+        return 1
+    print(f"upload-backup: uploaded {args.file.name}, removed {len(removed)} old copy(ies)")
     return 0
 
 
@@ -1477,6 +1496,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_sync_catalog(args)
     if args.command == "migrate":
         return _run_migrate(args)
+    if args.command == "upload-backup":
+        return _run_upload_backup(args)
     if args.command == "rotate-backups":
         return _run_rotate_backups(args)
     if args.command == "serve":

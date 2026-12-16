@@ -23,6 +23,9 @@ cinemate = "cinemate.cli:main"
 postgres = [
     "psycopg[binary]>=3.2",
 ]
+offsite = [
+    "boto3>=1.34",
+]
 dev = [
     "httpx>=0.27",
     "psycopg[binary]>=3.2",

@@ -35,7 +35,7 @@ RUN set -eux; \
     echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
         > /etc/apt/sources.list.d/pgdg.list; \
     apt-get update; \
-    apt-get install -y --no-install-recommends postgresql-client-16; \
+    apt-get install -y --no-install-recommends postgresql-client-16 age; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
         amd64) sha="$SUPERCRONIC_SHA256_AMD64" ;; \
@@ -48,6 +48,7 @@ RUN set -eux; \
     chmod 0755 /usr/local/bin/supercronic; \
     apt-get purge -y --auto-remove gnupg; \
     rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir ".[offsite]"
 USER cinemate
 
 # Keep this stage last: a plain `docker build .` (the api and app services) builds the app image.

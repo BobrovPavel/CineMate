@@ -396,12 +396,58 @@ $DC exec scheduler flock -n /tmp/import-imdb-ratings.lock cinemate import-imdb-r
    `$DC run --rm app migrate`.
 5. Запустите всё и проверьте: `$DC up -d`, затем `$DC ps` и `https://ДОМЕН/api/health`.
 
-**Копии вне сервера.** Диск сервера — единственное место, где лежат копии: регулярно забирайте
-их на домашний компьютер, например (PowerShell):
-```powershell
-scp -i $HOME\.ssh\cinemate -r ubuntu@IP:~/CineMate/backups .\cinemate-backups
+**Копии вне сервера (Cloudflare R2, шифрование age).** После успешной ночной копии
+`deploy/backup.sh` шифрует дамп **открытым** ключом `age`, загружает файл
+`cinemate-ГГГГММДД.dump.age` в бакет R2 и удаляет лишние: в облаке остаётся не больше 7
+ежедневных, 4 воскресных и 3 месячных (самая новая за месяц) копии, то есть до 14 файлов. Один
+файл ≈ размер дампа (около 200 МБ, age не сжимает), всего ≈ 2,8 ГБ из бесплатных 10 ГБ. Если
+выгрузка не удалась, локальная копия остаётся, скрипт завершается с кодом ≠ 0, причина — в логе
+(`offsite upload FAILED`). Если ни одна из переменных ниже не задана, выгрузка пропускается
+(`offsite upload skipped`). Если задана часть, или нет `BACKUP_AGE_RECIPIENT`, это ошибка:
+без шифрования ничего не уходит с сервера.
+
+*Настройка R2:*
+1. Cloudflare → R2 → Create bucket, например `cinemate-backups`.
+2. R2 → Manage API tokens → Create API token, права **Object Read & Write**, только на этот
+   бакет. Сохраните Access Key ID и Secret Access Key.
+3. Адрес S3: `https://<ID аккаунта>.r2.cloudflarestorage.com` (ID виден в R2 → Overview).
+4. Ключ шифрования создайте **на своём компьютере** (не на сервере): `age-keygen -o cinemate-backup.key`.
+   Строка `# public key: age1...` в выводе — открытый ключ. Файл `cinemate-backup.key` — закрытый:
+   храните его в менеджере паролей и ещё в одном месте вне сервера. Потеряете ключ, копии не
+   открыть; попадёт ключ к другому, он прочитает все копии.
+5. В `.env` на сервере:
+   ```
+   BACKUP_S3_ENDPOINT=https://<ID аккаунта>.r2.cloudflarestorage.com
+   BACKUP_S3_BUCKET=cinemate-backups
+   BACKUP_S3_ACCESS_KEY_ID=...
+   BACKUP_S3_SECRET_ACCESS_KEY=...
+   BACKUP_AGE_RECIPIENT=age1...
+   ```
+6. Пересоберите и перезапустите планировщик, затем запустите копию вручную и проверьте:
+   ```bash
+   $DC build scheduler && $DC up -d scheduler
+   $DC exec scheduler flock -n /tmp/backup.lock bash /app/deploy/backup.sh
+   $DC logs --tail 20 scheduler | grep -E "backup OK|offsite upload"
+   ```
+   В бакете должен появиться `cinemate-ГГГГММДД.dump.age`.
+
+*Скачать, расшифровать и восстановить копию вручную* (на своём компьютере, нужны `age` и
+клиент PostgreSQL; закрытый ключ `cinemate-backup.key` лежит у вас):
+```bash
+# 1. скачать файл из бакета (через панель Cloudflare или aws-cli)
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_DEFAULT_REGION=auto
+aws s3 cp s3://cinemate-backups/cinemate-20261216.dump.age . \
+    --endpoint-url https://<ID аккаунта>.r2.cloudflarestorage.com
+# 2. расшифровать
+age -d -i cinemate-backup.key -o cinemate-20261216.dump cinemate-20261216.dump.age
+# 3. проверить, что дамп читается
+pg_restore --list cinemate-20261216.dump > /dev/null && echo OK
+# 4. восстановить в пустую базу (для боевой БД: остановите api/scheduler, как выше)
+createdb -U postgres cinemate_restore
+pg_restore -U postgres -d cinemate_restore --no-owner cinemate-20261216.dump
 ```
-или настройте выгрузку в Oracle Object Storage (в рамках этой инструкции не описана).
+Для боевого сервера после шага 2 продолжайте с пункта 3 списка «Восстановление БД из копии»
+(`$DC cp` файла в контейнер БД и `pg_restore --clean --if-exists`).
 
 ## 11. Автоматическая выкладка
 
