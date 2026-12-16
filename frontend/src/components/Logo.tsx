@@ -21,7 +21,7 @@ export function LogoMark({ height = 28, className = "" }: { height?: number; cla
 /** Full logo for the header: mark + "Cine" + accent "Mate". The accessible name comes from
  *  the surrounding link (aria-label); the pictures are decorative. */
 export function Logo({ height = 30 }: { height?: number }) {
-  const width = Math.round((height * 760) / 180);
+  const width = Math.round((height * 870) / 180);
   const common = {
     alt: "",
     "aria-hidden": true as const,
