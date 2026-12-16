@@ -69,6 +69,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://cinemate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cinemate
       TMDB_API_KEY: ${TMDB_API_KEY:-}
+      KINOPOISK_SYNC: ${KINOPOISK_SYNC:-}
+      KINOPOISK_DELAY: ${KINOPOISK_DELAY:-}
     volumes:
       - ./data:/app/data
 

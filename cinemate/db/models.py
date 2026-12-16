@@ -430,3 +430,29 @@ class CatalogSync(Base):
 
     tmdb_type: Mapped[str] = mapped_column(String(8), primary_key=True)
     changes_synced_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KinopoiskSyncRun(Base):
+    """One run of ``sync-kinopoisk-ratings``: where it stopped and what it counted."""
+
+    __tablename__ = "kinopoisk_sync_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'done', 'stopped', 'failed')", name="ck_kinopoisk_sync_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16), default="running")
+    last_page: Mapped[int] = mapped_column(Integer, default=0)
+    pages: Mapped[int] = mapped_column(Integer, default=0)
+    seen: Mapped[int] = mapped_column(Integer, default=0)
+    without_rating: Mapped[int] = mapped_column(Integer, default=0)
+    matched: Mapped[int] = mapped_column(Integer, default=0)
+    updated: Mapped[int] = mapped_column(Integer, default=0)
+    unmatched: Mapped[int] = mapped_column(Integer, default=0)
+    ambiguous: Mapped[int] = mapped_column(Integer, default=0)
+    conflicts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)

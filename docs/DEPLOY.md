@@ -343,7 +343,8 @@ $DC logs --tail 100 caddy
 | ежедневно 02:00         | резервная копия БД (`deploy/backup.sh`)                         |
 | ежедневно 03:00         | `cinemate sync-catalog --changes --workers 8 --rps 30`          |
 | воскресенье 04:00       | `cinemate enrich-movies --workers 8 --rps 30`                   |
-| воскресенье 05:00       | `cinemate import-imdb-ratings`                                  |
+| воскресенье 05:00       | `cinemate import-imdb-ratings`, затем `cinemate sync-kinopoisk-ratings` |
+| пн–сб 06:00             | `cinemate sync-kinopoisk-ratings --resume-only`                 |
 
 Если предыдущий запуск той же команды ещё идёт, новый пропускается (`flock`). Файл
 `deploy/crontab` подключён к контейнеру как том: после правки достаточно `$DC restart scheduler`.
@@ -370,7 +371,30 @@ $DC exec scheduler flock -n /tmp/backup.lock bash /app/deploy/backup.sh
 $DC exec scheduler flock -n /tmp/sync-catalog.lock cinemate sync-catalog --changes --workers 8 --rps 30
 $DC exec scheduler flock -n /tmp/enrich-movies.lock cinemate enrich-movies --workers 8 --rps 30
 $DC exec scheduler flock -n /tmp/import-imdb-ratings.lock cinemate import-imdb-ratings
+$DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-ratings --resume-only
 ```
+
+**Рейтинги Кинопоиска.** Еженедельный прогон идёт в воскресенье сразу после IMDb, в той же
+строке `crontab`, а ежедневный запуск с `--resume-only` (пн–сб 06:00) доделывает прогон,
+остановленный капчей, блокировкой или выкладкой. Обе строки под одним замком
+`/tmp/kinopoisk-ratings.lock`, поэтому не накладываются. Полный прогон занимает около 2–3,5 часа
+и примерно 150 МБ сжатого трафика; правила сбора — в README, раздел `sync-kinopoisk-ratings`.
+
+- *Включить сбор.* По умолчанию он выключен. Один раз проверьте на сервере:
+  ```bash
+  echo 'KINOPOISK_SYNC=on' >> .env
+  $DC --profile tools run --rm app sync-kinopoisk-ratings --dry-run --max-pages 3
+  ```
+  Команда печатает сводку; большая часть фильмов должна быть сопоставлена. Затем пересоздайте
+  планировщик, чтобы он увидел переменную: `$DC up -d scheduler`. Необязательно `KINOPOISK_DELAY`
+  (секунды между запросами, не меньше 2, по умолчанию 4).
+- *Состояние.* Таблица `kinopoisk_sync_runs`: `status` (`running`, `done`, `stopped`, `failed`),
+  `last_page`, счётчики и `error`. Код выхода 3 (капча, SSO, блокировка, сеть) — прогон остановлен
+  и продолжится на следующий день; 4 — изменилась вёрстка Кинопоиска, нужна правка разбора.
+- *Если капча или SSO повторяются каждую неделю*, выключите сбор — уберите `KINOPOISK_SYNC`
+  из `.env` (или поставьте любое значение, кроме `on`) и пересоздайте планировщик
+  (`$DC up -d scheduler`) — и вернитесь к CSV владельца (`import-ratings-csv`, колонка
+  `kp_rating`, только локально).
 
 **Резервные копии.** `deploy/backup.sh` делает `pg_dump -Fc` в `./backups/cinemate-ГГГГММДД.dump`,
 проверяет, что файл не пустой и читается `pg_restore --list` (иначе завершается с ошибкой и
