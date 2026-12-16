@@ -1,7 +1,5 @@
 """Idempotent import of an external ratings CSV (1-10 scale) into the database."""
 
-import re
-from collections import defaultdict
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,13 +11,13 @@ from cinemate.binarize import Binarizer
 from cinemate.db.catalog import CatalogConflict, find_movie, import_from_tmdb, link, merge_movies
 from cinemate.db.external_ratings import upsert_external_ratings
 from cinemate.db.features import has_genres, set_legacy_genres
+from cinemate.db.match import normalize_title, title_year_index
 from cinemate.db.models import Movie, MovieExternalId, Rating, TmdbLookup, User
 from cinemate.db.popularity import update_popularity
 from cinemate.ratings_csv import CsvRow, movie_key, read_rows
 from cinemate.tmdb import TmdbClient, TmdbSearchItem
 from cinemate.wikidata import WikidataEntry
 
-_NON_WORD = re.compile(r"[\W_]+")
 _SEARCH_TYPES = {
     "film": "movie",
     "video": "movie",
@@ -47,11 +45,6 @@ class RatingsImportStats:
     merged_by_wikidata: int = 0
     unresolved: int = 0
     conflicts: int = 0
-
-
-def normalize_title(title: str) -> str:
-    """Casefold, drop punctuation and collapse whitespace."""
-    return _NON_WORD.sub(" ", title.casefold()).strip()
 
 
 def import_ratings_csv(
@@ -99,16 +92,8 @@ def import_ratings_csv(
             )
         )
     )
-    index: dict[tuple[str, int], set[int]] = defaultdict(set)
-    known: set[int] = set()  # ids of indexed movies; dropped (merged) ones are removed
-    titles = select(Movie.id, Movie.title, Movie.original_title, Movie.year)
-    for movie_id, title, original_title, year in session.execute(
-        titles.where(Movie.year.is_not(None))
-    ):
-        known.add(movie_id)
-        for name in (title, original_title):
-            if name:
-                index[(normalize_title(name), year)].add(movie_id)
+    index = title_year_index(session)
+    known: set[int] = set().union(*index.values())  # ids of indexed movies; merged ones dropped
 
     lookup = _Lookup(session, client if use_tmdb else None)
     counts = {

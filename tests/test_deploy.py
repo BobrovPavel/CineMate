@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -16,12 +17,31 @@ BACKUP_SH = ROOT / "deploy" / "backup.sh"
 
 
 def _jobs():
+    """``(schedule, command)`` for every command of every line; ``a; b`` gives two commands."""
     jobs = []
     for line in CRONTAB.read_text().splitlines():
         if line.strip() and not line.startswith("#"):
             fields = line.split(None, 5)
-            jobs.append((" ".join(fields[:5]), shlex.split(fields[5])))
+            lexer = shlex.shlex(fields[5], posix=True, punctuation_chars=";")
+            lexer.whitespace_split = True
+            command: list[str] = []
+            for token in [*lexer, ";"]:
+                if token == ";":
+                    jobs.append((" ".join(fields[:5]), command))
+                    command = []
+                else:
+                    command.append(token)
     return jobs
+
+
+def test_crontab_line_with_semicolon_is_split_into_commands():
+    lines = [
+        (when, cmd[3:])
+        for when, cmd in _jobs()
+        if cmd[3:5] in (["cinemate", "import-imdb-ratings"], ["cinemate", "sync-kinopoisk-ratings"])
+    ]
+    assert ("0 5 * * 0", ["cinemate", "import-imdb-ratings"]) in lines
+    assert ("0 5 * * 0", ["cinemate", "sync-kinopoisk-ratings"]) in lines
 
 
 def test_crontab_schedule():
@@ -32,7 +52,18 @@ def test_crontab_schedule():
     )
     assert schedule[("cinemate", "enrich-movies", "--workers", "8", "--rps", "30")] == "0 4 * * 0"
     assert schedule[("cinemate", "import-imdb-ratings")] == "0 5 * * 0"
-    assert len(schedule) == 4
+    assert schedule[("cinemate", "sync-kinopoisk-ratings")] == "0 5 * * 0"
+    assert schedule[("cinemate", "sync-kinopoisk-ratings", "--resume-only")] == "0 6 * * 1-6"
+    assert len(schedule) == 6
+
+
+def test_kinopoisk_runs_after_imdb_in_one_line_and_share_one_lock():
+    text = CRONTAB.read_text()
+    sunday = next(line for line in text.splitlines() if line.startswith("0 5 * * 0"))
+    assert sunday.index("import-imdb-ratings") < sunday.index("sync-kinopoisk-ratings")
+    assert "; flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-ratings" in sunday
+    locks = {c[2] for _w, c in _jobs() if "sync-kinopoisk-ratings" in c}
+    assert locks == {"/tmp/kinopoisk-ratings.lock"}
 
 
 def test_crontab_jobs_are_locked_and_valid():
@@ -755,3 +786,30 @@ def test_prune_keeps_three_distinct_versions(deploy_env):
         t in c for c in removed for t in (env.new_tag, "sha-cccccccccccc", "sha-bbbbbbbbbbbb")
     )
     assert not any(":main" in c for c in removed)
+
+
+def _service_block(path: Path, name: str) -> str:
+    text = path.read_text()
+    start = text.index(f"\n  {name}:\n")
+    rest = text[start + 1 :]
+    following = re.search(r"^  \S", rest[len(name) + 4 :], re.MULTILINE)
+    return rest[: len(name) + 4 + following.start()] if following else rest
+
+
+@pytest.mark.parametrize(
+    ("compose", "service"),
+    [("docker-compose.prod.yml", "scheduler"), ("docker-compose.yml", "app")],
+)
+def test_kinopoisk_variables_reach_the_service(compose, service):
+    block = _service_block(ROOT / compose, service)
+    assert "KINOPOISK_SYNC: ${KINOPOISK_SYNC:-}" in block
+    assert "KINOPOISK_DELAY: ${KINOPOISK_DELAY:-}" in block
+
+
+def test_env_example_lists_the_kinopoisk_variables():
+    names = {
+        line.split("=")[0]
+        for line in (ROOT / ".env.example").read_text().splitlines()
+        if "=" in line
+    }
+    assert {"KINOPOISK_SYNC", "KINOPOISK_DELAY"} <= names

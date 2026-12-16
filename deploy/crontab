@@ -7,5 +7,9 @@
 0 3 * * * flock -n /tmp/sync-catalog.lock cinemate sync-catalog --changes --workers 8 --rps 30
 # Sundays 04:00 - refresh TMDB movie data
 0 4 * * 0 flock -n /tmp/enrich-movies.lock cinemate enrich-movies --workers 8 --rps 30
-# Sundays 05:00 - IMDb ratings
-0 5 * * 0 flock -n /tmp/import-imdb-ratings.lock cinemate import-imdb-ratings
+# Sundays 05:00 - IMDb ratings, then Kinopoisk ratings in the same line (two long commands
+# must not write to the database at once; an IMDb error does not cancel the Kinopoisk run).
+# Off unless KINOPOISK_SYNC=on (docs/DEPLOY.md, section 10).
+0 5 * * 0 flock -n /tmp/import-imdb-ratings.lock cinemate import-imdb-ratings; flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-ratings
+# Monday-Saturday 06:00 - continue a Kinopoisk run stopped by a captcha or a deploy (same lock)
+0 6 * * 1-6 flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-ratings --resume-only

@@ -2,6 +2,7 @@ import argparse
 import csv
 import os
 import sys
+import time
 import urllib.error
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
@@ -35,6 +36,7 @@ from cinemate.db.external_ratings import (
     import_imdb_ratings,
 )
 from cinemate.db.importer import import_movielens
+from cinemate.db.kinopoisk_sync import DEFAULT_MAX_PAGES, sync_kinopoisk_ratings
 from cinemate.db.migrations import (
     SchemaNotMigratedError,
     current_revision,
@@ -42,6 +44,7 @@ from cinemate.db.migrations import (
     stamp_head,
     upgrade_head,
 )
+from cinemate.db.models import KinopoiskSyncRun
 from cinemate.db.ratings_import import import_ratings_csv
 from cinemate.db.session import create_all, make_engine
 from cinemate.db.sync_catalog import DEFAULT_EXPORT_DIR, CatalogSyncError, sync_catalog
@@ -61,6 +64,7 @@ from cinemate.evaluation.runner import (
 )
 from cinemate.evaluation.summary import describe_ratings, format_summary
 from cinemate.evaluation.tune import format_tune_table, tune
+from cinemate.kinopoisk import DEFAULT_DELAY, MIN_DELAY, KinopoiskClient
 from cinemate.movielens import Rating, iter_ratings, parse_ratings
 from cinemate.ratings_csv import CSV_MIN_RATINGS, load_ratings
 from cinemate.recommender.taste import MovieFeatures
@@ -595,6 +599,35 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"a local title.ratings.tsv.gz (default: download to {DEFAULT_IMDB_DIR}, once a day)",
     )
+    sk = sub.add_parser(
+        "sync-kinopoisk-ratings",
+        help="collect Kinopoisk ratings and vote counts for the catalog (off unless "
+        "KINOPOISK_SYNC=on)",
+    )
+    sk.add_argument("--database-url", default=None, help=_DATABASE_URL_HELP)
+    sk.add_argument(
+        "--max-pages",
+        type=_positive_int,
+        default=DEFAULT_MAX_PAGES,
+        help="most list pages in one run (default: %(default)s)",
+    )
+    sk.add_argument(
+        "--delay",
+        type=float,
+        default=None,
+        help="seconds between requests, at least 2 (default: env KINOPOISK_DELAY, else 4)",
+    )
+    sk.add_argument(
+        "--restart", action="store_true", help="always start a new run from the first page"
+    )
+    sk.add_argument(
+        "--resume-only",
+        action="store_true",
+        help="only continue an unfinished run started less than 7 days ago",
+    )
+    sk.add_argument(
+        "--dry-run", action="store_true", help="parse and match, write nothing (not the run log)"
+    )
     en = sub.add_parser("enrich-movies", help="fetch movie metadata from TMDB into the database")
     en.add_argument(
         "--database-url",
@@ -1025,6 +1058,79 @@ def _run_import_imdb_ratings(args: argparse.Namespace) -> int:
         session.commit()
     print(f"rows in dataset: {stats.rows}, matched: {stats.matched}, updated: {stats.updated}")
     return 0
+
+
+def _kinopoisk_delay(args: argparse.Namespace) -> float:
+    """``--delay`` > env ``KINOPOISK_DELAY`` > 4 seconds; ``ValueError`` if unusable."""
+    raw = args.delay if args.delay is not None else os.environ.get("KINOPOISK_DELAY") or None
+    try:
+        delay = float(raw) if raw is not None else DEFAULT_DELAY
+    except ValueError:
+        raise ValueError("KINOPOISK_DELAY is not a number") from None
+    if not delay >= MIN_DELAY:
+        raise ValueError(f"the delay must be at least {MIN_DELAY:g} seconds")
+    return delay
+
+
+def _run_sync_kinopoisk(args: argparse.Namespace) -> int:
+    command = "cinemate sync-kinopoisk-ratings"
+    if args.restart and args.resume_only:
+        print(f"{command}: error: --restart and --resume-only exclude each other", file=sys.stderr)
+        return 2
+    if os.environ.get("KINOPOISK_SYNC", "").strip().lower() != "on":
+        print("сбор рейтингов Кинопоиска выключен (KINOPOISK_SYNC)")
+        return 0
+    try:
+        delay = _kinopoisk_delay(args)
+    except ValueError as exc:
+        print(f"{command}: error: {exc}", file=sys.stderr)
+        return 2
+    wikidata = None
+    if WIKIDATA_PATH.exists():
+        try:
+            wikidata = load_mapping(WIKIDATA_PATH)
+        except (OSError, ValueError, csv.Error) as exc:
+            reason = exc.strerror if isinstance(exc, OSError) else exc
+            print(f"{command}: error: cannot read {WIKIDATA_PATH}: {reason}", file=sys.stderr)
+            return 2
+    engine = _open_engine(args)
+    if engine is None:
+        return 2
+    started = time.monotonic()
+    first_page: list[int] = []  # last_page before this invocation's first page
+
+    def progress(run: KinopoiskSyncRun) -> None:
+        first_page.append(run.last_page - 1) if not first_page else None
+        done = run.last_page - first_page[0]
+        pages_per_min = done / max((time.monotonic() - started) / 60, 1e-9)
+        print(
+            f"page {run.last_page}: seen {run.seen}, matched {run.matched}, "
+            f"updated {run.updated}, {pages_per_min:.1f} pages/min",
+            flush=True,
+        )
+
+    with Session(engine) as session:
+        outcome = sync_kinopoisk_ratings(
+            session,
+            KinopoiskClient(delay=delay),
+            max_pages=args.max_pages,
+            restart=args.restart,
+            resume_only=args.resume_only,
+            dry_run=args.dry_run,
+            wikidata=wikidata,
+            progress=progress,
+        )
+        run = outcome.run
+        if run is not None:  # read inside the session: the run row expires after a commit
+            print(
+                f"run {'(dry run) ' if args.dry_run else ''}pages: {run.pages}, last page: "
+                f"{run.last_page}, cards seen: {run.seen}, without rating: {run.without_rating}, "
+                f"matched: {run.matched}, updated: {run.updated}, unmatched: {run.unmatched}, "
+                f"ambiguous: {run.ambiguous}, conflicts: {run.conflicts}"
+            )
+    if outcome.message:
+        print(outcome.message, file=sys.stderr if outcome.exit_code else sys.stdout)
+    return outcome.exit_code
 
 
 def _run_enrich(args: argparse.Namespace) -> int:
@@ -1482,6 +1588,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_import(args)
     if args.command == "import-ratings-csv":
         return _run_import_ratings_csv(args)
+    if args.command == "sync-kinopoisk-ratings":
+        return _run_sync_kinopoisk(args)
     if args.command == "import-imdb-ratings":
         return _run_import_imdb_ratings(args)
     if args.command == "fetch-wikidata-kinopoisk":
