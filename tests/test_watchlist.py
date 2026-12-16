@@ -234,3 +234,11 @@ def test_unhidden_movie_returns_to_recommendations(client):
     assert 1 not in feed_ids()
     client.delete("/api/seen/1")
     assert 1 in feed_ids()
+
+
+def test_watched_list_leaves_out_rated_movies(client):
+    _mark(client, 1, "watched")
+    _mark(client, 2, "watched")
+    client.post("/api/ratings", json={"movie_id": 1, "value": 1})
+    watched = client.get("/api/marks", params={"type": "watched"}).json()
+    assert [i["movie_id"] for i in watched] == [2]
