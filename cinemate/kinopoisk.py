@@ -9,6 +9,7 @@ blocking and network trouble (the run may continue later), 4 for a changed page 
 
 import contextlib
 import gzip
+import http.client
 import http.cookiejar
 import random
 import re
@@ -343,7 +344,7 @@ class KinopoiskClient:
         self._pause()
         try:
             return self._transport(url, self._headers)
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             return Response(NETWORK_ERROR, url, type(exc).__name__)  # network trouble, retried
         finally:
             self._last_request = self._monotonic()

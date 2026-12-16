@@ -1074,12 +1074,12 @@ def _kinopoisk_delay(args: argparse.Namespace) -> float:
 
 def _run_sync_kinopoisk(args: argparse.Namespace) -> int:
     command = "cinemate sync-kinopoisk-ratings"
-    if os.environ.get("KINOPOISK_SYNC", "").strip().lower() != "on":
-        print("сбор рейтингов Кинопоиска выключен (KINOPOISK_SYNC)")
-        return 0
     if args.restart and args.resume_only:
         print(f"{command}: error: --restart and --resume-only exclude each other", file=sys.stderr)
         return 2
+    if os.environ.get("KINOPOISK_SYNC", "").strip().lower() != "on":
+        print("сбор рейтингов Кинопоиска выключен (KINOPOISK_SYNC)")
+        return 0
     try:
         delay = _kinopoisk_delay(args)
     except ValueError as exc:
@@ -1097,9 +1097,12 @@ def _run_sync_kinopoisk(args: argparse.Namespace) -> int:
     if engine is None:
         return 2
     started = time.monotonic()
+    first_page: list[int] = []  # last_page before this invocation's first page
 
     def progress(run: KinopoiskSyncRun) -> None:
-        pages_per_min = run.pages / max((time.monotonic() - started) / 60, 1e-9)
+        first_page.append(run.last_page - 1) if not first_page else None
+        done = run.last_page - first_page[0]
+        pages_per_min = done / max((time.monotonic() - started) / 60, 1e-9)
         print(
             f"page {run.last_page}: seen {run.seen}, matched {run.matched}, "
             f"updated {run.updated}, {pages_per_min:.1f} pages/min",
