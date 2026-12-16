@@ -175,3 +175,62 @@ def test_service_functions(app):
         assert get_watchlist(session, user) == []
         with pytest.raises(AlreadyRated):
             add_to_watchlist(session, user, 1)
+
+
+def _mark(client, movie_id, type):
+    client.post("/api/seen", json={"movie_id": movie_id, "type": type})
+
+
+def test_marks_by_type_newest_first(client):
+    _mark(client, 1, "not_interested")
+    _mark(client, 2, "watched")
+    _mark(client, 3, "not_interested")
+    hidden = client.get("/api/marks", params={"type": "not_interested"}).json()
+    assert [i["movie_id"] for i in hidden] == [3, 1]
+    assert hidden[1]["title_ru"] == "Ру1"
+    assert hidden[1]["genres"] == ["Drama"]
+    assert hidden[1]["added_at"] is not None
+    watched = client.get("/api/marks", params={"type": "watched"}).json()
+    assert [i["movie_id"] for i in watched] == [2]
+
+
+def test_marks_rejects_other_types_and_anonymous(app, client):
+    assert client.get("/api/marks", params={"type": "want"}).status_code == 422
+    assert client.get("/api/marks").status_code == 422
+    with TestClient(app) as anon:
+        assert anon.get("/api/marks", params={"type": "watched"}).status_code == 401
+        assert anon.delete("/api/seen/1").status_code == 401
+
+
+def test_marks_of_another_user_are_not_shown(app, client):
+    _mark(client, 1, "watched")
+    with TestClient(app) as other:
+        other.post("/api/session")
+        assert other.get("/api/marks", params={"type": "watched"}).json() == []
+        assert other.delete("/api/seen/1").status_code == 404
+    assert _marks(app) == [(1, "watched")]
+
+
+def test_delete_seen_removes_mark_once(client, app):
+    _mark(client, 1, "not_interested")
+    assert client.delete("/api/seen/1").json()["ok"] is True
+    assert _marks(app) == []
+    assert client.delete("/api/seen/1").status_code == 404
+    assert client.delete("/api/seen/999").status_code == 404
+
+
+def test_delete_seen_keeps_want(client, app):
+    client.post("/api/watchlist", json={"movie_id": 2})
+    assert client.delete("/api/seen/2").status_code == 404
+    assert _marks(app) == [(2, "want")]
+
+
+def test_unhidden_movie_returns_to_recommendations(client):
+    def feed_ids():
+        return {i["movie"]["id"] for i in client.get("/api/recommendations").json()["items"]}
+
+    assert 1 in feed_ids()
+    _mark(client, 1, "not_interested")
+    assert 1 not in feed_ids()
+    client.delete("/api/seen/1")
+    assert 1 in feed_ids()

@@ -1,7 +1,7 @@
 """Session and profile endpoints."""
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select
@@ -121,9 +121,12 @@ from cinemate.services.users import (
 )
 from cinemate.services.watchlist import (
     AlreadyRated,
+    WatchlistEntry,
     add_to_watchlist,
+    get_marks,
     get_watchlist,
     remove_from_watchlist,
+    remove_seen_mark,
 )
 from cinemate.tmdb import TmdbClient, TmdbError, certification_country_for
 
@@ -374,13 +377,42 @@ def seen(
     return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
 
 
+@router.get("/marks", response_model=list[WatchlistItem])
+def marks(
+    type: Annotated[Literal["watched", "not_interested"], Query()],
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> list[WatchlistItem]:
+    """Movies with a ``watched`` or ``not_interested`` mark, newest first (as the watchlist)."""
+    return _watchlist_items(session, get_marks(session, user, type))
+
+
+@router.delete("/seen/{movie_id}", response_model=WriteOut)
+def remove_seen(
+    movie_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> WriteOut:
+    """Drop a ``watched``/``not_interested`` mark; ``want`` is untouched.
+
+    ``404`` when the user has no such mark (absent, someone else's, or already removed: a repeat
+    changes nothing). The movie may return to the feed: pages are filtered by the current marks
+    and a fresh feed session is ranked from the database, so no snapshot has to be flushed."""
+    if not remove_seen_mark(session, user, movie_id):
+        raise HTTPException(status_code=404, detail="mark not found")
+    return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
+
+
 @router.get("/watchlist", response_model=list[WatchlistItem])
 def watchlist(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
 ) -> list[WatchlistItem]:
     """The "Буду смотреть" list, most recently added first (genres in both languages)."""
-    entries = get_watchlist(session, user)
+    return _watchlist_items(session, get_watchlist(session, user))
+
+
+def _watchlist_items(session: Session, entries: list[WatchlistEntry]) -> list[WatchlistItem]:
     genres = _genre_names(session, [e.movie.id for e in entries])
     return [
         WatchlistItem(

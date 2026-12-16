@@ -22,6 +22,7 @@ import {
   deleteWatchlist,
   fetchMovie,
   postReactionRating,
+  deleteSeen,
   postReactionSeen,
   postWatchlist,
   TMDB_PROFILE_BASE,
@@ -34,12 +35,14 @@ import {
   feedItemFor,
   canWant,
   initials,
+  isMarkToggle,
   isReactionSet,
   isWanted,
   movieMeta,
   reactionState,
   rollbackReaction,
   titleInBar,
+  withoutSeenMark,
   withReaction,
   withWanted,
 } from "@/lib/movieView";
@@ -132,7 +135,32 @@ function MovieScreen({ movieId }: { movieId: number }) {
 
   const react = useCallback(
     async (reaction: FeedReaction) => {
-      if (!movie || inFlight.current || isReactionSet(movie, reaction)) return;
+      if (!movie || inFlight.current) return;
+      if (isMarkToggle(movie, reaction)) {
+        // the pressed "Смотрел" / "Скрыть" again: take the mark off
+        inFlight.current = true;
+        const previous = movie;
+        setMovie(withoutSeenMark(movie));
+        try {
+          await deleteSeen(movie.id);
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) {
+            router.replace("/onboarding");
+            return;
+          }
+          if (e instanceof ApiError && e.status === 404) return; // already off: as wanted
+          setMovie((current) => (current ? { ...current, user_mark: previous.user_mark } : current));
+          toast.show({
+            message: t("movie.saveError"),
+            actionLabel: t("common.retry"),
+            onAction: () => void react(reaction),
+          });
+        } finally {
+          inFlight.current = false;
+        }
+        return;
+      }
+      if (isReactionSet(movie, reaction)) return;
       inFlight.current = true;
       const previous = movie;
       setMovie(withReaction(movie, reaction));
