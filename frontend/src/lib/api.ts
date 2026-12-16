@@ -459,6 +459,18 @@ export function deleteWatchlist(movieId: number): Promise<WriteResult> {
   return apiFetch(`/api/watchlist/${movieId}`, { method: "DELETE" });
 }
 
+/** The marks the "Убрано из ленты" lists show. */
+export type ExcludedMark = "watched" | "not_interested";
+
+export function fetchMarks(type: ExcludedMark): Promise<WatchlistItem[]> {
+  return apiFetch(`/api/marks?type=${type}`);
+}
+
+/** Drops a `watched` / `not_interested` mark; the movie may return to the feed. */
+export function deleteSeen(movieId: number): Promise<WriteResult> {
+  return apiFetch(`/api/seen/${movieId}`, { method: "DELETE" });
+}
+
 export type ImportSource = "imdb" | "letterboxd";
 export type ImportUnmatchedReason = "not_found" | "ambiguous" | "no_year" | "tmdb_error";
 

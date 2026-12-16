@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ExcludedSection } from "@/components/ExcludedSection";
 import { HiddenCategoriesSection } from "@/components/HiddenCategoriesSection";
 import { SaveCard } from "@/components/SaveCard";
 import { Button } from "@/components/ui/Button";
@@ -334,6 +335,8 @@ function Profile() {
               )}
             </section>
           )}
+
+          <ExcludedSection />
 
           <HiddenCategoriesSection />
 

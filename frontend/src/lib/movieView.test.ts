@@ -7,12 +7,14 @@ import {
   canWant,
   feedItemFor,
   initials,
+  isMarkToggle,
   isReactionSet,
   isWanted,
   movieMeta,
   reactionState,
   rollbackReaction,
   titleInBar,
+  withoutSeenMark,
   withReaction,
   withWanted,
 } from "./movieView";
@@ -176,5 +178,24 @@ describe("feedItemFor", () => {
   it("is null for another movie or without a saved feed", () => {
     expect(feedItemFor(store(saved), 8)).toBeNull();
     expect(feedItemFor(store(null), 7)).toBeNull();
+  });
+});
+
+describe("taking a seen mark off", () => {
+  it("toggles only an active watched / hide", () => {
+    expect(isMarkToggle({ user_value: null, user_mark: "watched" }, "watched")).toBe(true);
+    expect(isMarkToggle({ user_value: null, user_mark: "not_interested" }, "hide")).toBe(true);
+    expect(isMarkToggle({ user_value: null, user_mark: "watched" }, "hide")).toBe(false);
+    expect(isMarkToggle({ user_value: null, user_mark: null }, "watched")).toBe(false);
+    expect(isMarkToggle({ user_value: 1, user_mark: null }, "like")).toBe(false);
+  });
+
+  it("clears watched and not_interested but keeps the rating and the watchlist", () => {
+    const base = { user_value: -1, user_mark: "watched" } as MovieDetail;
+    expect(withoutSeenMark(base)).toMatchObject({ user_value: -1, user_mark: null });
+    const hidden = { user_value: null, user_mark: "not_interested" } as MovieDetail;
+    expect(withoutSeenMark(hidden).user_mark).toBeNull();
+    const want = { user_value: null, user_mark: "want" } as MovieDetail;
+    expect(withoutSeenMark(want)).toBe(want);
   });
 });

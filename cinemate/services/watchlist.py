@@ -72,3 +72,45 @@ def get_watchlist(session: Session, user: User) -> list[WatchlistEntry]:
         .order_by(SeenMark.created_at.desc(), SeenMark.id.desc())
     ).all()
     return [WatchlistEntry(movie=movie, added_at=added) for movie, added in rows]
+
+
+MARK_TYPES = ("watched", "not_interested")
+
+
+def remove_seen_mark(session: Session, user: User, movie_id: int) -> bool:
+    """Drop a ``watched`` / ``not_interested`` mark so the movie can return to the feed.
+
+    A ``want`` mark is left alone (see :func:`remove_from_watchlist`); ``False`` if there was
+    nothing to remove.
+    """
+    result = session.execute(
+        delete(SeenMark).where(
+            SeenMark.user_id == user.id,
+            SeenMark.movie_id == movie_id,
+            SeenMark.type.in_(MARK_TYPES),
+        )
+    )
+    session.flush()
+    return bool(result.rowcount)
+
+
+def get_marks(session: Session, user: User, type: str) -> list[WatchlistEntry]:
+    """Movies with a ``watched`` / ``not_interested`` mark, most recently marked first.
+
+    ``watched`` lists only movies the user has not rated ("Смотрел без оценки")."""
+    if type not in MARK_TYPES:
+        raise ValueError(f"mark type must be one of {MARK_TYPES}, got {type!r}")
+    query = (
+        select(Movie, SeenMark.created_at)
+        .join(SeenMark, SeenMark.movie_id == Movie.id)
+        .where(SeenMark.user_id == user.id, SeenMark.type == type)
+        .order_by(SeenMark.created_at.desc(), SeenMark.id.desc())
+    )
+    if type == "watched":
+        query = query.where(
+            ~select(Rating.id)
+            .where(Rating.user_id == user.id, Rating.movie_id == Movie.id)
+            .exists()
+        )
+    rows = session.execute(query).all()
+    return [WatchlistEntry(movie=movie, added_at=added) for movie, added in rows]

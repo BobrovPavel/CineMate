@@ -55,6 +55,21 @@ export function isReactionSet(
   return movie.user_mark === "not_interested";
 }
 
+/** A repeated "Смотрел" / "Скрыть" press takes the mark off (the other reactions do nothing). */
+export function isMarkToggle(
+  movie: Pick<MovieDetail, "user_value" | "user_mark">,
+  reaction: FeedReaction,
+): boolean {
+  return (reaction === "watched" || reaction === "hide") && isReactionSet(movie, reaction);
+}
+
+/** The movie without its seen mark (`watched` / `not_interested`); a rating stays. */
+export function withoutSeenMark(movie: MovieDetail): MovieDetail {
+  return movie.user_mark === "watched" || movie.user_mark === "not_interested"
+    ? { ...movie, user_mark: null }
+    : movie;
+}
+
 /**
  * The movie with the reaction applied; a like/dislike and a seen mark are independent, except
  * that a rating takes the movie off the "Буду смотреть" list (a movie that was watched).
