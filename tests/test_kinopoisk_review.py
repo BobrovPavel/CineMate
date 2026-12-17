@@ -445,3 +445,14 @@ def test_cli_sync_summary_has_a_separate_duplicates_line(url, tmp_path, monkeypa
     assert "\nduplicates (movie already has another kp_id, rating not overwritten): 1" in (
         capsys.readouterr().out
     )
+
+
+def test_duplicate_peer_listed_earlier_is_refreshed_not_inserted_again(session):
+    # Prod 2026-12-17: a third kp id of a movie whose peer row exists from an earlier page or
+    # run, but not on the current page, raised UniqueViolation on kinopoisk_review.
+    movie = add_movie(session, kp=10)
+    sync(session, [item(11, 3.0, 40)])
+    outcome = sync(session, [item(12, 4.0, 50)], restart=True)
+    assert outcome.exit_code == 0
+    assert {r.kp_id for r in session.scalars(select(KinopoiskReview))} == {10, 11, 12}
+    assert (case(session, 10).kind, case(session, 10).candidates) == ("duplicate", str(movie.id))

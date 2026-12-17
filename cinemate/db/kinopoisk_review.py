@@ -92,8 +92,16 @@ def record_duplicate_peer(
     movie: Movie,
     now: datetime,
 ) -> None:
-    """The other ``kp_id`` of a duplicate pair: listed from catalog data if not seen yet."""
+    """The other ``kp_id`` of a duplicate pair: listed from catalog data if not seen yet.
+
+    ``reviews`` holds only the cards of the current page; the peer may already be listed from an
+    earlier page or run, so the table is checked before a new row is added.
+    """
     row = reviews.get(kp_id)
+    if row is None:
+        row = session.get(KinopoiskReview, kp_id)
+        if row is not None:
+            reviews[kp_id] = row
     if row is None:
         rating = session.get(ExternalRating, (movie.id, "kinopoisk"))
         row = KinopoiskReview(
