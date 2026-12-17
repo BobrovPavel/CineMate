@@ -17,7 +17,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.robotparser
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -25,7 +24,6 @@ from html.parser import HTMLParser
 from cinemate import __version__
 
 BASE_URL = "https://www.kinopoisk.ru"
-ROBOTS_URL = f"{BASE_URL}/robots.txt"
 LIST_PATH = "/lists/movies/"
 LIST_URL = f"{BASE_URL}{LIST_PATH}?sort=votes&page={{page}}"
 USER_AGENT = f"CineMate/{__version__} (+https://mycinemate.com)"
@@ -371,20 +369,6 @@ class KinopoiskClient:
                 EXIT_BLOCKED, f"Кинопоиск ответил HTTP {response.status}: {response.body[:200]}"
             )
         return response
-
-    def check_robots(self) -> None:
-        """Stop with code 3 if robots.txt forbids the list address for our User-Agent."""
-        url = LIST_URL.format(page=2)
-        try:
-            response = self._get(ROBOTS_URL, "при чтении robots.txt")
-        except KinopoiskStop as stop:
-            if "HTTP 404" not in stop.message:
-                raise
-            return  # no robots.txt: nothing is forbidden
-        parser = urllib.robotparser.RobotFileParser()
-        parser.parse(response.body.splitlines())
-        if not parser.can_fetch(USER_AGENT, url):
-            raise KinopoiskStop(EXIT_BLOCKED, "robots.txt Кинопоиска запрещает сбор списка")
 
     def fetch_page(self, page: int) -> list[KpItem]:
         """The cards of list page ``page``; ``KinopoiskStop`` when the run has to end."""

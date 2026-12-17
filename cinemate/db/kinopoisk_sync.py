@@ -157,11 +157,6 @@ def sync_kinopoisk_ratings(
         session.commit()
     if run is None and resume_only:
         return SyncOutcome(0, None, "незавершённого прогона нет")
-    try:
-        client.check_robots()
-    except KinopoiskStop as stop:
-        return SyncOutcome(stop.code, None, stop.message)
-
     if run is None:
         run = KinopoiskSyncRun(started_at=now(), status="running", last_page=0)
         for name in COUNTERS:

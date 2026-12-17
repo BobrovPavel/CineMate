@@ -20,16 +20,9 @@ def item(kp, rating=7.5, votes=1000, title="Название", original=None, ye
 class FakeClient:
     """Pages by number; an exception in ``pages`` is raised when that page is asked for."""
 
-    def __init__(self, pages, robots=None):
+    def __init__(self, pages):
         self.pages = pages
-        self.robots = robots
         self.asked: list[int] = []
-        self.robots_checked = 0
-
-    def check_robots(self):
-        self.robots_checked += 1
-        if self.robots:
-            raise self.robots
 
     def fetch_page(self, page):
         self.asked.append(page)
@@ -375,7 +368,7 @@ def test_resume_only_without_an_unfinished_run_asks_for_nothing(session):
         "незавершённого прогона нет",
         None,
     )
-    assert client.asked == [] and client.robots_checked == 0 and runs(session) == []
+    assert client.asked == [] and runs(session) == []
 
 
 def test_resume_only_ignores_a_run_older_than_seven_days(session):
@@ -387,12 +380,6 @@ def test_resume_only_ignores_a_run_older_than_seven_days(session):
     outcome = run_sync(session, client, resume_only=True)
     assert outcome.message == "незавершённого прогона нет" and client.asked == []
     assert runs(session)[0].status == "stopped"
-
-
-def test_robots_ban_stops_before_any_page_and_writes_no_run(session):
-    client = FakeClient(pages_with(3), robots=KinopoiskStop(3, "robots.txt запрещает"))
-    outcome = run_sync(session, client)
-    assert outcome.exit_code == 3 and client.asked == [] and runs(session) == []
 
 
 def test_dry_run_writes_nothing_not_even_the_log(session):

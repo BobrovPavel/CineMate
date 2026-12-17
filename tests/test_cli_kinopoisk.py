@@ -18,9 +18,6 @@ class FakeClient:
         self.asked: list[int] = []
         FakeClient.instances.append(self)
 
-    def check_robots(self):
-        pass
-
     def fetch_page(self, page):
         self.asked.append(page)
         result = FakeClient.pages[page]

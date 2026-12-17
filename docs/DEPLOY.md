@@ -395,7 +395,7 @@ $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-
 строке `crontab`, а ежедневный запуск с `--resume-only` (пн–сб 06:00) доделывает прогон,
 остановленный капчей, блокировкой или выкладкой. Обе строки под одним замком
 `/tmp/kinopoisk-ratings.lock`, поэтому не накладываются. Полный прогон занимает около 2–3,5 часа
-и примерно 150 МБ сжатого трафика; правила сбора — в README, раздел `sync-kinopoisk-ratings`.
+и примерно 150 МБ сжатого трафика; как идёт сбор — в README, раздел `sync-kinopoisk-ratings`.
 
 - *Включить сбор.* По умолчанию он выключен. Один раз проверьте на сервере:
   ```bash
@@ -409,10 +409,9 @@ $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-
 - *Состояние.* Таблица `kinopoisk_sync_runs`: `status` (`running`, `done`, `stopped`, `failed`),
   `last_page`, счётчики и `error`. Код выхода 3 (капча, SSO, блокировка, сеть) — прогон остановлен
   и продолжится на следующий день; 4 — изменилась вёрстка Кинопоиска, нужна правка разбора.
-- *Если капча или SSO повторяются каждую неделю*, выключите сбор — уберите `KINOPOISK_SYNC`
-  из `.env` (или поставьте любое значение, кроме `on`) и пересоздайте планировщик
-  (`$DC up -d scheduler`) — и вернитесь к CSV владельца (`import-ratings-csv`, колонка
-  `kp_rating`, только локально).
+- *Выключить сбор* — убрать `KINOPOISK_SYNC` из `.env` (или поставить любое значение, кроме
+  `on`) и пересоздать планировщик (`$DC up -d scheduler`). Рейтинги в базе остаются; второй
+  источник — CSV владельца (`import-ratings-csv`, колонка `kp_rating`).
 
 **Резервные копии.** `deploy/backup.sh` делает `pg_dump -Fc` в `./backups/cinemate-ГГГГММДД.dump`,
 проверяет, что файл не пустой и читается `pg_restore --list` (иначе завершается с ошибкой и
