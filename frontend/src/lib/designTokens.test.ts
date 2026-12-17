@@ -80,6 +80,8 @@ describe("design tokens", () => {
   });
 });
 
+const DARK_SELECTOR = ":root,\n[data-theme=\"dark\"]";
+
 function canvasOf(selector: string): string {
   const css = readFileSync(join(__dirname, "..", "app", "globals.css"), "utf8");
   const block = css.slice(css.indexOf(`${selector} {`));
@@ -90,12 +92,12 @@ function canvasOf(selector: string): string {
 
 describe("browser-bar colours", () => {
   it("match --canvas of each theme", () => {
-    expect(THEME_COLORS.dark).toBe(canvasOf(":root"));
+    expect(THEME_COLORS.dark).toBe(canvasOf(DARK_SELECTOR));
     expect(THEME_COLORS.light).toBe(canvasOf('[data-theme="light"]'));
   });
 
   it("gives the manifest the dark canvas", () => {
-    expect(MANIFEST_COLOR).toBe(canvasOf(":root"));
+    expect(MANIFEST_COLOR).toBe(canvasOf(DARK_SELECTOR));
   });
 
   it("takes the viewport theme-color from THEME_COLORS", () => {
@@ -107,5 +109,18 @@ describe("browser-bar colours", () => {
     const source = readFileSync(join(__dirname, "..", "app", "manifest.ts"), "utf8");
     expect(source).toMatch(/background_color: MANIFEST_COLOR/);
     expect(source).toMatch(/theme_color: MANIFEST_COLOR/);
+  });
+});
+
+describe("dark island", () => {
+  const css = readFileSync(join(__dirname, "..", "app", "globals.css"), "utf8");
+
+  it("applies the dark tokens to [data-theme=\"dark\"] as well as :root", () => {
+    expect(css).toMatch(/:root,\s*\[data-theme="dark"\]\s*\{\s*color-scheme: dark;/);
+  });
+
+  it("marks the home hero as a dark island", () => {
+    const page = readFileSync(join(__dirname, "..", "app", "page.tsx"), "utf8");
+    expect(page).toMatch(/data-theme="dark"/);
   });
 });

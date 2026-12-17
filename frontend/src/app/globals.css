@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Light-theme-only styles: the ancestor <html data-theme="light"> works even inside a dark island. */
+@custom-variant light {
+  &:where([data-theme="light"] *) {
+    @slot;
+  }
+}
+
 /* Desktop feed: cards share the rows of the parent grid (CSS subgrid), older browsers keep the plain layout. */
 @custom-variant sg {
   @media (width >= 48rem) {
@@ -9,7 +16,8 @@
   }
 }
 
-:root {
+:root,
+[data-theme="dark"] {
   color-scheme: dark;
   --canvas: #0b0b10;
   --surface: #15151d;
