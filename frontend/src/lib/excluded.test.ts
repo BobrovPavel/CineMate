@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { WatchlistItem } from "./api";
-import { EXCLUDED_MARK, hasExcluded, withMovieAt, withoutMovie } from "./excluded";
+import {
+  EXCLUDED_MARK,
+  hasMovies,
+  hiddenCount,
+  SECTION_ORDER,
+  VISIBLE_LIMIT,
+  visibleMovies,
+  withMovieAt,
+  withoutMovie,
+} from "./excluded";
 
 const item = (id: number): WatchlistItem => ({
   movie_id: id,
@@ -32,8 +41,30 @@ describe("excluded lists", () => {
     expect(withMovieAt(rest, item(1), 0)).toBe(rest);
   });
 
-  it("shows the section only when something is in a list", () => {
-    expect(hasExcluded({ hidden: [], watched: [] })).toBe(false);
-    expect(hasExcluded({ hidden: [], watched: [item(1)] })).toBe(true);
+  it("shows a section only when it has movies", () => {
+    expect(hasMovies(null)).toBe(false);
+    expect(hasMovies([])).toBe(false);
+    expect(hasMovies([item(1)])).toBe(true);
+  });
+
+  it("orders sections: watched first, hidden next", () => {
+    expect(SECTION_ORDER).toEqual(["watched", "hidden"]);
+  });
+
+  it("shows the first 5 movies and the rest after expanding", () => {
+    const six = [1, 2, 3, 4, 5, 6].map(item);
+    expect(VISIBLE_LIMIT).toBe(5);
+    expect(visibleMovies(six, false).map((i) => i.movie_id)).toEqual([1, 2, 3, 4, 5]);
+    expect(hiddenCount(six, false)).toBe(1);
+    expect(visibleMovies(six, true)).toHaveLength(6);
+    expect(hiddenCount(six, true)).toBe(0);
+    expect(hiddenCount(six.slice(0, 5), false)).toBe(0);
+  });
+
+  it("a movie leaves its list after a rating or a return to the feed", () => {
+    const six = [1, 2, 3, 4, 5, 6].map(item);
+    const after = withoutMovie(six, 2);
+    expect(visibleMovies(after, false).map((i) => i.movie_id)).toEqual([1, 3, 4, 5, 6]);
+    expect(hiddenCount(after, false)).toBe(0);
   });
 });

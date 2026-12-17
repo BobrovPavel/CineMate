@@ -1,4 +1,4 @@
-// Pure logic of the profile section "Убрано из ленты" (DESIGN.md section 12, "Профиль").
+// Pure logic of the profile sections "Смотрел без оценки" / "Скрытые фильмы" (DESIGN.md section 12, "Профиль").
 
 import type { ExcludedMark, WatchlistItem } from "./api";
 
@@ -25,7 +25,23 @@ export function withMovieAt(items: WatchlistItem[], movie: WatchlistItem, index:
   return copy;
 }
 
-/** A section with no movies in either list is not shown. */
-export function hasExcluded(lists: Record<ExcludedList, WatchlistItem[]>): boolean {
-  return lists.hidden.length > 0 || lists.watched.length > 0;
+/** How many movies a collapsed section shows. */
+export const VISIBLE_LIMIT = 5;
+
+/** The movies shown: the first VISIBLE_LIMIT, or all when the section is expanded. */
+export function visibleMovies(items: WatchlistItem[], expanded: boolean): WatchlistItem[] {
+  return expanded ? items : items.slice(0, VISIBLE_LIMIT);
+}
+
+/** How many movies are behind "Show all" (0 when the list fits). */
+export function hiddenCount(items: WatchlistItem[], expanded: boolean): number {
+  return expanded ? 0 : Math.max(items.length - VISIBLE_LIMIT, 0);
+}
+
+/** Sections in profile order: watched-not-rated first, hidden movies next. */
+export const SECTION_ORDER: ExcludedList[] = ["watched", "hidden"];
+
+/** A section with no movies is not shown. */
+export function hasMovies(items: WatchlistItem[] | null): boolean {
+  return items !== null && items.length > 0;
 }

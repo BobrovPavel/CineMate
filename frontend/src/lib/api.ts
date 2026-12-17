@@ -459,7 +459,7 @@ export function deleteWatchlist(movieId: number): Promise<WriteResult> {
   return apiFetch(`/api/watchlist/${movieId}`, { method: "DELETE" });
 }
 
-/** The marks the "Убрано из ленты" lists show. */
+/** The marks the "Смотрел без оценки" and "Скрытые фильмы" sections show. */
 export type ExcludedMark = "watched" | "not_interested";
 
 export function fetchMarks(type: ExcludedMark): Promise<WatchlistItem[]> {
