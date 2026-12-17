@@ -73,15 +73,6 @@ describe("раскрытие категории", () => {
 });
 
 describe("смена оценки в категории", () => {
-  const movie = (id: number, value: 1 | -1): CategoryMovie => ({
-    movie_id: id,
-    title: `m${id}`,
-    title_ru: null,
-    year: null,
-    poster_path: null,
-    value,
-  });
-
   it("лайк уменьшает число дизлайков, «N из N» становится «N-1 из N»", () => {
     const next = withDislikeGone([marvel, animation], marvel, "like");
     expect(next[0]).toMatchObject({ disliked: 4, rated: 5 });
