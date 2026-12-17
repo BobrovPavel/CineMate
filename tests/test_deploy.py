@@ -883,8 +883,7 @@ def test_prune_never_removes_the_deployed_tag(deploy_env):
     )
     assert env.run(env.new_tag).returncode == 0
     removed = [c.split(" docker ", 1)[1] for c in env.calls() if "image rm" in c]
-    assert any("sha-dddddddddddd" in c for c in removed)
-    assert not any(":deployed" in c or ":main" in c for c in removed)
+    assert sorted({c.rsplit(":", 1)[1] for c in removed}) == ["sha-dddddddddddd"]
 
 
 def test_deploy_warns_when_env_pins_cinemate_tag(deploy_env):
