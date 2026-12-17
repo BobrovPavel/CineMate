@@ -26,6 +26,7 @@ import {
   categoryState,
   dislikedMovies,
   MARKS_CHANGED_EVENT,
+  sendDislikeAction,
   shouldLoadMovies,
   stateAction,
   toggleLabelKey,
@@ -126,29 +127,46 @@ export function HiddenCategoriesSection() {
   }
 
   /** Optimistic: the movie leaves the list and the count drops at once; a failure undoes both. */
-  async function act(category: CategoryPref, movie: CategoryMovie, action: DislikeAction) {
+  async function act(
+    category: CategoryPref,
+    movie: CategoryMovie,
+    action: DislikeAction,
+  ) {
     const cid = categoryId(category);
     const key = `${cid}:${movie.movie_id}`;
     if (ratingPending.has(key)) return;
-    const index = lists[cid]?.movies.findIndex((m) => m.movie_id === movie.movie_id) ?? -1;
+    const index =
+      lists[cid]?.movies.findIndex((m) => m.movie_id === movie.movie_id) ?? -1;
     setMessage(null);
     setRatingPending((s) => new Set(s).add(key));
     setLists((l) =>
       l[cid]
-        ? { ...l, [cid]: { ...l[cid], movies: withoutCategoryMovie(l[cid].movies, movie.movie_id) } }
+        ? {
+            ...l,
+            [cid]: {
+              ...l[cid],
+              movies: withoutCategoryMovie(l[cid].movies, movie.movie_id),
+            },
+          }
         : l,
     );
     setPrefs((p) => (p ? withDislikeGone(p, category, action) : p));
     try {
-      if (action === "like") await postRating(movie.movie_id, 1);
-      else await postClearRating(movie.movie_id, action === "hide" ? "not_interested" : "watched");
-      if (action !== "like") window.dispatchEvent(new Event(MARKS_CHANGED_EVENT));
+      await sendDislikeAction(movie.movie_id, action, {
+        rate: postRating,
+        clear: postClearRating,
+      });
+      if (action !== "like")
+        window.dispatchEvent(new Event(MARKS_CHANGED_EVENT));
     } catch {
       setLists((l) =>
         l[cid]
           ? {
               ...l,
-              [cid]: { ...l[cid], movies: withCategoryMovieAt(l[cid].movies, movie, index) },
+              [cid]: {
+                ...l[cid],
+                movies: withCategoryMovieAt(l[cid].movies, movie, index),
+              },
             }
           : l,
       );

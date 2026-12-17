@@ -7,15 +7,14 @@ import {
   categoryId,
   categoryState,
   dislikedMovies,
+  sendDislikeAction,
   shouldLoadMovies,
   stateAction,
   toggleLabelKey,
   toggleOpen,
   withCategoryMovieAt,
   withDislikeGone,
-  withMovieValue,
   withoutCategoryMovie,
-  withRatingChange,
   withShow,
 } from "./categories";
 
@@ -83,34 +82,20 @@ describe("смена оценки в категории", () => {
     value,
   });
 
-  it("withMovieValue меняет только выбранный фильм", () => {
-    const list = [movie(1, -1), movie(2, -1)];
-    const next = withMovieValue(list, 2, 1);
-    expect(next.map((m) => m.value)).toEqual([-1, 1]);
-    expect(list[1].value).toBe(-1);
-  });
-
   it("лайк уменьшает число дизлайков, «N из N» становится «N-1 из N»", () => {
-    const next = withRatingChange([marvel, animation], marvel, -1, 1);
+    const next = withDislikeGone([marvel, animation], marvel, "like");
     expect(next[0]).toMatchObject({ disliked: 4, rated: 5 });
     expect(next[1]).toEqual(animation);
   });
 
   it("возврат дизлайка восстанавливает числа", () => {
-    const liked = withRatingChange([marvel], marvel, -1, 1);
-    expect(withRatingChange(liked, marvel, 1, -1)).toEqual([marvel]);
-  });
-
-  it("та же оценка ничего не меняет, числа не выходят за границы", () => {
-    const list = [marvel];
-    expect(withRatingChange(list, marvel, -1, -1)).toBe(list);
-    const zero = { ...marvel, disliked: 0, rated: 0 };
-    expect(withRatingChange([zero], zero, 1, -1)[0].disliked).toBe(0);
+    const liked = withDislikeGone([marvel], marvel, "like");
+    expect(withDislikeGone(liked, marvel, "like", true)).toEqual([marvel]);
   });
 
   it("лайк в категории снимает правило: состояние lifted", () => {
     expect(categoryState(marvel)).toBe("hidden");
-    const [after] = withRatingChange([marvel], marvel, -1, 1);
+    const [after] = withDislikeGone([marvel], marvel, "like");
     expect(categoryState(after)).toBe("lifted");
     expect(categoryState({ ...after, show: true })).toBe("shown");
     expect(categoryState(withShow([marvel], marvel, true)[0])).toBe("shown");
@@ -129,7 +114,9 @@ describe("toggleLabelKey", () => {
 describe("stateAction", () => {
   it("hidden: пояснение и «Вернуть в ленту»", () => {
     const a = stateAction("hidden");
-    expect(translate("ru")(a.explain)).toBe("Фильмы этой категории опускаются ниже в ленте.");
+    expect(translate("ru")(a.explain)).toBe(
+      "Фильмы этой категории опускаются ниже в ленте.",
+    );
     expect(translate("ru")(a.button!)).toBe("Вернуть в ленту");
     expect(translate("en")(a.button!)).toBe("Bring back to feed");
     expect(translate("ru")(a.label!, { name: "Комедия" })).toBe(
@@ -139,9 +126,13 @@ describe("stateAction", () => {
 
   it("shown: пояснение и «Снова опускать ниже»", () => {
     const a = stateAction("shown");
-    expect(translate("ru")(a.explain)).toBe("Категория в ленте наравне с остальными.");
+    expect(translate("ru")(a.explain)).toBe(
+      "Категория в ленте наравне с остальными.",
+    );
     expect(translate("ru")(a.button!)).toBe("Снова опускать ниже");
-    expect(translate("en")(a.explain)).toBe("This category is in your feed like any other.");
+    expect(translate("en")(a.explain)).toBe(
+      "This category is in your feed like any other.",
+    );
     expect(translate("en")(a.button!)).toBe("Move down again");
   });
 
@@ -152,7 +143,9 @@ describe("stateAction", () => {
     expect(translate("ru")(a.explain)).toBe(
       "Правило снято: вам понравился фильм из этой категории.",
     );
-    expect(translate("en")(a.explain)).toBe("Rule lifted: you liked a movie from this category.");
+    expect(translate("en")(a.explain)).toBe(
+      "Rule lifted: you liked a movie from this category.",
+    );
   });
 
   it("статус из строки убран: ключей статуса нет, а старые тоже", () => {
@@ -162,7 +155,9 @@ describe("stateAction", () => {
       }
       expect(MESSAGES[lang]).not.toHaveProperty("categories.show");
       expect(MESSAGES[lang]).not.toHaveProperty("categories.hide");
-      expect(Object.values(MESSAGES[lang]).join("\n")).not.toMatch(/Показывать|Скрывать/);
+      expect(Object.values(MESSAGES[lang]).join("\n")).not.toMatch(
+        /Показывать|Скрывать/,
+      );
     }
   });
 });
@@ -194,25 +189,69 @@ describe("category movie actions", () => {
     expect([c.disliked, c.rated]).toEqual([4, 5]);
   });
 
-  it.each(["hide", "watched"] as const)("%s: оценка снята, обе части счётчика уменьшаются", (a) => {
-    const [c] = withDislikeGone([marvel], marvel, a);
-    expect([c.disliked, c.rated]).toEqual([4, 4]);
-    expect(categoryCount("ru", c)).toBe("вы дизлайкнули 4 из 4");
-  });
+  it.each(["hide", "watched"] as const)(
+    "%s: оценка снята, обе части счётчика уменьшаются",
+    (a) => {
+      const [c] = withDislikeGone([marvel], marvel, a);
+      expect([c.disliked, c.rated]).toEqual([4, 4]);
+      expect(categoryCount("ru", c)).toBe("вы дизлайкнули 4 из 4");
+    },
+  );
 
-  it.each(["like", "hide", "watched"] as const)("откат %s возвращает счётчик", (a) => {
-    const once = withDislikeGone([marvel], marvel, a);
-    expect(withDislikeGone(once, marvel, a, true)).toEqual([marvel]);
-  });
+  it.each(["like", "hide", "watched"] as const)(
+    "откат %s возвращает счётчик",
+    (a) => {
+      const once = withDislikeGone([marvel], marvel, a);
+      expect(withDislikeGone(once, marvel, a, true)).toEqual([marvel]);
+    },
+  );
 
   it("не трогает другие категории и не уходит ниже нуля", () => {
     const zero = { ...marvel, disliked: 0, rated: 0 };
-    expect(withDislikeGone([zero, animation], zero, "hide")).toEqual([zero, animation]);
+    expect(withDislikeGone([zero, animation], zero, "hide")).toEqual([
+      zero,
+      animation,
+    ]);
+  });
+
+  it("лайк — это оценка, «Скрыть» и «Смотрел» — снятие оценки с отметкой", async () => {
+    const calls: unknown[][] = [];
+    const api = {
+      rate: async (...a: [number, 1]) => void calls.push(["rate", ...a]),
+      clear: async (...a: [number, "watched" | "not_interested"]) =>
+        void calls.push(["clear", ...a]),
+    };
+    await sendDislikeAction(7, "like", api);
+    await sendDislikeAction(7, "hide", api);
+    await sendDislikeAction(7, "watched", api);
+    expect(calls).toEqual([
+      ["rate", 7, 1],
+      ["clear", 7, "not_interested"],
+      ["clear", 7, "watched"],
+    ]);
+  });
+
+  it("ошибка запроса доходит до вызывающего (он откатывает список и счётчик)", async () => {
+    const api = {
+      rate: async () => {},
+      clear: async () => {
+        throw new Error("boom");
+      },
+    };
+    await expect(sendDislikeAction(7, "watched", api)).rejects.toThrow("boom");
+    const gone = withDislikeGone([marvel], marvel, "watched");
+    expect(withDislikeGone(gone, marvel, "watched", true)).toEqual([marvel]);
   });
 
   it("подписи действий на обоих языках", () => {
-    expect(translate("ru")("categories.actionHide", { title: "Т" })).toBe("Скрыть: Т");
-    expect(translate("en")("categories.actionWatched", { title: "T" })).toBe("Watched: T");
-    expect(translate("ru")("categories.actionLike", { title: "Т" })).toBe("Нравится: Т");
+    expect(translate("ru")("categories.actionHide", { title: "Т" })).toBe(
+      "Скрыть: Т",
+    );
+    expect(translate("en")("categories.actionWatched", { title: "T" })).toBe(
+      "Watched: T",
+    );
+    expect(translate("ru")("categories.actionLike", { title: "Т" })).toBe(
+      "Нравится: Т",
+    );
   });
 });

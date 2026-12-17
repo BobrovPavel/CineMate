@@ -51,39 +51,19 @@ export function toggleOpen(open: ReadonlySet<string>, id: string): Set<string> {
   return next;
 }
 
-/** The movie list after the user changed one rating (no mutation). */
-export function withMovieValue(
-  movies: CategoryMovie[],
-  movieId: number,
-  value: 1 | -1,
-): CategoryMovie[] {
-  return movies.map((m) => (m.movie_id === movieId ? { ...m, value } : m));
-}
-
-/** Counts «N из N» after a rating moved from `from` to `to`; unchanged when equal. */
-export function withRatingChange(
-  prefs: CategoryPref[],
-  id: CategoryId,
-  from: 1 | -1,
-  to: 1 | -1,
-): CategoryPref[] {
-  if (from === to) return prefs;
-  const delta = to === -1 ? 1 : -1;
-  return prefs.map((c) =>
-    categoryId(c) === categoryId(id)
-      ? { ...c, disliked: Math.max(0, Math.min(c.rated, c.disliked + delta)) }
-      : c,
-  );
-}
-
 /** The row button label: the action depends on whether the list is open. */
-export function toggleLabelKey(open: boolean): "categories.close" | "categories.open" {
+export function toggleLabelKey(
+  open: boolean,
+): "categories.close" | "categories.open" {
   return open ? "categories.close" : "categories.open";
 }
 
 /** The explanation and the action (if any) shown above the movie list for a state. */
 export function stateAction(state: CategoryState): {
-  explain: "categories.explainHidden" | "categories.explainShown" | "categories.explainLifted";
+  explain:
+    | "categories.explainHidden"
+    | "categories.explainShown"
+    | "categories.explainLifted";
   button: "categories.bringBack" | "categories.moveDown" | null;
   label: "categories.bringBackLabel" | "categories.moveDownLabel" | null;
 } {
@@ -113,7 +93,10 @@ export function dislikedMovies(movies: CategoryMovie[]): CategoryMovie[] {
 }
 
 /** The list without one movie (it left the category's dislikes); does not mutate. */
-export function withoutCategoryMovie(movies: CategoryMovie[], movieId: number): CategoryMovie[] {
+export function withoutCategoryMovie(
+  movies: CategoryMovie[],
+  movieId: number,
+): CategoryMovie[] {
   return movies.filter((m) => m.movie_id !== movieId);
 }
 
@@ -153,3 +136,20 @@ export function withDislikeGone(
 
 /** Browser event: the profile marks lists («Скрытые», «Смотрел без оценки») must reload. */
 export const MARKS_CHANGED_EVENT = "cinemate:marks-changed";
+
+/** Sends one action of a disliked movie: a like is a rating, the others clear it with a mark. */
+export async function sendDislikeAction(
+  movieId: number,
+  action: DislikeAction,
+  api: {
+    rate: (movieId: number, value: 1) => Promise<unknown>;
+    clear: (
+      movieId: number,
+      mark: "watched" | "not_interested",
+    ) => Promise<unknown>;
+  },
+): Promise<void> {
+  if (action === "like") await api.rate(movieId, 1);
+  else
+    await api.clear(movieId, action === "hide" ? "not_interested" : "watched");
+}
