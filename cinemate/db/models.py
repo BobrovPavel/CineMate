@@ -455,4 +455,34 @@ class KinopoiskSyncRun(Base):
     unmatched: Mapped[int] = mapped_column(Integer, default=0)
     ambiguous: Mapped[int] = mapped_column(Integer, default=0)
     conflicts: Mapped[int] = mapped_column(Integer, default=0)
+    duplicates: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class KinopoiskReview(Base):
+    """A Kinopoisk movie that needs a human decision (``cinemate kinopoisk-review``).
+
+    One row per ``kp_id``. ``candidates`` are our movie ids, comma separated. ``decision`` is
+    ``skip`` or the text that was applied (``movie:<id>``, ``tmdb:<type>/<id>``); ``NULL`` = open.
+    """
+
+    __tablename__ = "kinopoisk_review"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('unmatched', 'ambiguous', 'duplicate')", name="ck_kinopoisk_review_kind"
+        ),
+    )
+
+    kp_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str | None] = mapped_column(Text)
+    original_title: Mapped[str | None] = mapped_column(Text)
+    year: Mapped[int | None] = mapped_column(Integer)
+    media_type: Mapped[str | None] = mapped_column(String(8))
+    rating: Mapped[float | None] = mapped_column(Float)
+    votes: Mapped[int | None] = mapped_column(Integer)
+    candidates: Mapped[str | None] = mapped_column(Text)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    decision: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

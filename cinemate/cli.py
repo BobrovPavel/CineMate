@@ -36,6 +36,13 @@ from cinemate.db.external_ratings import (
     import_imdb_ratings,
 )
 from cinemate.db.importer import import_movielens
+from cinemate.db.kinopoisk_review import (
+    KINDS as REVIEW_KINDS,
+)
+from cinemate.db.kinopoisk_review import (
+    apply_decisions,
+    export_review,
+)
 from cinemate.db.kinopoisk_sync import DEFAULT_MAX_PAGES, sync_kinopoisk_ratings
 from cinemate.db.migrations import (
     SchemaNotMigratedError,
@@ -628,6 +635,19 @@ def build_parser() -> argparse.ArgumentParser:
     sk.add_argument(
         "--dry-run", action="store_true", help="parse and match, write nothing (not the run log)"
     )
+    kr = sub.add_parser(
+        "kinopoisk-review",
+        help="manual review of Kinopoisk movies that were not found, are ambiguous or duplicated",
+    )
+    kr_sub = kr.add_subparsers(dest="review_command", required=True)
+    kre = kr_sub.add_parser("export", help="write the open cases to a CSV (most voted first)")
+    kre.add_argument("--database-url", default=None, help=_DATABASE_URL_HELP)
+    kre.add_argument("--out", type=Path, default=DEFAULT_REVIEW_PATH, help="%(default)s")
+    kre.add_argument("--kind", choices=REVIEW_KINDS, default=None, help="only this kind of case")
+    kre.add_argument("--limit", type=_positive_int, default=None, help="at most N cases")
+    kra = kr_sub.add_parser("apply", help="apply the decision column of an exported CSV")
+    kra.add_argument("--database-url", default=None, help=_DATABASE_URL_HELP)
+    kra.add_argument("--file", type=Path, required=True, help="the filled CSV")
     en = sub.add_parser("enrich-movies", help="fetch movie metadata from TMDB into the database")
     en.add_argument(
         "--database-url",
@@ -1060,6 +1080,9 @@ def _run_import_imdb_ratings(args: argparse.Namespace) -> int:
     return 0
 
 
+DEFAULT_REVIEW_PATH = Path("data") / "kinopoisk_review.csv"
+
+
 def _kinopoisk_delay(args: argparse.Namespace) -> float:
     """``--delay`` > env ``KINOPOISK_DELAY`` > 4 seconds; ``ValueError`` if unusable."""
     raw = args.delay if args.delay is not None else os.environ.get("KINOPOISK_DELAY") or None
@@ -1128,9 +1151,37 @@ def _run_sync_kinopoisk(args: argparse.Namespace) -> int:
                 f"matched: {run.matched}, updated: {run.updated}, unmatched: {run.unmatched}, "
                 f"ambiguous: {run.ambiguous}, conflicts: {run.conflicts}"
             )
+            print(
+                f"duplicates (movie already has another kp_id, rating not overwritten): "
+                f"{run.duplicates}"
+            )
     if outcome.message:
         print(outcome.message, file=sys.stderr if outcome.exit_code else sys.stdout)
     return outcome.exit_code
+
+
+def _run_kinopoisk_review(args: argparse.Namespace) -> int:
+    command = f"cinemate kinopoisk-review {args.review_command}"
+    engine = _open_engine(args)
+    if engine is None:
+        return 2
+    with Session(engine) as session:
+        if args.review_command == "export":
+            count = export_review(session, args.out, args.kind, args.limit)
+            print(f"cases exported: {count} -> {args.out}")
+            return 0
+        try:
+            stats = apply_decisions(session, args.file)
+        except (OSError, ValueError, csv.Error) as exc:
+            session.rollback()
+            reason = exc.strerror if isinstance(exc, OSError) else exc
+            print(f"{command}: error: cannot read {args.file}: {reason}", file=sys.stderr)
+            return 2
+        session.commit()
+    for line, reason in stats.errors:
+        print(f"line {line}: {reason}", file=sys.stderr)
+    print(f"applied: {stats.applied}, skipped: {stats.skipped}, errors: {len(stats.errors)}")
+    return 1 if stats.errors else 0
 
 
 def _run_enrich(args: argparse.Namespace) -> int:
@@ -1588,6 +1639,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_import(args)
     if args.command == "import-ratings-csv":
         return _run_import_ratings_csv(args)
+    if args.command == "kinopoisk-review":
+        return _run_kinopoisk_review(args)
     if args.command == "sync-kinopoisk-ratings":
         return _run_sync_kinopoisk(args)
     if args.command == "import-imdb-ratings":

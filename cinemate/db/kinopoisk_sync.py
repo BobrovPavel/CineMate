@@ -5,17 +5,28 @@ catalog movie without any TMDB request and its rating and vote count are written
 ``external_ratings`` (source ``kinopoisk``), one commit per page. The runs are logged in
 ``kinopoisk_sync_runs``: a run that was stopped (captcha, blocking, a deploy that killed the
 process) is continued from the page after the last finished one.
+
+Cards that cannot be placed (not found, ambiguous, a second ``kp_id`` for a movie that already has
+one) go to ``kinopoisk_review`` for a manual decision (``cinemate kinopoisk-review``); a duplicate
+never overwrites the rating. A ``kp_id`` decided as ``skip`` is ignored.
 """
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from cinemate.db.catalog import CatalogConflict, find_movie, link
 from cinemate.db.external_ratings import upsert_external_ratings
+from cinemate.db.kinopoisk_review import (
+    SKIP,
+    forget_case,
+    load_reviews,
+    record_case,
+    record_duplicate_peer,
+)
 from cinemate.db.match import TitleIndex, normalize_title, title_year_index
 from cinemate.db.models import KinopoiskSyncRun, Movie, MovieExternalId
 from cinemate.kinopoisk import KinopoiskClient, KinopoiskStop, KpItem
@@ -35,9 +46,18 @@ COUNTERS = (
     "unmatched",
     "ambiguous",
     "conflicts",
+    "duplicates",
 )
 
 Progress = Callable[[KinopoiskSyncRun], None]
+
+
+@dataclass(frozen=True)
+class Match:
+    outcome: str  # matched / unmatched / ambiguous / conflict / duplicate
+    movie_id: int | None = None
+    candidates: tuple[int, ...] = ()  # ambiguous: the movies; duplicate: the one movie
+    peers: tuple[int, ...] = ()  # duplicate: the other kp_ids of that movie
 
 
 @dataclass(frozen=True)
@@ -59,33 +79,71 @@ class _Matcher:
         self.session = session
         self.wikidata = wikidata
         self._index: TitleIndex | None = None
+        self._multi_cache: dict[int, list[int]] | None = None
 
-    def match(self, item: KpItem) -> tuple[str, int | None]:
-        """``(outcome, movie_id)``: matched / unmatched / ambiguous / conflict.
+    def match(self, item: KpItem) -> Match:
+        """Matched movies found by Wikidata or by title get the ``kinopoisk`` link.
 
-        Matched movies found by Wikidata or by title get the ``kinopoisk`` link. An id that is
-        already taken by another movie is a conflict and nothing is linked.
+        An id taken by another movie is a conflict and nothing is linked. A movie that already
+        has a different ``kp_id`` (or several) is a duplicate: nothing is linked or rated.
         """
         known = self.session.get(MovieExternalId, ("kinopoisk", str(item.kp_id)))
         if known is not None:
-            return "matched", known.movie_id
+            group = self._multi().get(known.movie_id)
+            if group is None:
+                return Match("matched", known.movie_id)
+            return Match(
+                "duplicate",
+                known.movie_id,
+                (known.movie_id,),
+                tuple(i for i in group if i != item.kp_id),
+            )
         movie = self._by_wikidata(item)
         if movie is None:
             candidates = self._by_title(item)
             if len(candidates) > 1:
-                return "ambiguous", None
+                return Match("ambiguous", None, tuple(sorted(candidates)))
             if not candidates:
-                return "unmatched", None
+                return Match("unmatched")
             movie = self.session.get(Movie, next(iter(candidates)))
         owner = self.session.get(MovieExternalId, ("ratings_csv", str(item.kp_id)))
         if owner is not None and owner.movie_id != movie.id:
-            return "conflict", None
+            return Match("conflict")
+        taken = [
+            int(i)
+            for i in self.session.scalars(
+                select(MovieExternalId.external_id).where(
+                    MovieExternalId.source == "kinopoisk", MovieExternalId.movie_id == movie.id
+                )
+            )
+        ]
+        if taken:
+            return Match("duplicate", movie.id, (movie.id,), tuple(taken))
         try:
             with self.session.begin_nested():
                 link(self.session, movie, "kinopoisk", item.kp_id)
         except CatalogConflict:
-            return "conflict", None
-        return "matched", movie.id
+            return Match("conflict")
+        return Match("matched", movie.id)
+
+    def _multi(self) -> dict[int, list[int]]:
+        """Movies that already have several ``kinopoisk`` ids (from earlier runs): id -> kp_ids."""
+        if self._multi_cache is None:
+            many = (
+                select(MovieExternalId.movie_id)
+                .where(MovieExternalId.source == "kinopoisk")
+                .group_by(MovieExternalId.movie_id)
+                .having(func.count() > 1)
+            )
+            groups: dict[int, list[int]] = {}
+            for movie_id, external_id in self.session.execute(
+                select(MovieExternalId.movie_id, MovieExternalId.external_id).where(
+                    MovieExternalId.source == "kinopoisk", MovieExternalId.movie_id.in_(many)
+                )
+            ):
+                groups.setdefault(movie_id, []).append(int(external_id))
+            self._multi_cache = groups
+        return self._multi_cache
 
     def _by_wikidata(self, item: KpItem) -> Movie | None:
         entry = self.wikidata.get(item.kp_id)
@@ -183,23 +241,36 @@ def sync_kinopoisk_ratings(
             page = run.last_page + 1
             items = client.fetch_page(page)
             rated: dict[int, tuple[float, int | None]] = {}
+            reviews = load_reviews(session, [i.kp_id for i in items if i.rating is not None])
+            moment = now()
             for item in items:
                 run.seen += 1
                 if item.rating is None:
                     run.without_rating += 1
                     continue
-                outcome, movie_id = matcher.match(item) if write else _dry_match(matcher, item)
+                known = reviews.get(item.kp_id)
+                if known is not None and known.decision == SKIP:
+                    continue
+                match = matcher.match(item) if write else _dry_match(matcher, item)
+                outcome = match.outcome
                 if outcome == "matched":
                     run.matched += 1
-                    best = rated.get(movie_id)
+                    best = rated.get(match.movie_id)
                     if best is None or (item.votes or 0) > (best[1] or 0):
-                        rated[movie_id] = (item.rating, item.votes)
-                elif outcome == "unmatched":
-                    run.unmatched += 1
-                elif outcome == "ambiguous":
-                    run.ambiguous += 1
-                else:
+                        rated[match.movie_id] = (item.rating, item.votes)
+                    if write:
+                        forget_case(session, reviews, item, match.movie_id, moment)
+                elif outcome == "conflict":
                     run.conflicts += 1
+                else:
+                    counter = "duplicates" if outcome == "duplicate" else outcome
+                    setattr(run, counter, getattr(run, counter) + 1)
+                    if write:
+                        record_case(session, reviews, item, outcome, match.candidates, moment)
+                        if outcome == "duplicate":
+                            movie = session.get(Movie, match.movie_id)
+                            for peer in match.peers:
+                                record_duplicate_peer(session, reviews, peer, movie, moment)
             if write:
                 run.updated += upsert_external_ratings(session, "kinopoisk", rated)
             run.pages += 1
@@ -224,7 +295,7 @@ def sync_kinopoisk_ratings(
     return SyncOutcome(code, run, message, resumed)
 
 
-def _dry_match(matcher: _Matcher, item: KpItem) -> tuple[str, int | None]:
+def _dry_match(matcher: _Matcher, item: KpItem) -> Match:
     """The matching of a dry run: nothing is linked, so the session stays clean."""
     with matcher.session.begin_nested() as savepoint:
         result = matcher.match(item)

@@ -37,6 +37,7 @@ def test_create_all_makes_tables():
         "collections",
         "companies",
         "movie_companies",
+        "kinopoisk_review",
         "kinopoisk_sync_runs",
         "tmdb_lookups",
         "users",
