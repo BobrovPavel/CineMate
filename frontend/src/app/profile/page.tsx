@@ -25,6 +25,7 @@ import {
   type WatchlistItem,
 } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { SECTION_ORDER } from "@/lib/excluded";
 import { LANGUAGES, setLanguage } from "@/lib/locale";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import {
@@ -336,7 +337,9 @@ function Profile() {
             </section>
           )}
 
-          <ExcludedSection />
+          {SECTION_ORDER.map((list) => (
+            <ExcludedSection key={list} list={list} />
+          ))}
 
           <HiddenCategoriesSection />
 
