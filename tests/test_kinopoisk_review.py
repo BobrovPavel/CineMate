@@ -77,6 +77,25 @@ def test_second_kp_id_for_a_movie_is_a_duplicate_and_does_not_overwrite(session)
     assert (old.rating, old.votes) == (8.0, 5000)  # taken from the catalog: not on this page
 
 
+@pytest.mark.parametrize("order", [(10, 11), (11, 10)])
+def test_duplicate_pair_stays_listed_in_later_runs(session, order):
+    movie = add_movie(session, kp=10)
+    sync(session, [item(11, 3.0, 40)])
+    for _ in range(2):
+        sync(session, [item(kp, 8.0 if kp == 10 else 3.0, 5000) for kp in order], restart=True)
+    assert {r.kp_id for r in session.scalars(select(KinopoiskReview))} == {10, 11}
+    assert kp_rating(session, movie.id) == (8.0, 5000)
+
+
+def test_resolved_rival_removes_the_other_open_row(session):
+    add_movie(session, kp=10)
+    sync(session, [item(11, 3.0, 40)])
+    case(session, 11).decision = "skip"
+    session.commit()
+    sync(session, [item(10, 8.0, 5000)], restart=True)
+    assert case(session, 10) is None
+
+
 def test_movie_with_two_links_from_an_earlier_run_is_a_duplicate(session):
     movie = add_movie(session, kp=[10, 11])
     outcome = sync(session, [item(10, 8.0, 5000), item(11, 3.0, 40)])
@@ -239,6 +258,12 @@ def test_apply_tmdb_decision_and_missing_movie_is_a_row_error(session, tmp_path)
     assert line in (2, 3) and "999" in reason
     assert session.get(MovieExternalId, ("kinopoisk", "2")).movie_id == movie.id
     assert case(session, 3).decision is None  # an error row changes nothing
+
+
+def test_decision_text_is_case_insensitive(session, tmp_path):
+    sync(session, [item(2, title="Нет", year=1800)])
+    stats = apply_decisions(session, write_decisions(tmp_path, session, {2: " SKIP "}))
+    assert stats.applied == 1 and case(session, 2).decision == "skip"
 
 
 @pytest.mark.parametrize("text", ["бред", "movie:abc", "tmdb:film/1", "tmdb:tv/x"])

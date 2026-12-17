@@ -114,12 +114,35 @@ def record_duplicate_peer(
     row.last_seen_at = now
 
 
-def forget_case(session: Session, reviews: dict[int, KinopoiskReview], kp_id: int) -> None:
-    """The card matched normally: an open case of it is gone, a decided one stays."""
-    row = reviews.get(kp_id)
-    if row is not None and row.decision is None:
-        session.delete(row)
-        del reviews[kp_id]
+def forget_case(
+    session: Session,
+    reviews: dict[int, KinopoiskReview],
+    item: KpItem,
+    movie_id: int,
+    now: datetime,
+) -> None:
+    """The card matched normally: an open case of it is gone, a decided one stays.
+
+    An open ``duplicate`` stays while another open duplicate points at the same movie: the
+    pair is listed together until one of them is decided.
+    """
+    row = reviews.get(item.kp_id)
+    if row is None or row.decision is not None:
+        return
+    if row.kind == "duplicate":
+        rival = session.scalar(
+            select(KinopoiskReview.kp_id).where(
+                KinopoiskReview.kind == "duplicate",
+                KinopoiskReview.decision.is_(None),
+                KinopoiskReview.candidates == str(movie_id),
+                KinopoiskReview.kp_id != item.kp_id,
+            )
+        )
+        if rival is not None:
+            record_case(session, reviews, item, "duplicate", [movie_id], now)
+            return
+    session.delete(row)
+    del reviews[item.kp_id]
 
 
 # ---------------------------------------------------------------- export
@@ -228,7 +251,7 @@ class _RowError(Exception):
 
 def parse_decision(text: str) -> tuple[str, int | tuple[str, int] | None]:
     """``('skip', None)``, ``('movie', id)`` or ``('tmdb', (type, id))``; ``ValueError`` if bad."""
-    value = text.strip()
+    value = text.strip().lower()
     if value == SKIP:
         return "skip", None
     try:
@@ -381,6 +404,9 @@ def _apply_row(
     if row is None:
         raise _RowError(f"kp_id {kp_id} нет в списке на разбор")
     kind, target = parse_decision(text)
+    text = {"skip": SKIP, "movie": f"movie:{target}"}.get(
+        kind, f"tmdb:{target[0]}/{target[1]}" if kind == "tmdb" else text
+    )
     if kind == "skip":
         if row.decision == SKIP:
             return False

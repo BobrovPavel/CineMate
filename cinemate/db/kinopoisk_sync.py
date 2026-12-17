@@ -264,7 +264,7 @@ def sync_kinopoisk_ratings(
                     if best is None or (item.votes or 0) > (best[1] or 0):
                         rated[match.movie_id] = (item.rating, item.votes)
                     if write:
-                        forget_case(session, reviews, item.kp_id)
+                        forget_case(session, reviews, item, match.movie_id, moment)
                 elif outcome == "conflict":
                     run.conflicts += 1
                 else:
