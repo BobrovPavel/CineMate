@@ -6,7 +6,8 @@
 # word is exactly `force` (manual rollback or redeploy). Steps: lock (waits for a running deploy),
 # validate the command, skip if not newer, check out that commit, pull images,
 # back up + migrate when there are new migrations, up -d, health check,
-# roll back to the previous good tag on failure. Migrations are never rolled back: keep them
+# roll back to the previous good tag on failure. The running version is also tagged locally as
+# `deployed`, the default of CINEMATE_TAG in docker-compose.prod.yml. Migrations are never rolled back: keep them
 # compatible with the previous code (docs/DEPLOY.md).
 set -euo pipefail
 
@@ -73,6 +74,22 @@ prune_images() {
     done
 }
 
+# Point the local tag `deployed` at the images of a version that is now running, so manual
+# `$DC ...` commands without CINEMATE_TAG (docker-compose.prod.yml default) use the same version.
+mark_deployed() { # mark_deployed <sha-tag>
+    local image
+    for image in "${IMAGES[@]}"; do
+        docker tag "$REGISTRY/$image:$1" "$REGISTRY/$image:deployed" ||
+            log "warning: could not tag $image:$1 as deployed"
+    done
+}
+
+warn_pinned_tag() {
+    if [ -f .env ] && grep -qE '^[[:space:]]*(export[[:space:]]+)?CINEMATE_TAG=' .env; then
+        log "CINEMATE_TAG в .env закрепляет ручные команды на sha-…; уберите строку"
+    fi
+}
+
 main() {
     local tag force=""
     if [ "$#" -gt 0 ]; then
@@ -130,6 +147,7 @@ main() {
     # Only the tracked files move; .env, data/ and backups/ are untouched (no git clean).
     git reset --hard --quiet "$new_commit"
     export CINEMATE_TAG="$tag"
+    warn_pinned_tag
 
     restore_checkout() { git reset --hard --quiet "$old_commit"; }
 
@@ -164,6 +182,7 @@ main() {
         local good_tag="sha-${new_commit:0:12}"
         echo "$good_tag $new_commit" > "$STATE_DIR/current"
         echo "$good_tag $new_commit" >> "$STATE_DIR/history"
+        mark_deployed "$good_tag"
         prune_images
         log "OK: $tag ($new_commit) is live"
         return 0
@@ -186,6 +205,7 @@ main() {
     if changed deploy/crontab; then
         dc restart scheduler || true
     fi
+    mark_deployed "$prev_tag" # the containers now run the previous version, healthy or not
     if wait_healthy; then
         echo "deploy: rolled back to $prev_tag, site is healthy" >&2
     else

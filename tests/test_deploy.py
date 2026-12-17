@@ -290,11 +290,17 @@ def test_prod_images_come_from_ghcr_at_the_requested_tag(monkeypatch):
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
-def test_prod_images_default_to_the_main_tag(monkeypatch):
-    monkeypatch.delenv("CINEMATE_TAG", raising=False)
-    services = json.loads(_prod_compose_config("--format", "json"))["services"]
-    for service in ("api", "app", "scheduler", "frontend"):
-        assert services[service]["image"].endswith(":main")
+def test_prod_images_default_to_the_deployed_tag(monkeypatch):
+    # manual `$DC ...` commands on the server run without CINEMATE_TAG: they must use the
+    # version deploy.sh tagged `deployed`, not a stale `:main`
+    for value in (None, ""):
+        if value is None:
+            monkeypatch.delenv("CINEMATE_TAG", raising=False)
+        else:
+            monkeypatch.setenv("CINEMATE_TAG", value)
+        services = json.loads(_prod_compose_config("--format", "json"))["services"]
+        for service in ("api", "app", "scheduler", "frontend"):
+            assert services[service]["image"].endswith(":deployed")
 
 
 DEPLOY_SH = ROOT / "deploy" / "deploy.sh"
@@ -813,3 +819,85 @@ def test_env_example_lists_the_kinopoisk_variables():
         if "=" in line
     }
     assert {"KINOPOISK_SYNC", "KINOPOISK_DELAY"} <= names
+
+
+def _tag_calls(env) -> list[str]:
+    return [c.split(" docker ", 1)[1] for c in env.calls() if " docker tag " in c]
+
+
+def _deployed_targets(env, tag: str) -> None:
+    expected = [
+        f"tag ghcr.io/bobrovpavel/{image}:{tag} ghcr.io/bobrovpavel/{image}:deployed"
+        for image in ("cinemate-app", "cinemate-scheduler", "cinemate-frontend")
+    ]
+    assert _tag_calls(env) == expected
+
+
+def test_successful_deploy_tags_the_new_version_as_deployed(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag)
+    assert result.returncode == 0, result.stderr
+    _deployed_targets(env, env.new_tag)
+
+
+def test_main_deploy_tags_the_immutable_sha_as_deployed(deploy_env):
+    env = deploy_env(new_migration=False)
+    assert env.run("main").returncode == 0
+    _deployed_targets(env, env.new_tag)
+
+
+def test_rollback_tags_the_previous_version_as_deployed(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag, FAKE_BAD_TAG=env.new_tag)
+    assert result.returncode != 0
+    _deployed_targets(env, env.old_tag)
+
+
+def test_failed_pull_does_not_move_the_deployed_tag(deploy_env):
+    env = deploy_env(new_migration=False)
+    assert env.run(env.new_tag, FAKE_PULL_FAIL="1").returncode != 0
+    assert _tag_calls(env) == []
+
+
+@pytest.mark.parametrize("which", ["same", "older"])
+def test_skipped_deploy_leaves_the_deployed_tag_alone(deploy_env, which):
+    env = deploy_env(new_migration=False)
+    if which == "older":
+        env.set_live(env.new)
+    result = env.run(env.new_tag if which == "older" else env.old_tag)
+    assert result.returncode == 0, result.stderr
+    assert env.calls() == []
+
+
+def test_prune_never_removes_the_deployed_tag(deploy_env):
+    env = deploy_env(new_migration=False)
+    (env.state / "history").write_text("sha-aaaaaaaaaaaa x\n")
+    docker = env.tmp / "bin" / "docker"
+    docker.write_text(
+        docker.read_text().replace(
+            "case",
+            'case "$*" in *"image ls"*) printf "sha-aaaaaaaaaaaa\\nsha-dddddddddddd\\n'
+            'deployed\\nmain\\n";; esac\ncase',
+            1,
+        )
+    )
+    assert env.run(env.new_tag).returncode == 0
+    removed = [c.split(" docker ", 1)[1] for c in env.calls() if "image rm" in c]
+    assert sorted({c.rsplit(":", 1)[1] for c in removed}) == ["sha-dddddddddddd"]
+
+
+def test_deploy_warns_when_env_pins_cinemate_tag(deploy_env):
+    env = deploy_env(new_migration=False)
+    with (env.work / ".env").open("a") as f:
+        f.write("CINEMATE_TAG=sha-0123456789ab\n")
+    result = env.run(env.new_tag)
+    assert result.returncode == 0, result.stderr
+    assert "CINEMATE_TAG в .env закрепляет ручные команды на sha-…; уберите строку" in (
+        result.stdout
+    )
+
+
+def test_deploy_does_not_warn_without_cinemate_tag_in_env(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag)
+    assert "закрепляет" not in result.stdout + result.stderr
