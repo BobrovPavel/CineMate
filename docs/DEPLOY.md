@@ -397,6 +397,14 @@ $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-
 `/tmp/kinopoisk-ratings.lock`, поэтому не накладываются. Полный прогон занимает около 2–3,5 часа
 и примерно 150 МБ сжатого трафика; правила сбора — в README, раздел `sync-kinopoisk-ratings`.
 
+- *Разобрать ненайденные фильмы и дубли.* После прогона на сервере (правила и формат решений —
+  в README, раздел `kinopoisk-review`):
+  ```bash
+  $DC --profile tools run --rm app kinopoisk-review export --limit 500
+  # скачать data/kinopoisk_review.csv, заполнить decision, положить обратно в data/
+  $DC --profile tools run --rm app kinopoisk-review apply --file data/kinopoisk_review.csv
+  ```
+
 - *Включить сбор.* По умолчанию он выключен. Один раз проверьте на сервере:
   ```bash
   echo 'KINOPOISK_SYNC=on' >> .env
