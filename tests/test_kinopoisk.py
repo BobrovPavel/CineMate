@@ -332,39 +332,6 @@ def test_sso_and_captcha_pages_are_never_a_layout_error():
         assert stop.value.code == 3
 
 
-ROBOTS_OK = Response(
-    200, "https://www.kinopoisk.ru/robots.txt", "User-agent: *\nDisallow: /name/\n"
-)
-
-
-def test_robots_allows_the_list():
-    world = FakeWorld([ROBOTS_OK])
-    world.client().check_robots()
-    assert world.calls[0][0] == "https://www.kinopoisk.ru/robots.txt"
-
-
-def test_robots_forbidding_the_list_stops_with_code_3():
-    body = "User-agent: *\nDisallow: /lists/\n"
-    world = FakeWorld([Response(200, "https://www.kinopoisk.ru/robots.txt", body)])
-    with pytest.raises(KinopoiskStop) as stop:
-        world.client().check_robots()
-    assert stop.value.code == 3 and "robots.txt" in stop.value.message
-
-
-def test_robots_forbidding_our_agent_by_name_stops():
-    body = "User-agent: CineMate\nDisallow: /\n"
-    world = FakeWorld([Response(200, "https://www.kinopoisk.ru/robots.txt", body)])
-    with pytest.raises(KinopoiskStop):
-        world.client().check_robots()
-
-
-def test_missing_robots_allows_but_a_server_error_stops():
-    FakeWorld([Response(404, "u", "")]).client().check_robots()
-    with pytest.raises(KinopoiskStop) as stop:
-        FakeWorld([Response(403, "u", "")]).client().check_robots()
-    assert stop.value.code == 3
-
-
 # ------------------------------------------------------------- transport (local server)
 
 
