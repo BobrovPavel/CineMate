@@ -141,6 +141,13 @@ $DC run --rm app migrate
 $DC up -d
 $DC ps
 ```
+Образы в `docker-compose.prod.yml` берутся по тегу `${CINEMATE_TAG:-deployed}`. Тег `deployed` —
+локальный, его ставит `deploy/deploy.sh` после первой автовыкладки; здесь `$DC build` собирает
+образы именно под этим именем, поэтому команды выше работают. Если вместо сборки ставите готовые
+образы из GHCR, до первой выкладки укажите тег явно (иначе Docker пойдёт за `:deployed` в GHCR
+и вернёт «manifest unknown»): `CINEMATE_TAG=main $DC pull`, затем `CINEMATE_TAG=main $DC up -d`
+(или нужный `sha-…`). Это только на первый запуск, в `.env` тег не записывайте.
+
 Вместе со стеком стартует `scheduler` (расписание и копии, раздел 10). Проверка: `https://ДОМЕН/api/health` в браузере или `curl https://ДОМЕН/api/health`.
 Если сертификат не выдаётся — смотрите `$DC logs caddy` (чаще всего DNS ещё не обновился,
 включён прокси Cloudflare или закрыт порт 80/443).
@@ -301,16 +308,23 @@ Packages → каждый из трёх пакетов → Package settings → 
 cd CineMate
 git pull                         # compose-файлы, deploy/, docs
 DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
-export CINEMATE_TAG=sha-0123456789ab   # нужный тег; без него берётся main
-$DC pull
-$DC --profile tools pull app
-$DC run --rm app migrate
-$DC up -d
+CINEMATE_TAG=sha-0123456789ab $DC pull   # нужный тег
+CINEMATE_TAG=sha-0123456789ab $DC --profile tools pull app
+CINEMATE_TAG=sha-0123456789ab $DC run --rm app migrate
+CINEMATE_TAG=sha-0123456789ab $DC up -d
 ```
+Обычно это не нужно: сайт обновляется сам (workflow Deploy). Ручной путь — на первую установку
+из GHCR (до первой выкладки тега `deployed` ещё нет, укажите `CINEMATE_TAG=main` или `sha-…`).
+Откат и повторная выкладка — через `deploy/deploy.sh sha-… force`.
 
+**Откуда берётся версия образа.** Выкладка (`deploy/deploy.sh`) после успешной проверки
+здоровья помечает выложенные образы локальным тегом `deployed`; после отката на прошлую версию —
+тоже. По умолчанию (`CINEMATE_TAG` не задан) любая ручная команда `$DC ...` использует именно
+его, то есть ту версию, что выложена. Какая версия выложена: `cat .deploy-state/current`
+(тег и коммит). Не записывайте `CINEMATE_TAG` в `.env` и не делайте `export`: тег закрепит ручные
+команды на старой версии после следующей автовыкладки (`deploy.sh` предупредит об этом в логе).
 Теги смотрите на странице пакета на GitHub (Packages → cinemate-app → Tags) или во вкладке
-Actions (job `publish` у нужного коммита). Чтобы тег не терялся между запусками, запишите
-`CINEMATE_TAG=sha-…` в `.env`. Откат — тот же порядок с прежним тегом.
+Actions (job `publish` у нужного коммита).
 
 **Запасной путь — сборка на сервере** (если GHCR или Actions недоступны):
 
@@ -354,7 +368,6 @@ $DC logs --tail 100 caddy
 ```bash
 mkdir -p data backups
 sudo chown 10001:10001 data backups
-$DC build scheduler
 $DC up -d scheduler
 ```
 
@@ -385,8 +398,9 @@ $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-
   echo 'KINOPOISK_SYNC=on' >> .env
   $DC --profile tools run --rm app sync-kinopoisk-ratings --dry-run --max-pages 3
   ```
-  Команда печатает сводку; большая часть фильмов должна быть сопоставлена. Затем пересоздайте
-  планировщик, чтобы он увидел переменную: `$DC up -d scheduler`. Необязательно `KINOPOISK_DELAY`
+  Команда печатает сводку; большая часть фильмов должна быть сопоставлена. Она идёт на
+  выложенной версии образа (тег `deployed`, раздел 8), а не на старом `:main`. Затем пересоздайте
+  планировщик, чтобы он увидел переменную: `$DC up -d scheduler` (образ при этом не меняется). Необязательно `KINOPOISK_DELAY`
   (секунды между запросами, не меньше 2, по умолчанию 4).
 - *Состояние.* Таблица `kinopoisk_sync_runs`: `status` (`running`, `done`, `stopped`, `failed`),
   `last_page`, счётчики и `error`. Код выхода 3 (капча, SSO, блокировка, сеть) — прогон остановлен
@@ -447,9 +461,9 @@ $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-
    BACKUP_S3_SECRET_ACCESS_KEY=...
    BACKUP_AGE_RECIPIENT=age1...
    ```
-6. Пересоберите и перезапустите планировщик, затем запустите копию вручную и проверьте:
+6. Пересоздайте планировщик (образ — выложенная версия, сборка не нужна), затем запустите копию вручную и проверьте:
    ```bash
-   $DC build scheduler && $DC up -d scheduler
+   $DC up -d scheduler
    $DC exec scheduler flock -n /tmp/backup.lock bash /app/deploy/backup.sh
    $DC logs --tail 20 scheduler | grep -E "backup OK|offsite upload"
    ```
