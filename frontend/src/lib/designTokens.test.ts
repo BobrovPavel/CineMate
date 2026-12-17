@@ -80,6 +80,8 @@ describe("design tokens", () => {
   });
 });
 
+const DARK_SELECTOR = ":root,\n[data-theme=\"dark\"]";
+
 function canvasOf(selector: string): string {
   const css = readFileSync(join(__dirname, "..", "app", "globals.css"), "utf8");
   const block = css.slice(css.indexOf(`${selector} {`));
@@ -90,12 +92,12 @@ function canvasOf(selector: string): string {
 
 describe("browser-bar colours", () => {
   it("match --canvas of each theme", () => {
-    expect(THEME_COLORS.dark).toBe(canvasOf(":root,\n[data-theme=\"dark\"]"));
+    expect(THEME_COLORS.dark).toBe(canvasOf(DARK_SELECTOR));
     expect(THEME_COLORS.light).toBe(canvasOf('[data-theme="light"]'));
   });
 
   it("gives the manifest the dark canvas", () => {
-    expect(MANIFEST_COLOR).toBe(canvasOf(":root,\n[data-theme=\"dark\"]"));
+    expect(MANIFEST_COLOR).toBe(canvasOf(DARK_SELECTOR));
   });
 
   it("takes the viewport theme-color from THEME_COLORS", () => {
