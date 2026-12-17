@@ -61,7 +61,7 @@ export function PosterWall({ posters }: { posters: ShowcasePoster[] }) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-hidden opacity-35"
+      className="pointer-events-none absolute inset-0 overflow-hidden opacity-35 light:opacity-50"
     >
       <Columns
         posters={posters}
