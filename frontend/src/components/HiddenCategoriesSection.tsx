@@ -8,13 +8,14 @@ import {
   type ReactNode,
 } from "react";
 
-import { ChevronDown, Heart, ThumbsDown } from "lucide-react";
+import { ChevronDown, CircleCheck, EyeOff, Heart } from "lucide-react";
 import Link from "next/link";
 
 import {
   fetchCategoryMovies,
   fetchCategoryPrefs,
   postCategoryPref,
+  postClearRating,
   postRating,
   type CategoryMovie,
   type CategoryPref,
@@ -23,18 +24,23 @@ import {
   categoryCount,
   categoryId,
   categoryState,
+  dislikedMovies,
+  MARKS_CHANGED_EVENT,
   shouldLoadMovies,
   stateAction,
   toggleLabelKey,
   toggleOpen,
-  withMovieValue,
-  withRatingChange,
+  withCategoryMovieAt,
+  withDislikeGone,
+  withoutCategoryMovie,
   withShow,
+  type DislikeAction,
 } from "@/lib/categories";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
+import { useToast } from "@/components/ui/Toast";
 import { cx } from "@/lib/cx";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -48,6 +54,7 @@ type MoviesState = {
 /** Profile section: categories moved down by the rule or shown by the user, with a switch. */
 export function HiddenCategoriesSection() {
   const t = useT();
+  const toast = useToast();
   const [prefs, setPrefs] = useState<CategoryPref[] | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
@@ -118,34 +125,35 @@ export function HiddenCategoriesSection() {
     if (shouldLoadMovies(open, id in lists, false)) void loadMovies(category);
   }
 
-  async function changeRating(category: CategoryPref, movie: CategoryMovie) {
+  /** Optimistic: the movie leaves the list and the count drops at once; a failure undoes both. */
+  async function act(category: CategoryPref, movie: CategoryMovie, action: DislikeAction) {
     const cid = categoryId(category);
     const key = `${cid}:${movie.movie_id}`;
     if (ratingPending.has(key)) return;
-    const previous = movie.value;
-    const next: 1 | -1 = previous === 1 ? -1 : 1;
+    const index = lists[cid]?.movies.findIndex((m) => m.movie_id === movie.movie_id) ?? -1;
     setMessage(null);
     setRatingPending((s) => new Set(s).add(key));
-    const apply = (from: 1 | -1, to: 1 | -1) => {
+    setLists((l) =>
+      l[cid]
+        ? { ...l, [cid]: { ...l[cid], movies: withoutCategoryMovie(l[cid].movies, movie.movie_id) } }
+        : l,
+    );
+    setPrefs((p) => (p ? withDislikeGone(p, category, action) : p));
+    try {
+      if (action === "like") await postRating(movie.movie_id, 1);
+      else await postClearRating(movie.movie_id, action === "hide" ? "not_interested" : "watched");
+      if (action !== "like") window.dispatchEvent(new Event(MARKS_CHANGED_EVENT));
+    } catch {
       setLists((l) =>
         l[cid]
           ? {
               ...l,
-              [cid]: {
-                ...l[cid],
-                movies: withMovieValue(l[cid].movies, movie.movie_id, to),
-              },
+              [cid]: { ...l[cid], movies: withCategoryMovieAt(l[cid].movies, movie, index) },
             }
           : l,
       );
-      setPrefs((p) => (p ? withRatingChange(p, category, from, to) : p));
-    };
-    apply(previous, next);
-    try {
-      await postRating(movie.movie_id, next);
-    } catch {
-      apply(next, previous);
-      setMessage(t("categories.ratingError"));
+      setPrefs((p) => (p ? withDislikeGone(p, category, action, true) : p));
+      toast.show({ message: t("categories.actionError") });
     } finally {
       setRatingPending((s) => {
         const copy = new Set(s);
@@ -154,12 +162,6 @@ export function HiddenCategoriesSection() {
       });
     }
   }
-
-  const stateLabel = (c: CategoryPref) => {
-    const state = categoryState(c);
-    if (state === "shown") return t("categories.shown");
-    return state === "lifted" ? t("categories.lifted") : t("categories.hidden");
-  };
 
   if (prefs === null && message === null) return null;
 
@@ -197,7 +199,6 @@ export function HiddenCategoriesSection() {
                 category={c}
                 open={openIds.has(categoryId(c))}
                 onToggleOpen={() => toggleRow(c)}
-                statusLabel={stateLabel(c)}
                 busy={pending.has(categoryId(c))}
                 onToggleShow={() => void toggle(c)}
               >
@@ -207,7 +208,7 @@ export function HiddenCategoriesSection() {
                   }
                   category={c}
                   pending={ratingPending}
-                  onChange={(m) => void changeRating(c, m)}
+                  onAct={(m, a) => void act(c, m, a)}
                 />
               </CategoryRow>
             </li>
@@ -222,7 +223,6 @@ function CategoryRow({
   category,
   open,
   onToggleOpen,
-  statusLabel,
   busy,
   onToggleShow,
   children,
@@ -230,7 +230,6 @@ function CategoryRow({
   category: CategoryPref;
   open: boolean;
   onToggleOpen: () => void;
-  statusLabel: string;
   busy: boolean;
   onToggleShow: () => void;
   children: ReactNode;
@@ -254,7 +253,7 @@ function CategoryRow({
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <Chip selected={category.show}>{name}</Chip>
           <span className="min-w-0 text-small break-words text-ink-2">
-            {categoryCount(locale, category)} · {statusLabel}
+            {categoryCount(locale, category)}
           </span>
         </span>
         <span className="relative inline-flex h-9 shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full bg-surface-3 group-hover:bg-hover px-4 text-small font-medium whitespace-nowrap text-ink">
@@ -295,12 +294,12 @@ function MovieList({
   state,
   category,
   pending,
-  onChange,
+  onAct,
 }: {
   state: MoviesState | undefined;
   category: CategoryPref;
   pending: Set<string>;
-  onChange: (movie: CategoryMovie) => void;
+  onAct: (movie: CategoryMovie, action: DislikeAction) => void;
 }) {
   const locale = useLocale();
   const t = useT();
@@ -314,7 +313,8 @@ function MovieList({
       </p>
     );
   }
-  if (state.movies.length === 0) {
+  const movies = dislikedMovies(state.movies);
+  if (movies.length === 0) {
     return <p className="py-2">{t("categories.moviesEmpty")}</p>;
   }
   return (
@@ -322,9 +322,9 @@ function MovieList({
       aria-label={t("categories.movies")}
       className="flex flex-col gap-2 py-2"
     >
-      {state.movies.map((m) => {
+      {movies.map((m) => {
         const { primary } = displayTitle(m, locale);
-        const liked = m.value === 1;
+        const busy = pending.has(`${categoryId(category)}:${m.movie_id}`);
         return (
           <li key={m.movie_id} className="flex min-w-0 items-center gap-3">
             <Link
@@ -349,20 +349,29 @@ function MovieList({
               </Link>
               <span className="text-small text-ink-2">
                 {m.year ? `${m.year} · ` : ""}
-                <span className={liked ? "text-accent" : "text-rose"}>
-                  {liked ? t("reaction.like") : t("reaction.dislike")}
-                </span>
+                <span className="text-rose">{t("reaction.dislike")}</span>
               </span>
             </div>
-            <IconButton
-              icon={liked ? ThumbsDown : Heart}
-              disabled={pending.has(`${categoryId(category)}:${m.movie_id}`)}
-              onClick={() => onChange(m)}
-              label={t("profile.changeTo", {
-                title: primary,
-                value: liked ? t("reaction.dislike") : t("reaction.like"),
-              })}
-            />
+            <div className="flex shrink-0 items-center gap-2">
+              <IconButton
+                icon={Heart}
+                disabled={busy}
+                onClick={() => onAct(m, "like")}
+                label={t("categories.actionLike", { title: primary })}
+              />
+              <IconButton
+                icon={EyeOff}
+                disabled={busy}
+                onClick={() => onAct(m, "hide")}
+                label={t("categories.actionHide", { title: primary })}
+              />
+              <IconButton
+                icon={CircleCheck}
+                disabled={busy}
+                onClick={() => onAct(m, "watched")}
+                label={t("categories.actionWatched", { title: primary })}
+              />
+            </div>
           </li>
         );
       })}
