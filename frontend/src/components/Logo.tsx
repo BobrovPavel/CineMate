@@ -1,3 +1,8 @@
+"use client";
+
+import { useNewYear } from "@/components/NewYearProvider";
+import { hatStyle } from "@/lib/newyear";
+
 /* Brand SVGs come from docs/brand/svg as is (copies in public/). Both theme versions are in the
  * markup and the right one is shown by CSS on [data-theme] (see .logo-* in globals.css), so a
  * theme switch changes the logo at once and there is no flash on load. */
@@ -29,12 +34,26 @@ export function Logo({ height = 30 }: { height?: number }) {
     width,
     style: { height },
   };
+  // Same switch as the rest of the new-year look: the period, NEXT_PUBLIC_NEWYEAR and "Snow".
+  const { enabled } = useNewYear();
   return (
-    <span className="inline-flex shrink-0 items-center">
+    <span className="relative inline-flex shrink-0 items-center">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/cinemate-logo-dark.svg" className="logo-dark" {...common} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/cinemate-logo-light.svg" className="logo-light" {...common} />
+      {enabled && (
+        // Decorative, laid over the logo (no layout shift) and never takes clicks.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src="/brand/santa-hat.svg"
+          alt=""
+          aria-hidden="true"
+          data-testid="santa-hat"
+          className="pointer-events-none absolute"
+          style={hatStyle(height)}
+        />
+      )}
     </span>
   );
 }

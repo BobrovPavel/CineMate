@@ -158,3 +158,15 @@ describe("контраст оформления в globals.css", () => {
     }
   });
 });
+
+describe("hatStyle", () => {
+  it("scales with the logo height and tilts left", async () => {
+    const { hatStyle } = await import("./newyear");
+    const a = hatStyle(28);
+    const b = hatStyle(40);
+    expect(a.transform).toBe("rotate(-15deg)");
+    expect(b.width).toBeGreaterThan(a.width);
+    expect(a.width / 28).toBeCloseTo(b.width / 40, 1);
+    expect(a.top).toBeLessThan(0);
+  });
+});
