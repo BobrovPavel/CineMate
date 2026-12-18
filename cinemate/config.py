@@ -43,6 +43,7 @@ class RecommenderSettings:
     hide_dislikes_studio: int = 3
     hide_dislikes_anime: int = 3
     hide_dislikes_genre: int = 5
+    hide_min_dislike_share: float = 0.8
     hide_categories: bool = True
     ab_variants: tuple[str, ...] = ()
 
@@ -59,7 +60,8 @@ class RecommenderSettings:
         ``REC_DISLIKE_ITEM_WEIGHT`` (``epsilon`` of the similarity-to-disliked penalty, 0 turns it
         off), ``REC_DISLIKE_ITEM_MIN_RATINGS``, ``REC_HIDE_STUDIO_MAX_MOVIES`` and
         ``REC_HIDE_DISLIKES_COLLECTION`` / ``_STUDIO`` / ``_ANIME`` / ``_GENRE`` (dislikes that
-        hide a category) and ``REC_AB_VARIANTS`` (comma-separated variant names, see
+        hide a category), ``REC_HIDE_MIN_DISLIKE_SHARE`` (share of dislikes among the ratings of
+        a category, ``0 < x <= 1``) and ``REC_AB_VARIANTS`` (comma-separated variant names, see
         ``cinemate.services.ab``; empty turns the A/B test off).
 
         Empty or missing variables keep the defaults; invalid ones raise ``ValueError``
@@ -157,6 +159,14 @@ class RecommenderSettings:
                 lambda v: v >= 1,
                 ">= 1",
             ),
+            hide_min_dislike_share=_read(
+                env,
+                "REC_HIDE_MIN_DISLIKE_SHARE",
+                float,
+                default.hide_min_dislike_share,
+                lambda v: 0 < v <= 1,
+                "> 0 and <= 1",
+            ),
             ab_variants=_read_variants(env),
             min_user_ratings=_read(
                 env, "REC_MIN_USER_RATINGS", int, default.min_user_ratings, lambda v: v >= 1, ">= 1"
@@ -179,6 +189,7 @@ class RecommenderSettings:
             anime=self.hide_dislikes_anime,
             genre=self.hide_dislikes_genre,
             studio_max_movies=self.hide_studio_max_movies,
+            min_dislike_share=self.hide_min_dislike_share,
         )
 
 

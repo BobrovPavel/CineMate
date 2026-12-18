@@ -31,7 +31,8 @@ from cinemate.services.recommendations import with_fresh_row
 @dataclass(frozen=True)
 class CategoryView:
     """A category with the user's counts. ``show`` is ``False`` while the rule hides it and
-    ``True`` once the user overrode the rule. ``disliked`` of ``rated`` is the "N of N"."""
+    ``True`` once the user overrode the rule. ``state`` is ``shown`` for an override and
+    ``hidden`` otherwise. ``disliked`` of ``rated`` is the "N of N"."""
 
     kind: str
     key: str
@@ -40,6 +41,10 @@ class CategoryView:
     disliked: int
     rated: int
     show: bool
+
+    @property
+    def state(self) -> str:
+        return "shown" if self.show else "hidden"
 
 
 def set_category_pref(session: Session, user: User, kind: str, key: str, show: bool) -> None:

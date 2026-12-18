@@ -26,6 +26,7 @@ const marvel: CategoryPref = {
   disliked: 5,
   rated: 5,
   show: false,
+  state: "hidden",
 };
 const animation: CategoryPref = {
   kind: "genre",
@@ -34,8 +35,14 @@ const animation: CategoryPref = {
   disliked: 6,
   rated: 6,
   show: false,
+  state: "hidden",
 };
-const shown: CategoryPref = { ...animation, key: "35", show: true };
+const shown: CategoryPref = {
+  ...animation,
+  key: "35",
+  show: true,
+  state: "shown",
+};
 
 describe("categories helpers", () => {
   it("categoryCount", () => {
@@ -85,12 +92,18 @@ describe("смена оценки в категории", () => {
     expect(withDislikeGone(liked, marvel, "like", true)).toEqual([marvel]);
   });
 
-  it("лайк в категории снимает правило: состояние lifted", () => {
-    expect(categoryState(marvel)).toBe("hidden");
+  it("состояние берётся из API, а не вычисляется по счётчикам", () => {
+    // 11 из 12: не все оценки — дизлайки, но API говорит «опущена»
+    const eleven = { ...marvel, disliked: 11, rated: 12 };
+    expect(categoryState(eleven)).toBe("hidden");
+    expect(categoryState({ ...eleven, show: true, state: "shown" })).toBe(
+      "shown",
+    );
+    // счётчики меняются оптимистично, состояние остаётся тем, что отдал API
     const [after] = withDislikeGone([marvel], marvel, "like");
-    expect(categoryState(after)).toBe("lifted");
-    expect(categoryState({ ...after, show: true })).toBe("shown");
+    expect(categoryState(after)).toBe("hidden");
     expect(categoryState(withShow([marvel], marvel, true)[0])).toBe("shown");
+    expect(categoryState(withShow([shown], shown, false)[0])).toBe("hidden");
   });
 });
 
@@ -109,9 +122,9 @@ describe("stateAction", () => {
     expect(translate("ru")(a.explain)).toBe(
       "Фильмы этой категории опускаются ниже в ленте.",
     );
-    expect(translate("ru")(a.button!)).toBe("Вернуть в ленту");
-    expect(translate("en")(a.button!)).toBe("Bring back to feed");
-    expect(translate("ru")(a.label!, { name: "Комедия" })).toBe(
+    expect(translate("ru")(a.button)).toBe("Вернуть в ленту");
+    expect(translate("en")(a.button)).toBe("Bring back to feed");
+    expect(translate("ru")(a.label, { name: "Комедия" })).toBe(
       "Вернуть категорию «Комедия» в ленту",
     );
   });
@@ -121,23 +134,11 @@ describe("stateAction", () => {
     expect(translate("ru")(a.explain)).toBe(
       "Категория в ленте наравне с остальными.",
     );
-    expect(translate("ru")(a.button!)).toBe("Снова опускать ниже");
+    expect(translate("ru")(a.button)).toBe("Снова опускать ниже");
     expect(translate("en")(a.explain)).toBe(
       "This category is in your feed like any other.",
     );
-    expect(translate("en")(a.button!)).toBe("Move down again");
-  });
-
-  it("lifted: только пояснение, без кнопки", () => {
-    const a = stateAction("lifted");
-    expect(a.button).toBeNull();
-    expect(a.label).toBeNull();
-    expect(translate("ru")(a.explain)).toBe(
-      "Правило снято: вам понравился фильм из этой категории.",
-    );
-    expect(translate("en")(a.explain)).toBe(
-      "Rule lifted: you liked a movie from this category.",
-    );
+    expect(translate("en")(a.button)).toBe("Move down again");
   });
 
   it("статус из строки убран: ключей статуса нет, а старые тоже", () => {
@@ -250,7 +251,13 @@ describe("category movie actions", () => {
 
 describe("leaveCategory (the undo of a category action)", () => {
   const cat = { kind: "genre", key: "horror" } as const;
-  const pref = { ...cat, name: "Horror", show: false, disliked: 3, rated: 3 } as CategoryPref;
+  const pref = {
+    ...cat,
+    name: "Horror",
+    show: false,
+    disliked: 3,
+    rated: 3,
+  } as CategoryPref;
   const m = (id: number) => ({ movie_id: id, value: -1 }) as CategoryMovie;
   const lists = { "genre:horror": { movies: [m(1), m(2), m(3)] } };
 
@@ -258,8 +265,13 @@ describe("leaveCategory (the undo of a category action)", () => {
     const plan = leaveCategory(lists, [pref], cat, 2, "hide")!;
     expect(plan.nextMovies.map((x) => x.movie_id)).toEqual([1, 3]);
     expect(plan.nextPrefs[0]).toMatchObject({ disliked: 2, rated: 2 });
-    expect(plan.backMovies(plan.nextMovies).map((x) => x.movie_id)).toEqual([1, 2, 3]);
-    expect(plan.backPrefs(plan.nextPrefs)[0]).toMatchObject({ disliked: 3, rated: 3 });
+    expect(plan.backMovies(plan.nextMovies).map((x) => x.movie_id)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(plan.backPrefs(plan.nextPrefs)[0]).toMatchObject({
+      disliked: 3,
+      rated: 3,
+    });
   });
 
   it("лайк оставляет фильм оценённым: rated не меняется", () => {

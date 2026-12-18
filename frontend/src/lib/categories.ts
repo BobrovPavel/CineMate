@@ -20,19 +20,17 @@ export function withShow(
   show: boolean,
 ): CategoryPref[] {
   return prefs.map((c) =>
-    categoryId(c) === categoryId(id) ? { ...c, show } : c,
+    categoryId(c) === categoryId(id)
+      ? { ...c, show, state: show ? "shown" : "hidden" }
+      : c,
   );
 }
 
-/**
- * What the user sees for a category: `shown` (override on), `hidden` (the rule lowers it) or
- * `lifted` (a like appeared, so the rule no longer applies; the override is not needed).
- */
-export type CategoryState = "shown" | "hidden" | "lifted";
+/** What the user sees for a category; the API decides it, the frontend never recomputes the rule. */
+export type CategoryState = CategoryPref["state"];
 
 export function categoryState(c: CategoryPref): CategoryState {
-  if (c.show) return "shown";
-  return c.disliked < c.rated ? "lifted" : "hidden";
+  return c.state;
 }
 
 /** The movie list is fetched on the first expansion only, never while loading or loaded. */
@@ -60,12 +58,9 @@ export function toggleLabelKey(
 
 /** The explanation and the action (if any) shown above the movie list for a state. */
 export function stateAction(state: CategoryState): {
-  explain:
-    | "categories.explainHidden"
-    | "categories.explainShown"
-    | "categories.explainLifted";
-  button: "categories.bringBack" | "categories.moveDown" | null;
-  label: "categories.bringBackLabel" | "categories.moveDownLabel" | null;
+  explain: "categories.explainHidden" | "categories.explainShown";
+  button: "categories.bringBack" | "categories.moveDown";
+  label: "categories.bringBackLabel" | "categories.moveDownLabel";
 } {
   if (state === "hidden") {
     return {
@@ -74,14 +69,11 @@ export function stateAction(state: CategoryState): {
       label: "categories.bringBackLabel",
     };
   }
-  if (state === "shown") {
-    return {
-      explain: "categories.explainShown",
-      button: "categories.moveDown",
-      label: "categories.moveDownLabel",
-    };
-  }
-  return { explain: "categories.explainLifted", button: null, label: null };
+  return {
+    explain: "categories.explainShown",
+    button: "categories.moveDown",
+    label: "categories.moveDownLabel",
+  };
 }
 
 /** What happens to a disliked movie of a category from its list. */
@@ -185,7 +177,9 @@ export function leaveCategory(
   backPrefs: (current: CategoryPref[]) => CategoryPref[];
 } | null {
   const list = lists[categoryId(category)];
-  const index = list ? list.movies.findIndex((m) => m.movie_id === movieId) : -1;
+  const index = list
+    ? list.movies.findIndex((m) => m.movie_id === movieId)
+    : -1;
   if (!list || index < 0) return null;
   const movie = list.movies[index];
   return {

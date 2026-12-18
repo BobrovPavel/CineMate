@@ -145,7 +145,9 @@ export function HiddenCategoriesSection() {
     setMessage(null);
     const setMovies = (update: (movies: CategoryMovie[]) => CategoryMovie[]) =>
       setLists((l) =>
-        l[cid] ? { ...l, [cid]: { ...l[cid], movies: update(l[cid].movies) } } : l,
+        l[cid]
+          ? { ...l, [cid]: { ...l[cid], movies: update(l[cid].movies) } }
+          : l,
       );
     deferred.run({
       message: t(DISLIKE_TOAST[action], {
@@ -170,6 +172,8 @@ export function HiddenCategoriesSection() {
         // The other sections of the profile show the new mark only after it is saved.
         if (action !== "like")
           window.dispatchEvent(new Event(MARKS_CHANGED_EVENT));
+        // The state and counts come from the API, not from the frontend.
+        await load();
       },
     });
   }
