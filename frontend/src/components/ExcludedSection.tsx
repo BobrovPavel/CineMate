@@ -13,24 +13,28 @@ import { deleteSeen, fetchMarks, postRating, type WatchlistItem } from "@/lib/ap
 import { MARKS_CHANGED_EVENT } from "@/lib/categories";
 import {
   EXCLUDED_MARK,
+  EXCLUDED_TOAST,
+  excludedRequest,
   hasMovies,
+  leaveList,
   VISIBLE_LIMIT,
   visibleMovies,
-  withMovieAt,
   withoutMovie,
+  type ExcludedAction,
   type ExcludedList,
 } from "@/lib/excluded";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { displayTitle } from "@/lib/titles";
+import { useDeferredAction } from "@/lib/useDeferredAction";
 
 /** Profile section for one list: movies hidden, or watched without a rating (to bring back or rate). */
 export function ExcludedSection({ list }: { list: ExcludedList }) {
   const t = useT();
   const locale = useLocale();
   const toast = useToast();
+  const deferred = useDeferredAction();
   const [movies, setMovies] = useState<WatchlistItem[] | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [pending, setPending] = useState<Set<number>>(new Set());
   const started = useRef(false);
 
   const load = useCallback(async () => {
@@ -54,24 +58,26 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
     return () => window.removeEventListener(MARKS_CHANGED_EVENT, reload);
   }, [load]);
 
-  /** Optimistic: the movie leaves the list at once; a failure puts it back and shows a toast. */
-  async function change(movie: WatchlistItem, save: () => Promise<unknown>) {
-    if (pending.has(movie.movie_id) || !movies) return;
-    const index = movies.findIndex((m) => m.movie_id === movie.movie_id);
-    setPending((s) => new Set(s).add(movie.movie_id));
-    setMovies((l) => (l ? withoutMovie(l, movie.movie_id) : l));
-    try {
-      await save();
-    } catch {
-      setMovies((l) => (l ? withMovieAt(l, movie, index) : l));
-      toast.show({ message: t("excluded.saveError") });
-    } finally {
-      setPending((s) => {
-        const copy = new Set(s);
-        copy.delete(movie.movie_id);
-        return copy;
-      });
-    }
+  /** The movie leaves the list at once, with "Undo"; the request leaves when the toast closes. */
+  function change(movie: WatchlistItem, action: ExcludedAction) {
+    const plan = movies ? leaveList(movies, movie.movie_id) : null;
+    if (!plan) return;
+    deferred.run({
+      message: t(EXCLUDED_TOAST[action], { title: displayTitle(movie, locale).primary }),
+      errorMessage: t("excluded.saveError"),
+      apply: () => setMovies((l) => (l ? withoutMovie(l, movie.movie_id) : l)),
+      rollback: () => setMovies((l) => (l ? plan.back(l) : l)),
+      send: ({ keepalive }) =>
+        excludedRequest(
+          action,
+          movie.movie_id,
+          {
+            rate: (id, value, k) => postRating(id, value, k),
+            unmark: (id, k) => deleteSeen(id, k),
+          },
+          keepalive,
+        ),
+    });
   }
 
   if (movies === null || !hasMovies(movies)) return null;
@@ -89,7 +95,6 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
       <ul id={listId} className="flex flex-col gap-3">
         {shown.map((m) => {
           const { primary } = displayTitle(m, locale);
-          const busy = pending.has(m.movie_id);
           return (
             <li key={m.movie_id} className="flex min-w-0 flex-wrap items-center gap-3">
               <Link
@@ -111,8 +116,7 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
                     <IconButton
                       icon={Heart}
                       tooltip={t("reaction.like")}
-                      disabled={busy}
-                      onClick={() => void change(m, () => postRating(m.movie_id, 1))}
+                      onClick={() => change(m, "like")}
                       label={t("excluded.rateLabel", {
                         title: primary,
                         value: t("reaction.like"),
@@ -121,8 +125,7 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
                     <IconButton
                       icon={ThumbsDown}
                       tooltip={t("reaction.dislike")}
-                      disabled={busy}
-                      onClick={() => void change(m, () => postRating(m.movie_id, -1))}
+                      onClick={() => change(m, "dislike")}
                       label={t("excluded.rateLabel", {
                         title: primary,
                         value: t("reaction.dislike"),
@@ -133,9 +136,8 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled={busy}
                   aria-label={t("excluded.backLabel", { title: primary })}
-                  onClick={() => void change(m, () => deleteSeen(m.movie_id))}
+                  onClick={() => change(m, "back")}
                 >
                   {t("excluded.back")}
                 </Button>

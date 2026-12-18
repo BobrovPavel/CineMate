@@ -5,7 +5,8 @@ import { loadFeed } from "./feed";
 import { formatRuntime, formatSeasons } from "./movie";
 import type { Translate } from "./i18n";
 import type { Lang } from "./locale";
-import type { FeedReaction } from "./feedCard";
+import { reactionRequest, TOAST_KEY, type FeedReaction, type ReactionRequest } from "./feedCard";
+import type { MessageKey } from "./i18n";
 import { displayGenres } from "./titles";
 
 /** Most genres written in the meta line. */
@@ -136,4 +137,64 @@ export function rollbackReaction(
         user_mark: isWanted(previous) ? "want" : current.user_mark,
       }
     : { ...current, user_mark: previous.user_mark };
+}
+
+/** Everything the movie page can do with a movie: the four reactions and the bookmark. */
+export type MovieAction = FeedReaction | "want";
+
+/** The request behind a movie page action: a reaction, or taking a mark / the bookmark off. */
+export type MovieRequest =
+  | ReactionRequest
+  | { kind: "unseen"; movieId: number }
+  | { kind: "unwant"; movieId: number };
+
+/** What one action does: the new state, how to undo it, the toast and the request. */
+export type MovieActionPlan = {
+  next: MovieDetail;
+  /** The state after "Undo" or a failed request (does not touch the field the action left alone). */
+  back: (current: MovieDetail) => MovieDetail;
+  toast: MessageKey;
+  /** The toast links to the "Буду смотреть" list. */
+  wantLink: boolean;
+  request: MovieRequest;
+};
+
+/** The plan of an action on the movie page; `null` when it changes nothing. */
+export function planMovieAction(
+  movie: MovieDetail,
+  action: MovieAction,
+  sessionId: string,
+): MovieActionPlan | null {
+  const keepMark = (current: MovieDetail): MovieDetail => ({ ...current, user_mark: movie.user_mark });
+  if (action === "want") {
+    const on = !isWanted(movie);
+    if (on && !canWant(movie)) return null;
+    return {
+      next: withWanted(movie, on),
+      back: keepMark,
+      toast: on ? "feed.toastWant" : "want.removed",
+      wantLink: on,
+      request: on
+        ? reactionRequest("want", movie.id, sessionId)
+        : { kind: "unwant", movieId: movie.id },
+    };
+  }
+  if (isMarkToggle(movie, action)) {
+    // the pressed "Смотрел" / "Скрыть" again: take the mark off
+    return {
+      next: withoutSeenMark(movie),
+      back: keepMark,
+      toast: "excluded.toastBack",
+      wantLink: false,
+      request: { kind: "unseen", movieId: movie.id },
+    };
+  }
+  if (isReactionSet(movie, action)) return null;
+  return {
+    next: withReaction(movie, action),
+    back: (current) => rollbackReaction(current, movie, action),
+    toast: TOAST_KEY[action],
+    wantLink: false,
+    request: reactionRequest(action, movie.id, sessionId),
+  };
 }

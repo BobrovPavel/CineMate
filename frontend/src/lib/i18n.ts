@@ -225,6 +225,7 @@ const ru = {
   "excluded.loadError": "Не удалось загрузить списки. Попробуйте ещё раз.",
   "excluded.saveError": "Не удалось сохранить. Попробуйте ещё раз.",
   "excluded.itemLabel": "Открыть страницу фильма «{title}»",
+  "excluded.toastBack": "Вернули в ленту: «{title}»",
   "categories.title": "Скрытые категории",
   "categories.hint":
     "Если вы дизлайкнули категорию целиком, её фильмы опускаются ниже в ленте. Откройте категорию, чтобы вернуть её или поменять оценки.",
@@ -566,6 +567,7 @@ const en: Record<MessageKey, string> = {
   "excluded.loadError": "Could not load the lists. Try again.",
   "excluded.saveError": "Could not save. Try again.",
   "excluded.itemLabel": "Open the page of “{title}”",
+  "excluded.toastBack": "Back in your feed: “{title}”",
   "categories.title": "Hidden categories",
   "categories.hint":
     "If you disliked a whole category, its movies are moved lower in the feed. Open a category to bring it back or change your ratings.",

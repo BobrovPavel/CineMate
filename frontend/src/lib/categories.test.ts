@@ -7,6 +7,7 @@ import {
   categoryId,
   categoryState,
   dislikedMovies,
+  leaveCategory,
   sendDislikeAction,
   shouldLoadMovies,
   stateAction,
@@ -216,9 +217,9 @@ describe("category movie actions", () => {
     await sendDislikeAction(7, "hide", api);
     await sendDislikeAction(7, "watched", api);
     expect(calls).toEqual([
-      ["rate", 7, 1],
-      ["clear", 7, "not_interested"],
-      ["clear", 7, "watched"],
+      ["rate", 7, 1, false],
+      ["clear", 7, "not_interested", false],
+      ["clear", 7, "watched", false],
     ]);
   });
 
@@ -244,5 +245,30 @@ describe("category movie actions", () => {
     expect(translate("ru")("categories.actionLike", { title: "Т" })).toBe(
       "Нравится: Т",
     );
+  });
+});
+
+describe("leaveCategory (the undo of a category action)", () => {
+  const cat = { kind: "genre", key: "horror" } as const;
+  const pref = { ...cat, name: "Horror", show: false, disliked: 3, rated: 3 } as CategoryPref;
+  const m = (id: number) => ({ movie_id: id, value: -1 }) as CategoryMovie;
+  const lists = { "genre:horror": { movies: [m(1), m(2), m(3)] } };
+
+  it("фильм уходит из списка, счётчик падает; «Отменить» возвращает всё на место", () => {
+    const plan = leaveCategory(lists, [pref], cat, 2, "hide")!;
+    expect(plan.nextMovies.map((x) => x.movie_id)).toEqual([1, 3]);
+    expect(plan.nextPrefs[0]).toMatchObject({ disliked: 2, rated: 2 });
+    expect(plan.backMovies(plan.nextMovies).map((x) => x.movie_id)).toEqual([1, 2, 3]);
+    expect(plan.backPrefs(plan.nextPrefs)[0]).toMatchObject({ disliked: 3, rated: 3 });
+  });
+
+  it("лайк оставляет фильм оценённым: rated не меняется", () => {
+    const plan = leaveCategory(lists, [pref], cat, 2, "like")!;
+    expect(plan.nextPrefs[0]).toMatchObject({ disliked: 2, rated: 3 });
+  });
+
+  it("нет списка или фильма — нет и действия", () => {
+    expect(leaveCategory({}, [pref], cat, 2, "hide")).toBeNull();
+    expect(leaveCategory(lists, [pref], cat, 9, "hide")).toBeNull();
   });
 });

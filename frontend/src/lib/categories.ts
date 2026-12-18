@@ -1,5 +1,5 @@
 import type { CategoryMovie, CategoryPref } from "./api";
-import { translate } from "./i18n";
+import { translate, type MessageKey } from "./i18n";
 import type { Lang } from "./locale";
 
 type CategoryId = Pick<CategoryPref, "kind" | "key">;
@@ -142,14 +142,56 @@ export async function sendDislikeAction(
   movieId: number,
   action: DislikeAction,
   api: {
-    rate: (movieId: number, value: 1) => Promise<unknown>;
+    rate: (movieId: number, value: 1, keepalive: boolean) => Promise<unknown>;
     clear: (
       movieId: number,
       mark: "watched" | "not_interested",
+      keepalive: boolean,
     ) => Promise<unknown>;
   },
+  keepalive = false,
 ): Promise<void> {
-  if (action === "like") await api.rate(movieId, 1);
+  if (action === "like") await api.rate(movieId, 1, keepalive);
   else
-    await api.clear(movieId, action === "hide" ? "not_interested" : "watched");
+    await api.clear(
+      movieId,
+      action === "hide" ? "not_interested" : "watched",
+      keepalive,
+    );
+}
+
+/** The toast text of an action on a disliked movie (the same words as in the feed). */
+export const DISLIKE_TOAST: Record<DislikeAction, MessageKey> = {
+  like: "feed.toastLike",
+  hide: "feed.toastHide",
+  watched: "feed.toastWatched",
+};
+
+/**
+ * One action on a disliked movie of a category: what the lists look like after it (the movie
+ * leaves its list, the counts drop) and how to put them back ("Undo" or a failed request).
+ * `null` when the category list is not loaded.
+ */
+export function leaveCategory(
+  lists: Record<string, { movies: CategoryMovie[] } | undefined>,
+  prefs: CategoryPref[],
+  category: CategoryId,
+  movieId: number,
+  action: DislikeAction,
+): {
+  nextMovies: CategoryMovie[];
+  nextPrefs: CategoryPref[];
+  backMovies: (current: CategoryMovie[]) => CategoryMovie[];
+  backPrefs: (current: CategoryPref[]) => CategoryPref[];
+} | null {
+  const list = lists[categoryId(category)];
+  const index = list ? list.movies.findIndex((m) => m.movie_id === movieId) : -1;
+  if (!list || index < 0) return null;
+  const movie = list.movies[index];
+  return {
+    nextMovies: withoutCategoryMovie(list.movies, movieId),
+    nextPrefs: withDislikeGone(prefs, category, action),
+    backMovies: (current) => withCategoryMovieAt(current, movie, index),
+    backPrefs: (current) => withDislikeGone(current, category, action, true),
+  };
 }

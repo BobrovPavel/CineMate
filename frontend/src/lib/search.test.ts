@@ -4,6 +4,7 @@ import type { SearchResult } from "./api";
 import {
   isSearchable,
   normalizeQuery,
+  planSearchAction,
   ratingKey,
   resultKey,
   updateResult,
@@ -79,6 +80,40 @@ describe("updateResult wanted", () => {
     expect(updateResult(out, resultKey(base), { user_value: 1, wanted: false })[0]).toMatchObject({
       user_value: 1,
       wanted: false,
+    });
+  });
+});
+
+describe("planSearchAction", () => {
+  it("«Нравится» ставит оценку и снимает закладку; «Отменить» возвращает прежнее", () => {
+    const plan = planSearchAction({ user_value: null, wanted: true }, "like")!;
+    expect(plan.patch).toEqual({ user_value: 1, wanted: false });
+    expect(plan.back).toEqual({ user_value: null, wanted: true });
+    expect(plan.toast).toBe("feed.toastLike");
+    expect(plan.request).toEqual({ kind: "rating", value: 1 });
+  });
+
+  it("та же оценка ничего не меняет", () => {
+    expect(planSearchAction({ user_value: -1 }, "dislike")).toBeNull();
+    expect(planSearchAction({ user_value: -1 }, "like")?.toast).toBe("feed.toastLike");
+  });
+
+  it("закладка: добавить (со ссылкой на список) и убрать", () => {
+    const add = planSearchAction({ user_value: null }, "want")!;
+    expect(add).toMatchObject({
+      patch: { wanted: true },
+      back: { wanted: false },
+      toast: "feed.toastWant",
+      wantLink: true,
+      request: { kind: "want" },
+    });
+    const remove = planSearchAction({ user_value: null, wanted: true }, "want")!;
+    expect(remove).toMatchObject({
+      patch: { wanted: false },
+      back: { wanted: true },
+      toast: "want.removed",
+      wantLink: false,
+      request: { kind: "unwant" },
     });
   });
 });
