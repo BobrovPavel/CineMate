@@ -315,18 +315,20 @@ def get_recommendations(
     taste = data.taste
     row = matrix[user_index]
     hidden: set[tuple[str, str]] = set()
-    shown = {
-        (kind, key)
-        for kind, key in session.execute(
-            select(UserCategoryPref.kind, UserCategoryPref.key).where(
-                UserCategoryPref.user_id == user.id, UserCategoryPref.mode == "show"
-            )
+    shown: set[tuple[str, str]] = set()
+    manual: set[tuple[str, str]] = set()
+    for kind, key, mode in session.execute(
+        select(UserCategoryPref.kind, UserCategoryPref.key, UserCategoryPref.mode).where(
+            UserCategoryPref.user_id == user.id
         )
-    }
-    if taste is not None and settings.hide_categories:
-        thresholds = settings.category_thresholds
-        stats = category_stats(taste, row, thresholds.studio_max_movies)
-        hidden = triggered_categories(stats, thresholds) - shown
+    ):
+        (shown if mode == "show" else manual).add((kind, key))
+    if taste is not None:
+        hidden = set(manual)  # moved down by hand, whatever the share
+        if settings.hide_categories:
+            thresholds = settings.category_thresholds
+            stats = category_stats(taste, row, thresholds.studio_max_movies)
+            hidden |= triggered_categories(stats, thresholds) - shown
     disliked_cols = disliked_columns(row)
     penalty_on = (
         settings.dislike_item_weight > 0

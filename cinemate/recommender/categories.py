@@ -105,6 +105,16 @@ def triggered_categories(
     }
 
 
+def kept_categories(
+    stats: dict[CategoryKey, CategoryStats], thresholds: CategoryThresholds
+) -> set[CategoryKey]:
+    """Categories with enough dislikes that the share rule still keeps in the feed: the likes
+    make dislikes less than ``min_dislike_share`` of the ratings."""
+    return {
+        key for key, stat in stats.items() if stat.disliked >= thresholds.min_dislikes(key[0])
+    } - triggered_categories(stats, thresholds)
+
+
 def demote[T](items: Sequence[T], is_hidden: Callable[[T], bool], keep: int = KEEP_TOP) -> list[T]:
     """Move hidden items out of the first ``keep`` positions; never move anything up.
 

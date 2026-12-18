@@ -1,4 +1,4 @@
-import type { CategoryMovie, CategoryPref } from "./api";
+import type { CategoryMode, CategoryMovie, CategoryPref } from "./api";
 import { translate, type MessageKey } from "./i18n";
 import type { Lang } from "./locale";
 
@@ -13,24 +13,25 @@ export function categoryCount(lang: Lang, c: CategoryPref): string {
   return translate(lang)("categories.count", { n: c.disliked, total: c.rated });
 }
 
-/** The list after the user chose `show` for a category (the optimistic update). */
-export function withShow(
-  prefs: CategoryPref[],
-  id: CategoryId,
-  show: boolean,
-): CategoryPref[] {
-  return prefs.map((c) =>
-    categoryId(c) === categoryId(id)
-      ? { ...c, show, state: show ? "shown" : "hidden" }
-      : c,
-  );
-}
-
 /** What the user sees for a category; the API decides it, the frontend never recomputes the rule. */
 export type CategoryState = CategoryPref["state"];
 
 export function categoryState(c: CategoryPref): CategoryState {
   return c.state;
+}
+
+const STATE_ORDER: Record<CategoryState, number> = {
+  hidden: 0,
+  hidden_manual: 1,
+  shown: 2,
+  kept: 3,
+};
+
+/** The section order: by the rule, by hand, returned by hand, kept. Stable; does not mutate. */
+export function orderCategories(prefs: CategoryPref[]): CategoryPref[] {
+  return [...prefs].sort(
+    (a, b) => STATE_ORDER[categoryState(a)] - STATE_ORDER[categoryState(b)],
+  );
 }
 
 /** The movie list is fetched on the first expansion only, never while loading or loaded. */
@@ -56,24 +57,55 @@ export function toggleLabelKey(
   return open ? "categories.close" : "categories.open";
 }
 
-/** The explanation and the action (if any) shown above the movie list for a state. */
+/** The explanation, the action button and the mode it sets, shown above the movie list. */
 export function stateAction(state: CategoryState): {
-  explain: "categories.explainHidden" | "categories.explainShown";
-  button: "categories.bringBack" | "categories.moveDown";
-  label: "categories.bringBackLabel" | "categories.moveDownLabel";
+  explain:
+    | "categories.explainHidden"
+    | "categories.explainShown"
+    | "categories.explainManual"
+    | "categories.explainKept";
+  button:
+    | "categories.bringBack"
+    | "categories.moveDown"
+    | "categories.stopHide"
+    | "categories.hideNow";
+  label:
+    | "categories.bringBackLabel"
+    | "categories.moveDownLabel"
+    | "categories.stopHideLabel"
+    | "categories.hideNowLabel";
+  mode: CategoryMode;
 } {
-  if (state === "hidden") {
-    return {
-      explain: "categories.explainHidden",
-      button: "categories.bringBack",
-      label: "categories.bringBackLabel",
-    };
+  switch (state) {
+    case "hidden":
+      return {
+        explain: "categories.explainHidden",
+        button: "categories.bringBack",
+        label: "categories.bringBackLabel",
+        mode: "show",
+      };
+    case "hidden_manual":
+      return {
+        explain: "categories.explainManual",
+        button: "categories.stopHide",
+        label: "categories.stopHideLabel",
+        mode: "auto",
+      };
+    case "kept":
+      return {
+        explain: "categories.explainKept",
+        button: "categories.hideNow",
+        label: "categories.hideNowLabel",
+        mode: "hide",
+      };
+    default:
+      return {
+        explain: "categories.explainShown",
+        button: "categories.moveDown",
+        label: "categories.moveDownLabel",
+        mode: "auto",
+      };
   }
-  return {
-    explain: "categories.explainShown",
-    button: "categories.moveDown",
-    label: "categories.moveDownLabel",
-  };
 }
 
 /** What happens to a disliked movie of a category from its list. */

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, PositiveInt, StrictInt, field_validator
+from pydantic import BaseModel, Field, PositiveInt, StrictInt, field_validator, model_validator
 
 
 class SessionOut(BaseModel):
@@ -265,12 +265,26 @@ class ResolveIn(BaseModel):
 class CategoryPrefIn(BaseModel):
     kind: Literal["collection", "studio", "genre", "anime"]
     key: str = Field(min_length=1, max_length=64)
-    show: bool
+    show: bool | None = None
+    mode: Literal["show", "hide", "auto"] | None = None
+
+    @model_validator(mode="after")
+    def _one_of_show_or_mode(self) -> "CategoryPrefIn":
+        if (self.show is None) == (self.mode is None):
+            raise ValueError("give either show or mode")
+        return self
+
+    @property
+    def effective_mode(self) -> str:
+        """``show: true`` is mode ``show``, ``show: false`` is ``auto`` (the rule decides)."""
+        if self.mode is not None:
+            return self.mode
+        return "show" if self.show else "auto"
 
 
 class CategoryPrefOut(BaseModel):
-    """A category the rule hides (``show`` false) or the user chose to show; ``disliked`` of
-    ``rated`` is the "N of N"."""
+    """A category moved down by the rule or by hand, shown by the user, or kept by the share
+    rule; ``disliked`` of ``rated`` is the "N of N", ``share_percent`` the rule's threshold."""
 
     kind: Literal["collection", "studio", "genre", "anime"]
     key: str
@@ -279,7 +293,8 @@ class CategoryPrefOut(BaseModel):
     disliked: int
     rated: int
     show: bool
-    state: Literal["hidden", "shown"]
+    state: Literal["hidden", "hidden_manual", "shown", "kept"]
+    share_percent: int
 
 
 class CategoryMovieOut(BaseModel):

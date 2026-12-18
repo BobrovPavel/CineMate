@@ -60,6 +60,7 @@ def test_get_lists_triggered_categories_with_counts(client):
         "rated": 5,
         "show": False,
         "state": "hidden",
+        "share_percent": 80,
     }
     assert views[("genre", "28")]["name"] == "Action"
     assert views[("genre", "28")]["name_ru"] == "боевик"
@@ -295,3 +296,50 @@ def test_a_liked_movie_does_not_lift_the_rule_above_the_share(client, app):
     client.post("/api/category-prefs", json={"kind": "studio", "key": "1", "show": True})
     shown = {(v["kind"], v["key"]): v for v in client.get("/api/category-prefs").json()}
     assert shown[("studio", "1")]["state"] == "shown"
+
+
+def _states(client):
+    return {(v["kind"], v["key"]): v["state"] for v in client.get("/api/category-prefs").json()}
+
+
+def test_kept_category_is_listed_and_hide_moves_it_down_then_auto_restores(client, app):
+    user_id = client.get("/api/me").json()["user_id"]
+    with app.state.session_factory() as session:
+        session.query(Rating).filter(
+            Rating.user_id == user_id, Rating.movie_id.in_(MARVEL[:2])
+        ).update({"value": 1})
+        session.commit()  # 3 dislikes of 5: kept
+    assert _states(client)[("studio", "1")] == "kept"
+    assert set(MARVEL_CANDIDATES) & set(ids(client)[:3])
+
+    body = {"kind": "studio", "key": "1", "mode": "hide"}
+    assert client.post("/api/category-prefs", json=body).json()["ok"] is True
+    assert _states(client)[("studio", "1")] == "hidden_manual"
+    feed = ids(client)
+    assert min(feed.index(m) for m in MARVEL_CANDIDATES) >= len(OTHER) - 2  # after the others
+
+    body["mode"] = "auto"
+    client.post("/api/category-prefs", json=body)
+    assert _states(client)[("studio", "1")] == "kept"
+    assert set(MARVEL_CANDIDATES) & set(ids(client)[:3])
+
+
+def test_kept_is_absent_below_the_dislike_threshold(client, app):
+    user_id = client.get("/api/me").json()["user_id"]
+    with app.state.session_factory() as session:
+        session.query(Rating).filter(
+            Rating.user_id == user_id, Rating.movie_id.in_(MARVEL[:3])
+        ).update({"value": 1})
+        session.commit()  # 2 dislikes of 5
+    assert ("studio", "1") not in _states(client)
+
+
+def test_mode_and_show_are_exclusive(client):
+    for body in (
+        {"kind": "studio", "key": "1", "show": True, "mode": "hide"},
+        {"kind": "studio", "key": "1", "mode": "sideways"},
+    ):
+        assert client.post("/api/category-prefs", json=body).status_code == 422
+    body = {"kind": "studio", "key": "1", "mode": "show"}
+    assert client.post("/api/category-prefs", json=body).json()["ok"] is True
+    assert _states(client)[("studio", "1")] == "shown"

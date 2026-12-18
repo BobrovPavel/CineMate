@@ -454,8 +454,9 @@ def test_migration_0012_creates_user_category_prefs_in_0011_database(db_url):
     _run(engine, insert, kind="studio", mode="show")
     with pytest.raises(IntegrityError):  # unique per (user, kind, key)
         _run(engine, insert, kind="studio", mode="show")
-    with pytest.raises(IntegrityError):  # only the "show" mode exists
-        _run(engine, insert, kind="genre", mode="hide")
+    _run(engine, insert, kind="genre", mode="hide")  # allowed since 0025
+    with pytest.raises(IntegrityError):  # no other mode exists
+        _run(engine, insert, kind="anime", mode="sideways")
 
 
 def test_migration_0013_adds_events_variant_keeping_rows(db_url):
@@ -600,3 +601,30 @@ def test_migration_0022_adds_save_prompt_events_and_downgrade_removes_them(db_ur
                 "VALUES (1, 's', 'save_prompt_shown', '2026-12-14')"
             )
         )
+
+
+def test_migration_0025_allows_hide_and_downgrade_drops_hide_rows(db_url):
+    from cinemate.db.migrations import alembic_config
+
+    engine = make_engine(db_url)
+    command.upgrade(alembic_config(engine), "0024")
+    _run(
+        engine,
+        "INSERT INTO users (id, pool, is_synthetic, created_at) "
+        "VALUES (1, 'world', 0, '2026-01-01')",
+    )
+    insert = (
+        "INSERT INTO user_category_prefs (user_id, kind, key, mode, updated_at) "
+        "VALUES (1, 'genre', :key, :mode, '2026-01-01')"
+    )
+    _run(engine, insert, key="1", mode="show")
+    with pytest.raises(IntegrityError):
+        _run(engine, insert, key="2", mode="hide")
+    command.upgrade(alembic_config(engine), "0025")
+    _run(engine, insert, key="2", mode="hide")
+    command.downgrade(alembic_config(engine), "0024")
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT key, mode FROM user_category_prefs")).all()
+    assert [tuple(r) for r in rows] == [("1", "show")]
+    with pytest.raises(IntegrityError):
+        _run(engine, insert, key="3", mode="hide")

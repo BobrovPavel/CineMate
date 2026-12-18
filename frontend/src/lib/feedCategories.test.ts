@@ -12,7 +12,7 @@ describe("страница рекомендаций", () => {
   it("больше не запрашивает category-prefs и не показывает плашку", () => {
     expect(page).not.toContain("category-prefs");
     expect(page).not.toContain("fetchCategoryPrefs");
-    expect(page).not.toContain("postCategoryPref");
+    expect(page).not.toContain("postCategoryMode");
     expect(page).not.toContain("HiddenCategoriesBanner");
   });
 });

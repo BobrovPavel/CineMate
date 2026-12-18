@@ -84,7 +84,7 @@ from cinemate.services.accounts import (
 from cinemate.services.categories import (
     get_category_movies,
     get_category_prefs,
-    set_category_pref,
+    set_category_mode,
 )
 from cinemate.services.email_login import POOL as EMAIL_POOL
 from cinemate.services.events import log_impressions, log_reaction
@@ -646,7 +646,8 @@ def category_prefs(
     session: Annotated[Session, Depends(get_db_session)],
     store: Annotated[MatrixStore, Depends(get_matrix_store)],
 ) -> list[CategoryPrefOut]:
-    """Categories lowered in the feed by the rule and those the user chose to show.
+    """Categories lowered in the feed (by the rule or by hand), those the user chose to show and
+    those the share rule keeps (``state`` ``hidden``, ``hidden_manual``, ``shown``, ``kept``).
 
     Settings are those of the user's A/B variant, as in ``GET /api/recommendations``."""
     settings = request.app.state.recommender_settings
@@ -656,7 +657,7 @@ def category_prefs(
         user,
         settings=settings_for_variant(settings, assign_variant(settings, user.id)),
     )
-    return [CategoryPrefOut(**vars(view), state=view.state) for view in views]
+    return [CategoryPrefOut(**vars(view)) for view in views]
 
 
 @router.get("/category-prefs/{kind}/{key}/movies", response_model=list[CategoryMovieOut])
@@ -701,8 +702,9 @@ def set_category_pref_route(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
 ) -> WriteOut:
-    """``show: true`` keeps the category in the feed, ``false`` restores the automatic rule."""
-    set_category_pref(session, user, body.kind, body.key, body.show)
+    """``show: true`` keeps the category in the feed, ``false`` restores the automatic rule;
+    ``mode`` is ``show``, ``hide`` (move down whatever the share) or ``auto`` (the rule)."""
+    set_category_mode(session, user, body.kind, body.key, body.effective_mode)
     return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
 
 
