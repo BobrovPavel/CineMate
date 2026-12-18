@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { translate } from "./i18n";
-import { placeTooltip, wantTooltip } from "./tooltip";
+import { describedBy, placeTooltip, wantTooltip } from "./tooltip";
 
 describe("wantTooltip", () => {
   it("RU: not on the list", () => {
@@ -70,5 +70,13 @@ describe("placeTooltip", () => {
     const p = placeTooltip({ left: 300, top: 300, width: 44, height: 44 }, tip, narrow);
     expect(p.left).toBe(360 - 16 - 280);
     expect(p.left + tip.width).toBeLessThanOrEqual(360 - 16);
+  });
+});
+
+describe("describedBy", () => {
+  it("links the tooltip only when it has a body", () => {
+    expect(describedBy("tip", "Body")).toBe("tip");
+    expect(describedBy("tip")).toBeUndefined();
+    expect(describedBy("tip", "")).toBeUndefined();
   });
 });

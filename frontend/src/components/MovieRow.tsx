@@ -97,6 +97,7 @@ export function MovieRow({
         <IconButton
           label={`${t("reaction.like")}: «${title}»`}
           icon={Heart}
+          tooltip={t("reaction.like")}
           pressed={value === 1}
           disabled={disabled}
           onClick={onLike}
@@ -105,6 +106,7 @@ export function MovieRow({
         <IconButton
           label={`${t("reaction.dislike")}: «${title}»`}
           icon={ThumbsDown}
+          tooltip={t("reaction.dislike")}
           pressed={value === -1}
           disabled={disabled}
           onClick={onDislike}

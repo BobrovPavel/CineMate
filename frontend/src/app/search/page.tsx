@@ -8,6 +8,7 @@ import { MovieRow } from "@/components/MovieRow";
 import { Chip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SearchField } from "@/components/ui/SearchField";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
@@ -243,14 +244,19 @@ function Search() {
                       <Chip onClick={() => setQuery(q)} className="rounded-r-none pr-2">
                         {q}
                       </Chip>
-                      <button
-                        type="button"
-                        aria-label={t("search.removeRecent", { query: q })}
-                        onClick={() => store(removeRecent(recent, q))}
-                        className="press inline-flex h-8 w-8 items-center justify-center rounded-r-full bg-surface-3 text-ink-3 hover:bg-hover hover:text-ink"
-                      >
-                        <X size={14} aria-hidden="true" />
-                      </button>
+                      <Tooltip title={t("ui.removeQuery")}>
+                        {(trigger) => (
+                          <button
+                            type="button"
+                            aria-label={t("search.removeRecent", { query: q })}
+                            onClick={() => store(removeRecent(recent, q))}
+                            ref={trigger.ref}
+                            className="press inline-flex h-8 w-8 items-center justify-center rounded-r-full bg-surface-3 text-ink-3 hover:bg-hover hover:text-ink"
+                          >
+                            <X size={14} aria-hidden="true" />
+                          </button>
+                        )}
+                      </Tooltip>
                     </li>
                   ))}
                 </ul>

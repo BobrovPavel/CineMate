@@ -373,18 +373,21 @@ function MovieList({
             <div className="flex shrink-0 items-center gap-2">
               <IconButton
                 icon={Heart}
+                tooltip={t("reaction.like")}
                 disabled={busy}
                 onClick={() => onAct(m, "like")}
                 label={t("categories.actionLike", { title: primary })}
               />
               <IconButton
                 icon={EyeOff}
+                tooltip={t("reaction.hide")}
                 disabled={busy}
                 onClick={() => onAct(m, "hide")}
                 label={t("categories.actionHide", { title: primary })}
               />
               <IconButton
                 icon={CircleCheck}
+                tooltip={t("reaction.seenShort")}
                 disabled={busy}
                 onClick={() => onAct(m, "watched")}
                 label={t("categories.actionWatched", { title: primary })}

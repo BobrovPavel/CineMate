@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 
 import {
+  describedBy,
   placeTooltip,
   TOOLTIP_HOVER_DELAY_MS,
   TOOLTIP_MARGIN,
@@ -22,12 +23,14 @@ import {
 /** What the trigger element must receive: spread these onto the button. */
 export type TooltipTriggerProps = {
   ref: (node: HTMLElement | null) => void;
-  "aria-describedby": string;
+  /** Only for a tooltip with a body: a title-only tip repeats the button label. */
+  "aria-describedby"?: string;
 };
 
 type Props = {
   title: string;
-  text: string;
+  /** Optional body. Without it the tooltip is a one-line title. */
+  text?: string;
   /** Renders the trigger (a button) and spreads the given props onto it. */
   children: (props: TooltipTriggerProps) => ReactNode;
 };
@@ -119,7 +122,7 @@ export function Tooltip({ title, text, children }: Props) {
 
   return (
     <>
-      {children({ ref: setAnchor, "aria-describedby": id })}
+      {children({ ref: setAnchor, "aria-describedby": describedBy(id, text) })}
       {mounted &&
         createPortal(
           <div
@@ -136,7 +139,7 @@ export function Tooltip({ title, text, children }: Props) {
             }`}
           >
             <p className="text-small font-semibold text-ink">{title}</p>
-            <p className="text-small text-ink-2">{text}</p>
+            {text && <p className="text-small text-ink-2">{text}</p>}
           </div>,
           document.body,
         )}

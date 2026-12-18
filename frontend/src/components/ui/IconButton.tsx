@@ -1,11 +1,18 @@
+"use client";
+
 import type { LucideIcon } from "lucide-react";
 import type { ButtonHTMLAttributes, Ref } from "react";
 
 import { cx } from "@/lib/cx";
 
+import { Tooltip } from "./Tooltip";
+
 export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & {
   /** Required: the button has no visible text. */
   label: string;
+  /** Short action name shown on hover and keyboard focus (DESIGN.md section 11). Required for a
+   *  button without a visible caption, unless the caller wraps it in its own `Tooltip`. */
+  tooltip?: string;
   icon: LucideIcon;
   /** 20 px in toolbars, 28 px for the onboarding reaction circles. */
   iconSize?: 20 | 24 | 28;
@@ -17,15 +24,17 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ari
 
 export function IconButton({
   label,
+  tooltip,
   icon: Icon,
   iconSize = 20,
   variant = "default",
   pressed,
   className,
   type = "button",
+  ref,
   ...rest
 }: IconButtonProps) {
-  return (
+  const render = (trigger?: { ref: (node: HTMLElement | null) => void }) => (
     <button
       type={type}
       aria-label={label}
@@ -37,8 +46,15 @@ export function IconButton({
         className,
       )}
       {...rest}
+      ref={(node) => {
+        trigger?.ref(node);
+        if (typeof ref === "function") ref(node);
+        else if (ref) ref.current = node;
+      }}
     >
       <Icon size={iconSize} aria-hidden="true" fill={pressed ? "currentColor" : "none"} />
     </button>
   );
+  if (!tooltip) return render();
+  return <Tooltip title={tooltip}>{(trigger) => render(trigger)}</Tooltip>;
 }

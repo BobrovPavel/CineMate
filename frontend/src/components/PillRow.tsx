@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Tooltip } from "@/components/ui/Tooltip";
 import { arrowState, nextScrollLeft } from "@/lib/movie";
 import { useT } from "@/lib/LocaleProvider";
 
@@ -31,14 +32,19 @@ export function PillRow({ labels }: { labels: string[] }) {
   return (
     <div className="flex items-center gap-2">
       {arrows.left && (
-        <button
-          type="button"
-          className={arrow}
-          aria-label={t("movie.scrollLeft")}
-          onClick={() => scroll(-1)}
-        >
-          ‹
-        </button>
+        <Tooltip title={t("movie.scrollLeft")}>
+          {(trigger) => (
+            <button
+              type="button"
+              className={arrow}
+              aria-label={t("movie.scrollLeft")}
+              onClick={() => scroll(-1)}
+              ref={trigger.ref}
+            >
+              ‹
+            </button>
+          )}
+        </Tooltip>
       )}
       <ul
         ref={ref}
@@ -55,14 +61,19 @@ export function PillRow({ labels }: { labels: string[] }) {
         ))}
       </ul>
       {arrows.right && (
-        <button
-          type="button"
-          className={arrow}
-          aria-label={t("movie.scrollRight")}
-          onClick={() => scroll(1)}
-        >
-          ›
-        </button>
+        <Tooltip title={t("movie.scrollRight")}>
+          {(trigger) => (
+            <button
+              type="button"
+              className={arrow}
+              aria-label={t("movie.scrollRight")}
+              onClick={() => scroll(1)}
+              ref={trigger.ref}
+            >
+              ›
+            </button>
+          )}
+        </Tooltip>
       )}
     </div>
   );
