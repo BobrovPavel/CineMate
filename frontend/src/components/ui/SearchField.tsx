@@ -6,6 +6,8 @@ import { useRef, type InputHTMLAttributes } from "react";
 import { cx } from "@/lib/cx";
 import { useT } from "@/lib/LocaleProvider";
 
+import { Tooltip } from "./Tooltip";
+
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> & {
   value: string;
   onValueChange: (value: string) => void;
@@ -36,17 +38,22 @@ export function SearchField({ value, onValueChange, placeholder, className, ...r
         {...rest}
       />
       {value && (
-        <button
-          type="button"
-          aria-label={t("ui.clear")}
-          onClick={() => {
-            onValueChange("");
-            input.current?.focus();
-          }}
-          className="press inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-hover hover:text-ink"
-        >
-          <X size={20} aria-hidden="true" />
-        </button>
+        <Tooltip title={t("ui.clear")}>
+          {(trigger) => (
+            <button
+              type="button"
+              aria-label={t("ui.clear")}
+              onClick={() => {
+                onValueChange("");
+                input.current?.focus();
+              }}
+              ref={trigger.ref}
+              className="press inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-hover hover:text-ink"
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          )}
+        </Tooltip>
       )}
     </div>
   );

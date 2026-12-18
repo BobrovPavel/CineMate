@@ -9,6 +9,11 @@ export const TOOLTIP_MAX_WIDTH = 280;
 
 export type TooltipContent = { title: string; text: string };
 
+/** `aria-describedby` for the trigger: only a tooltip with a body describes it (a title repeats the label). */
+export function describedBy(id: string, text?: string): string | undefined {
+  return text ? id : undefined;
+}
+
 /** Text of the "Want to watch" tooltip: depends on whether the movie is on the list. */
 export function wantTooltip(t: Translate, wanted: boolean): TooltipContent {
   const prefix = wanted ? "want.tipRemove" : "want.tipAdd";

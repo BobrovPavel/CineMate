@@ -356,7 +356,7 @@ function Onboarding() {
             <div className="flex items-center justify-center gap-5">
               <IconButton
                 label={t("reaction.dislike")}
-                title={t("reaction.dislike")}
+                tooltip={t("reaction.dislike")}
                 icon={X}
                 iconSize={28}
                 className="size-16!"
@@ -371,7 +371,7 @@ function Onboarding() {
               </Button>
               <IconButton
                 label={t("reaction.like")}
-                title={t("reaction.like")}
+                tooltip={t("reaction.like")}
                 icon={Heart}
                 iconSize={28}
                 className="size-16! bg-accent-strong! text-on-accent"

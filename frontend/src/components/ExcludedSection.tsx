@@ -110,6 +110,7 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
                   <>
                     <IconButton
                       icon={Heart}
+                      tooltip={t("reaction.like")}
                       disabled={busy}
                       onClick={() => void change(m, () => postRating(m.movie_id, 1))}
                       label={t("excluded.rateLabel", {
@@ -119,6 +120,7 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
                     />
                     <IconButton
                       icon={ThumbsDown}
+                      tooltip={t("reaction.dislike")}
                       disabled={busy}
                       onClick={() => void change(m, () => postRating(m.movie_id, -1))}
                       label={t("excluded.rateLabel", {

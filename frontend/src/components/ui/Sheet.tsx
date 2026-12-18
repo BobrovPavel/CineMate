@@ -7,6 +7,8 @@ import { createPortal } from "react-dom";
 import { cx } from "@/lib/cx";
 import { useT } from "@/lib/LocaleProvider";
 
+import { Tooltip } from "./Tooltip";
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -124,14 +126,19 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
           <h2 id={titleId} className="font-display text-h2 font-semibold text-ink">
             {title}
           </h2>
-          <button
-            type="button"
-            aria-label={t("ui.close")}
-            onClick={onClose}
-            className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-3 text-ink hover:bg-hover"
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
+          <Tooltip title={t("ui.close")}>
+            {(trigger) => (
+              <button
+                type="button"
+                aria-label={t("ui.close")}
+                onClick={onClose}
+                ref={trigger.ref}
+                className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-3 text-ink hover:bg-hover"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            )}
+          </Tooltip>
         </div>
         <div className="overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:px-6 md:pb-6">
           {children}

@@ -38,6 +38,7 @@ const ru = {
 
   "ui.close": "Закрыть",
   "ui.clear": "Очистить",
+  "ui.removeQuery": "Убрать запрос",
   "ui.search": "Поиск",
   "ui.searchPlaceholder": "Фильм или сериал",
   "ui.undo": "Отменить",
@@ -380,6 +381,7 @@ const en: Record<MessageKey, string> = {
 
   "ui.close": "Close",
   "ui.clear": "Clear",
+  "ui.removeQuery": "Remove query",
   "ui.search": "Search",
   "ui.searchPlaceholder": "Movie or series",
   "ui.undo": "Undo",
