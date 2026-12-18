@@ -89,3 +89,21 @@ export function makeFlakes(count = FLAKE_COUNT, seed = 1224): Flake[] {
     };
   });
 }
+
+/** Santa hat on the logo (issue #365). All sizes are fractions of the logo height, so the hat
+ *  scales with `height`. It sits on the upper-left edge of the mark and sticks out a little. */
+export const HAT = { width: 0.56, left: -0.02, top: -0.2, angle: -15 } as const;
+
+export function hatStyle(height: number): {
+  width: number;
+  left: number;
+  top: number;
+  transform: string;
+} {
+  return {
+    width: Math.round(height * HAT.width * 100) / 100,
+    left: Math.round(height * HAT.left * 100) / 100,
+    top: Math.round(height * HAT.top * 100) / 100,
+    transform: `rotate(${HAT.angle}deg)`,
+  };
+}
