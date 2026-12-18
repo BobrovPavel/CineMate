@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Heart, ThumbsDown } from "lucide-react";
+import { ChevronDown, Heart, ThumbsDown } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/Button";
@@ -10,7 +10,8 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
 import { useToast } from "@/components/ui/Toast";
 import { deleteSeen, fetchMarks, postRating, type WatchlistItem } from "@/lib/api";
-import { MARKS_CHANGED_EVENT } from "@/lib/categories";
+import { MARKS_CHANGED_EVENT, toggleLabelKey } from "@/lib/categories";
+import { cx } from "@/lib/cx";
 import {
   EXCLUDED_MARK,
   EXCLUDED_TOAST,
@@ -26,6 +27,7 @@ import {
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { displayTitle } from "@/lib/titles";
 import { useDeferredAction } from "@/lib/useDeferredAction";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 
 /** Profile section for one list: movies hidden, or watched without a rating (to bring back or rate). */
 export function ExcludedSection({ list }: { list: ExcludedList }) {
@@ -34,7 +36,9 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
   const toast = useToast();
   const deferred = useDeferredAction();
   const [movies, setMovies] = useState<WatchlistItem[] | null>(null);
+  const reduced = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
   const started = useRef(false);
 
   const load = useCallback(async () => {
@@ -86,11 +90,11 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
   const listId = `excluded-list-${list}`;
   const shown = visibleMovies(movies, expanded);
 
-  return (
-    <section aria-labelledby={titleId} className="mt-10 flex flex-col gap-3">
-      <h2 id={titleId} className="text-title font-semibold text-ink">
-        {t(`excluded.${list}`)} · {movies.length}
-      </h2>
+  const collapsible = list === "watched";
+  const panelId = `excluded-panel-${list}`;
+
+  const body = (
+    <>
       <p className="text-small text-ink-2">{t(`excluded.${list}Hint`)}</p>
       <ul id={listId} className="flex flex-col gap-3">
         {shown.map((m) => {
@@ -159,6 +163,50 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
           </Button>
         </div>
       )}
+    </>
+  );
+
+  if (!collapsible) {
+    return (
+      <section aria-labelledby={titleId} className="mt-10 flex flex-col gap-3">
+        <h2 id={titleId} className="text-title font-semibold text-ink">
+          {t(`excluded.${list}`)} · {movies.length}
+        </h2>
+        {body}
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby={titleId} className="mt-10">
+      <div className="rounded-lg border border-line bg-surface">
+        <h2 id={titleId} className="text-title font-semibold text-ink">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((v) => !v)}
+            className="group flex min-h-14 w-full min-w-0 items-center gap-2 rounded-lg p-2 pl-3 text-left"
+          >
+            <span className="min-w-0 flex-1 break-words">{t(`excluded.${list}`)}</span>
+            <span className="relative inline-flex h-9 shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full bg-surface-3 px-4 text-small font-medium whitespace-nowrap text-ink group-hover:bg-hover">
+              {t(toggleLabelKey(open))}
+              <ChevronDown
+                size={16}
+                aria-hidden="true"
+                className={cx(
+                  "shrink-0",
+                  !reduced && "transition-transform duration-200 ease-standard",
+                  open && "rotate-180",
+                )}
+              />
+            </span>
+          </button>
+        </h2>
+        <div id={panelId} hidden={!open} className="flex min-w-0 flex-col gap-3 px-3 pb-3">
+          {body}
+        </div>
+      </div>
     </section>
   );
 }
