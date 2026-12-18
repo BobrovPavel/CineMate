@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from scipy.sparse import csr_matrix
 
 from cinemate.recommender.categories import (
@@ -96,7 +97,41 @@ def test_triggers_by_kind_thresholds_and_a_like_cancels():
     assert triggered([-1, -1, 0, 0, 0, 0]) == set()
     assert triggered([-1, -1, -1, 0, 0, 0]) == {("collection", "1"), ("studio", "1")}
     assert triggered([-1] * 5 + [0]) == {("collection", "1"), ("studio", "1"), ("genre", "35")}
-    assert triggered([-1, -1, -1, -1, -1, 1]) == set()
+    # 5 dislikes and 1 like: 83 % >= 80 %, so the like no longer cancels the rule
+    assert triggered([-1, -1, -1, -1, -1, 1]) == {
+        ("collection", "1"),
+        ("studio", "1"),
+        ("genre", "35"),
+    }
+    assert triggered([-1, -1, -1, 1, 1, 1]) == set()  # 50 %
+
+
+def _kinds(disliked, liked, kind):
+    stats = {(kind, "1"): CategoryStats(liked, disliked)}
+    return triggered_categories(stats, CategoryThresholds())
+
+
+@pytest.mark.parametrize(
+    ("kind", "disliked", "liked", "expected"),
+    [
+        ("genre", 9, 0, True),
+        ("genre", 11, 1, True),  # 92 %
+        ("genre", 8, 2, True),  # exactly 80 %
+        ("genre", 7, 3, False),  # 70 %
+        ("genre", 4, 0, False),  # too few dislikes
+        ("collection", 3, 0, True),
+        ("collection", 3, 1, False),  # 75 %
+        ("collection", 4, 1, True),  # exactly 80 %
+    ],
+)
+def test_share_rule_table(kind, disliked, liked, expected):
+    assert bool(_kinds(disliked, liked, kind)) is expected
+
+
+def test_share_is_configurable():
+    stats = {("genre", "1"): CategoryStats(3, 7)}
+    assert not triggered_categories(stats, CategoryThresholds())
+    assert triggered_categories(stats, CategoryThresholds(min_dislike_share=0.7))
 
 
 def test_stats_count_rated_movies():

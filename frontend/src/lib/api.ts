@@ -82,7 +82,10 @@ export function postClearRating(
   });
 }
 
-export function postNotSeen(movieId: number, keepalive = false): Promise<WriteResult> {
+export function postNotSeen(
+  movieId: number,
+  keepalive = false,
+): Promise<WriteResult> {
   return apiFetch("/api/seen", {
     method: "POST",
     body: JSON.stringify({ movie_id: movieId, type: "not_seen" }),
@@ -104,7 +107,12 @@ export type RecommendationItem = {
   score: number;
   liked_by: number;
   because_of: { movie_id: number; title: string; title_ru: string | null }[];
-  because_taste: { kind: string; id: string; name: string; name_ru?: string } | null;
+  because_taste: {
+    kind: string;
+    id: string;
+    name: string;
+    name_ru?: string;
+  } | null;
   twin: { common: number; of: number } | null;
   collection: {
     id: number;
@@ -246,21 +254,32 @@ export function telegramWidget(): Promise<{ bot: string; auth_url: string }> {
 }
 
 /** Sign in with a secret link token: this device switches to the saved profile. */
-export function loginWithLink(token: string): Promise<{ user_id: number; pool: "ru" | "world" }> {
-  return apiFetch("/api/login", { method: "POST", body: JSON.stringify({ token }) });
+export function loginWithLink(
+  token: string,
+): Promise<{ user_id: number; pool: "ru" | "world" }> {
+  return apiFetch("/api/login", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
 }
 
 /** Send a one-time sign-in link to an email address (world pool). The answer is the same
  * whether or not the address has a profile. */
 export function requestEmailLink(email: string): Promise<{ ok: boolean }> {
-  return apiFetch("/api/email/request", { method: "POST", body: JSON.stringify({ email }) });
+  return apiFetch("/api/email/request", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
 }
 
 /** Use the link from the letter: this device switches to the profile of the address. */
 export function loginWithEmailLink(
   token: string,
 ): Promise<{ user_id: number; pool: "ru" | "world" }> {
-  return apiFetch("/api/email/verify", { method: "POST", body: JSON.stringify({ token }) });
+  return apiFetch("/api/email/verify", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
 }
 
 /** Options to add a passkey to this profile (`navigator.credentials.create`). */
@@ -269,7 +288,9 @@ export function passkeyRegisterOptions(): Promise<Record<string, unknown>> {
 }
 
 /** Send the new passkey; the profile is saved once the server accepts it. */
-export function passkeyRegisterVerify(credential: Record<string, unknown>): Promise<{ ok: boolean }> {
+export function passkeyRegisterVerify(
+  credential: Record<string, unknown>,
+): Promise<{ ok: boolean }> {
   return apiFetch("/api/passkey/register/verify", {
     method: "POST",
     body: JSON.stringify({ credential }),
@@ -345,6 +366,8 @@ export type CategoryPref = {
   disliked: number;
   rated: number;
   show: boolean;
+  /** Computed by the API: `hidden` (the rule lowers it) or `shown` (returned by the user). */
+  state: "hidden" | "shown";
 };
 
 export function fetchCategoryPrefs(): Promise<CategoryPref[]> {
@@ -468,7 +491,10 @@ export function postWatchlist(
   });
 }
 
-export function deleteWatchlist(movieId: number, keepalive = false): Promise<WriteResult> {
+export function deleteWatchlist(
+  movieId: number,
+  keepalive = false,
+): Promise<WriteResult> {
   return apiFetch(`/api/watchlist/${movieId}`, { method: "DELETE", keepalive });
 }
 
@@ -480,12 +506,19 @@ export function fetchMarks(type: ExcludedMark): Promise<WatchlistItem[]> {
 }
 
 /** Drops a `watched` / `not_interested` mark; the movie may return to the feed. */
-export function deleteSeen(movieId: number, keepalive = false): Promise<WriteResult> {
+export function deleteSeen(
+  movieId: number,
+  keepalive = false,
+): Promise<WriteResult> {
   return apiFetch(`/api/seen/${movieId}`, { method: "DELETE", keepalive });
 }
 
 export type ImportSource = "imdb" | "letterboxd";
-export type ImportUnmatchedReason = "not_found" | "ambiguous" | "no_year" | "tmdb_error";
+export type ImportUnmatchedReason =
+  | "not_found"
+  | "ambiguous"
+  | "no_year"
+  | "tmdb_error";
 
 export type ImportJob = {
   id: number;
@@ -497,12 +530,19 @@ export type ImportJob = {
   not_found: number;
   imported: number;
   already_rated: number;
-  unmatched: { title: string | null; year: number | null; reason: ImportUnmatchedReason }[];
+  unmatched: {
+    title: string | null;
+    year: number | null;
+    reason: ImportUnmatchedReason;
+  }[];
   error: string | null;
 };
 
 /** The file goes as the request body; the server matches it in the background (`202`). */
-export async function uploadImport(file: File, source: ImportSource): Promise<ImportJob> {
+export async function uploadImport(
+  file: File,
+  source: ImportSource,
+): Promise<ImportJob> {
   const response = await fetch(`${API_URL}/api/import?source=${source}`, {
     method: "POST",
     body: file,
@@ -510,7 +550,10 @@ export async function uploadImport(file: File, source: ImportSource): Promise<Im
     credentials: "include",
   });
   if (!response.ok) {
-    throw new ApiError(response.status, `Импорт завершился ошибкой ${response.status}`);
+    throw new ApiError(
+      response.status,
+      `Импорт завершился ошибкой ${response.status}`,
+    );
   }
   return (await response.json()) as ImportJob;
 }

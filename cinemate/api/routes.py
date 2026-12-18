@@ -656,7 +656,7 @@ def category_prefs(
         user,
         settings=settings_for_variant(settings, assign_variant(settings, user.id)),
     )
-    return [CategoryPrefOut(**vars(view)) for view in views]
+    return [CategoryPrefOut(**vars(view), state=view.state) for view in views]
 
 
 @router.get("/category-prefs/{kind}/{key}/movies", response_model=list[CategoryMovieOut])

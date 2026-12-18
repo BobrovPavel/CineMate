@@ -59,6 +59,7 @@ def test_get_lists_triggered_categories_with_counts(client):
         "disliked": 5,
         "rated": 5,
         "show": False,
+        "state": "hidden",
     }
     assert views[("genre", "28")]["name"] == "Action"
     assert views[("genre", "28")]["name_ru"] == "боевик"
@@ -277,3 +278,20 @@ def test_clear_rating_unknown_movie_and_bad_mark(client, app):
 def test_clear_rating_requires_session(app):
     with TestClient(app) as anon:
         assert anon.post("/api/ratings/1/clear", json={"mark": "watched"}).status_code == 401
+
+
+def test_a_liked_movie_does_not_lift_the_rule_above_the_share(client, app):
+    """5 dislikes and 1 like in the category (83 %): still hidden, ``state`` says so."""
+    user_id = client.get("/api/profile").json().get("user_id")
+    with app.state.session_factory() as session:
+        uid = user_id or session.scalar(select(User.id).order_by(User.id.desc()))
+        session.add(Rating(user_id=uid, movie_id=40, value=1))  # a Marvel movie
+        session.commit()
+    views = {(v["kind"], v["key"]): v for v in client.get("/api/category-prefs").json()}
+    studio = views[("studio", "1")]
+    assert (studio["disliked"], studio["rated"]) == (5, 6)
+    assert studio["state"] == "hidden"
+    assert all(v["state"] in ("hidden", "shown") for v in views.values())
+    client.post("/api/category-prefs", json={"kind": "studio", "key": "1", "show": True})
+    shown = {(v["kind"], v["key"]): v for v in client.get("/api/category-prefs").json()}
+    assert shown[("studio", "1")]["state"] == "shown"

@@ -173,6 +173,7 @@ def test_category_rule_and_dislike_item_settings():
             "REC_HIDE_DISLIKES_STUDIO": "5",
             "REC_HIDE_DISLIKES_ANIME": "6",
             "REC_HIDE_DISLIKES_GENRE": "7",
+            "REC_HIDE_MIN_DISLIKE_SHARE": "0.6",
         }
     )
     assert (parsed.dislike_item_weight, parsed.dislike_item_min_ratings) == (0.0, 30)
@@ -183,6 +184,8 @@ def test_category_rule_and_dislike_item_settings():
         parsed.category_thresholds.anime,
         parsed.category_thresholds.genre,
     ) == (4, 5, 6, 7)
+    assert parsed.category_thresholds.min_dislike_share == 0.6
+    assert s.category_thresholds.min_dislike_share == 0.8
 
 
 @pytest.mark.parametrize(
@@ -191,3 +194,16 @@ def test_category_rule_and_dislike_item_settings():
 def test_category_rule_settings_invalid(name):
     with pytest.raises(ValueError, match=name):
         RecommenderSettings.from_env({name: "-1"})
+
+
+@pytest.mark.parametrize("value", ["0", "-0.1", "1.5", "abc"])
+def test_hide_min_dislike_share_invalid(value):
+    with pytest.raises(ValueError, match="REC_HIDE_MIN_DISLIKE_SHARE"):
+        RecommenderSettings.from_env({"REC_HIDE_MIN_DISLIKE_SHARE": value})
+
+
+def test_hide_min_dislike_share_one_is_valid():
+    assert (
+        RecommenderSettings.from_env({"REC_HIDE_MIN_DISLIKE_SHARE": "1"}).hide_min_dislike_share
+        == 1
+    )

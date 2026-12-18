@@ -1,7 +1,8 @@
 """Categories a user disliked entirely, and similarity to disliked movies. No database.
 
 A category is a franchise (TMDB collection), a recognisable studio, a genre or anime. It is
-*triggered* for a user with no likes in it and at least ``min_dislikes`` dislikes; the movies of
+*triggered* for a user with at least ``min_dislikes`` dislikes in it and dislikes making at least
+``min_dislike_share`` of everything they rated there; the movies of
 a triggered category that stands within the first ``KEEP_TOP`` positions of the feed is moved
 right after them, in its order, not removed; lower ones stay put (:func:`demote`).
 """
@@ -32,6 +33,7 @@ class CategoryThresholds:
     anime: int = 3
     genre: int = 5
     studio_max_movies: int = 150  # a studio with more rated movies in the pool is not recognisable
+    min_dislike_share: float = 0.8  # disliked / rated needed besides the count
 
     def min_dislikes(self, kind: str) -> int:
         return {
@@ -93,11 +95,13 @@ def category_stats(
 def triggered_categories(
     stats: dict[CategoryKey, CategoryStats], thresholds: CategoryThresholds
 ) -> set[CategoryKey]:
-    """Categories with no likes and at least the threshold of dislikes."""
+    """Categories with at least the threshold of dislikes that make up at least
+    ``min_dislike_share`` of the user's ratings in it."""
     return {
         key
         for key, stat in stats.items()
-        if stat.liked == 0 and stat.disliked >= thresholds.min_dislikes(key[0])
+        if stat.disliked >= thresholds.min_dislikes(key[0])
+        and stat.disliked >= thresholds.min_dislike_share * stat.rated - 1e-9
     }
 
 

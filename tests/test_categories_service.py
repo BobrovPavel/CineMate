@@ -66,11 +66,24 @@ def test_below_threshold_does_not_trigger(factory):
     assert prefs(factory) == []
 
 
-def test_a_like_in_the_category_cancels_the_rule(factory):
-    build(factory, dislikes=4, target_likes=[MARVEL[4]])
+def test_a_like_below_the_share_cancels_the_rule(factory):
+    build(factory, dislikes=3, target_likes=[MARVEL[4]])  # 3 of 4 = 75 %
     ids = feed(factory)
-    assert set(ids[:3]) <= set(MARVEL_CANDIDATES)
+    assert set(ids[:3]) <= set(MARVEL_CANDIDATES + MARVEL[3:4])
     assert prefs(factory) == []
+
+
+def test_a_like_above_the_share_keeps_the_rule(factory):
+    build(factory, dislikes=4, target_likes=[MARVEL[4]])  # 4 of 5 = 80 %
+    ids = feed(factory)
+    assert not set(MARVEL_CANDIDATES) & set(ids[:20])
+    studio = next(v for v in prefs(factory) if v.kind == "studio")
+    assert (studio.disliked, studio.rated, studio.state) == (4, 5, "hidden")
+
+
+def test_share_setting_changes_the_outcome_without_code(factory):
+    build(factory, dislikes=4, target_likes=[MARVEL[4]])
+    assert prefs(factory, hide_min_dislike_share=0.9) == []
 
 
 def test_big_studio_is_not_recognisable(factory):

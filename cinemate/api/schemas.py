@@ -279,6 +279,7 @@ class CategoryPrefOut(BaseModel):
     disliked: int
     rated: int
     show: bool
+    state: Literal["hidden", "shown"]
 
 
 class CategoryMovieOut(BaseModel):
