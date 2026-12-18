@@ -217,6 +217,10 @@ class SeenIn(BaseModel):
     session_id: str | None = None
 
 
+class ClearRatingIn(BaseModel):
+    mark: Literal["watched", "not_interested"]
+
+
 class WatchlistIn(BaseModel):
     movie_id: int
     session_id: str | None = None

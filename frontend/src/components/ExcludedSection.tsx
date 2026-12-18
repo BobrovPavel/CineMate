@@ -10,6 +10,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
 import { useToast } from "@/components/ui/Toast";
 import { deleteSeen, fetchMarks, postRating, type WatchlistItem } from "@/lib/api";
+import { MARKS_CHANGED_EVENT } from "@/lib/categories";
 import {
   EXCLUDED_MARK,
   hasMovies,
@@ -44,6 +45,13 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
     if (started.current) return;
     started.current = true;
     void load();
+  }, [load]);
+
+  // Another profile section (hidden categories) set a mark: reload without a page refresh.
+  useEffect(() => {
+    const reload = () => void load();
+    window.addEventListener(MARKS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(MARKS_CHANGED_EVENT, reload);
   }, [load]);
 
   /** Optimistic: the movie leaves the list at once; a failure puts it back and shows a toast. */

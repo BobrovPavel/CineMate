@@ -25,6 +25,7 @@ from cinemate.api.schemas import (
     CategoryMovieOut,
     CategoryPrefIn,
     CategoryPrefOut,
+    ClearRatingIn,
     CollectionOut,
     ImportJobOut,
     LinkOut,
@@ -109,6 +110,7 @@ from cinemate.services.save_prompts import log_save_prompt
 from cinemate.services.search import search_local, search_movies
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.users import (
+    clear_rating_with_mark,
     create_device_session,
     create_session_user,
     get_device_session,
@@ -374,6 +376,24 @@ def seen(
         raise HTTPException(status_code=404, detail="movie not found") from exc
     if body.session_id and body.type != "not_seen":
         log_reaction(session, user, body.session_id, body.movie_id, body.type)
+    return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
+
+
+@router.post("/ratings/{movie_id}/clear", response_model=WriteOut)
+def clear_rating(
+    movie_id: int,
+    body: ClearRatingIn,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+) -> WriteOut:
+    """Drop the user's rating and set a ``watched``/``not_interested`` mark in one transaction.
+
+    For the profile: no reaction event is logged. Safe to repeat."""
+    try:
+        clear_rating_with_mark(session, user, movie_id, body.mark, store)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="movie not found") from exc
     return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
 
 

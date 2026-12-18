@@ -69,6 +69,17 @@ export function postRating(
   });
 }
 
+/** Profile only: drops the rating and sets the mark in one request (no feed event is logged). */
+export function postClearRating(
+  movieId: number,
+  mark: "watched" | "not_interested",
+): Promise<WriteResult> {
+  return apiFetch(`/api/ratings/${movieId}/clear`, {
+    method: "POST",
+    body: JSON.stringify({ mark }),
+  });
+}
+
 export function postNotSeen(movieId: number, keepalive = false): Promise<WriteResult> {
   return apiFetch("/api/seen", {
     method: "POST",

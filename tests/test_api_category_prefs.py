@@ -208,3 +208,72 @@ def test_category_movies_limited_to_fifty(client, app):
         store = app.state.matrix_store
         got = get_category_movies(session, store, user, "genre", "18", limit=3)
         assert len(got) == 3
+
+
+def _me(client):
+    return client.get("/api/me").json()["user_id"]
+
+
+def _studio_counts(client):
+    views = {(v["kind"], v["key"]): v for v in client.get("/api/category-prefs").json()}
+    return views[("studio", "1")]
+
+
+@pytest.mark.parametrize("mark", ["watched", "not_interested"])
+def test_clear_rating_sets_mark_and_leaves_category(client, app, mark):
+    movie = MARVEL[0]
+    me = _me(client)
+    assert _studio_counts(client)["disliked"] == 5
+    response = client.post(f"/api/ratings/{movie}/clear", json={"mark": mark})
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    with app.state.session_factory() as session:
+        mine = session.query(Rating).filter(Rating.movie_id == movie, Rating.user_id == me)
+        assert mine.count() == 0
+    listed = client.get("/api/category-prefs/studio/1/movies").json()
+    assert movie not in [m["movie_id"] for m in listed]
+    assert _studio_counts(client)["disliked"] == 4
+    marked = client.get(f"/api/marks?type={mark}").json()
+    assert [m["movie_id"] for m in marked] == [movie]
+
+
+def test_clear_rating_is_idempotent(client):
+    movie = MARVEL[0]
+    first = client.post(f"/api/ratings/{movie}/clear", json={"mark": "watched"})
+    again = client.post(f"/api/ratings/{movie}/clear", json={"mark": "watched"})
+    assert first.status_code == again.status_code == 200
+    assert first.json() == again.json()
+    assert len(client.get("/api/marks?type=watched").json()) == 1
+
+
+def test_clear_rating_without_own_rating_only_marks(client, app):
+    other = OTHER[-1]
+    with app.state.session_factory() as session:
+        before = session.query(Rating).count()
+    response = client.post(f"/api/ratings/{other}/clear", json={"mark": "not_interested"})
+    assert response.status_code == 200
+    with app.state.session_factory() as session:
+        assert session.query(Rating).count() == before  # others' ratings untouched
+    assert [m["movie_id"] for m in client.get("/api/marks?type=not_interested").json()] == [other]
+
+
+def test_clear_rating_keeps_other_users_ratings(client, app):
+    movie = MARVEL[0]
+    me = _me(client)
+    with app.state.session_factory() as session:
+        others = session.query(Rating).filter(Rating.movie_id == movie, Rating.user_id != me)
+        before = others.count()
+    client.post(f"/api/ratings/{movie}/clear", json={"mark": "watched"})
+    with app.state.session_factory() as session:
+        after = session.query(Rating).filter(Rating.movie_id == movie, Rating.user_id != me).count()
+    assert after == before
+
+
+def test_clear_rating_unknown_movie_and_bad_mark(client, app):
+    assert client.post("/api/ratings/99999/clear", json={"mark": "watched"}).status_code == 404
+    assert client.post("/api/ratings/1/clear", json={"mark": "want"}).status_code == 422
+
+
+def test_clear_rating_requires_session(app):
+    with TestClient(app) as anon:
+        assert anon.post("/api/ratings/1/clear", json={"mark": "watched"}).status_code == 401

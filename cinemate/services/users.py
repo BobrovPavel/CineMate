@@ -200,6 +200,29 @@ def set_seen_mark(session: Session, user: User, movie_id: int, type: str) -> See
     return mark
 
 
+def clear_rating_with_mark(
+    session: Session,
+    user: User,
+    movie_id: int,
+    mark: str,
+    store: MatrixStore | None = None,
+) -> SeenMark:
+    """Drop the user's rating of a movie and set a ``watched``/``not_interested`` mark at once.
+
+    Raises ``ValueError`` for any other mark and ``LookupError`` for an unknown movie. Repeating
+    it changes nothing. Only flushes; the caller commits (one transaction). If ``store`` is given,
+    the user's pool cache is dropped.
+    """
+    if mark not in ("watched", "not_interested"):
+        raise ValueError(f"mark must be 'watched' or 'not_interested', got {mark!r}")
+    _require_movie(session, movie_id)
+    session.execute(delete(Rating).where(Rating.user_id == user.id, Rating.movie_id == movie_id))
+    seen = set_seen_mark(session, user, movie_id, mark)
+    if store is not None:
+        store.invalidate(user.pool)
+    return seen
+
+
 def get_ratings(session: Session, user: User) -> list[Rating]:
     """Return all ratings of the user ordered by id (for the profile)."""
     return list(
