@@ -97,7 +97,7 @@ function Showcase() {
 
       <Section title="IconButton">
         <Row>
-          <IconButton label={t("reaction.like")} icon={Heart} />
+          <IconButton label={t("reaction.like")} tooltip={t("reaction.like")} icon={Heart} />
           <IconButton label={t("reaction.like")} icon={Heart} pressed />
           <IconButton label={t("reaction.like")} icon={Heart} variant="ghost" />
           <IconButton label={t("reaction.like")} icon={Heart} iconSize={28} />
