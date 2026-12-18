@@ -130,12 +130,21 @@ describe("контраст оформления в globals.css", () => {
     const block = css.split(`[data-newyear="on"][data-theme="${theme}"] {`)[1].split("}")[0];
     return new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block)![1];
   };
+  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a: string, b: string, t: number) =>
+    "#" +
+    hex(a)
+      .map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, "0"))
+      .join("");
+  // Dark: the gradient box is 112% of the page, so the last 12% of it is never shown.
+  const darkEnd = mix("#25405f", "#5b7da0", (1 / 1.12 - 0.55) / 0.45);
   const stops = {
-    // The last stop is reached only at the very bottom, where the footer has its own surface;
-    // "#5b7da0" itself is checked below as a colour in the CSS.
-    dark: ["#0d1a30", "#25405f", "#507193"],
+    dark: ["#0d1a30", "#25405f", darkEnd],
     light: ["#7fa7cf", "#b9d2ea", "#e3eef8"],
   } as const;
+  it("в CSS задан фактор 112% для тёмного градиента", () => {
+    expect(css).toContain("background-size: 100% 112%");
+  });
   it("градиенты из задачи есть в CSS", () => {
     for (const stop of ["#0d1a30", "#25405f", "#5b7da0", "#7fa7cf", "#b9d2ea", "#e3eef8"]) {
       expect(css.toLowerCase()).toContain(stop);

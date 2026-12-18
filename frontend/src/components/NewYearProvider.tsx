@@ -21,13 +21,20 @@ type NewYearValue = {
 };
 
 const listeners = new Set<() => void>();
+// Storage may be blocked, so the choice also lives in memory for the tab.
+let override: State | null = null;
 
 function subscribe(onChange: () => void): () => void {
+  // A change made in another tab wins over this tab's in-memory choice.
+  const onStorage = () => {
+    override = null;
+    onChange();
+  };
   listeners.add(onChange);
-  window.addEventListener("storage", onChange);
+  window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener("storage", onChange);
+    window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -43,9 +50,6 @@ function read(): State {
   if (!newYearAvailable(new Date(), parseMode(process.env.NEXT_PUBLIC_NEWYEAR))) return "none";
   return loadEnabled(storage()) ? "on" : "off";
 }
-
-// Storage may be blocked, so the choice also lives in memory for the tab.
-let override: State | null = null;
 
 function snapshot(): State {
   const base = read();

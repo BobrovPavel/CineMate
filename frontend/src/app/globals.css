@@ -378,6 +378,10 @@ body {
 
 [data-newyear="on"][data-theme="dark"] body {
   background: linear-gradient(180deg, #0d1a30 0%, #25405f 55%, #5b7da0 100%);
+  /* Taller than the page: the lightest end of the gradient is never reached, so white text
+     keeps 4.5:1 (checked in newyear.test.ts with the same factor). */
+  background-size: 100% 112%;
+  background-repeat: no-repeat;
 }
 
 [data-newyear="on"][data-theme="light"] body {
