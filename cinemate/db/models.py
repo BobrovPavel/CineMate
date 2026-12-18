@@ -342,11 +342,12 @@ class SeenMark(Base):
 
 class UserCategoryPref(Base):
     """A user's override of the automatic category rule: ``mode`` ``show`` keeps the category
-    in the feed despite the ratings. No row means the automatic rule decides."""
+    in the feed despite the ratings, ``hide`` moves it down whatever the ratings. No row means
+    the automatic rule decides."""
 
     __tablename__ = "user_category_prefs"
     __table_args__ = (
-        CheckConstraint("mode IN ('show')", name="ck_user_category_prefs_mode"),
+        CheckConstraint("mode IN ('show', 'hide')", name="ck_user_category_prefs_mode"),
         CheckConstraint(
             "kind IN ('collection', 'studio', 'genre', 'anime')",
             name="ck_user_category_prefs_kind",

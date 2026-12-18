@@ -14,10 +14,11 @@ import Link from "next/link";
 import {
   fetchCategoryMovies,
   fetchCategoryPrefs,
-  postCategoryPref,
+  postCategoryMode,
   postClearRating,
   postRating,
   type CategoryMovie,
+  type CategoryMode,
   type CategoryPref,
 } from "@/lib/api";
 import {
@@ -28,6 +29,7 @@ import {
   dislikedMovies,
   leaveCategory,
   MARKS_CHANGED_EVENT,
+  orderCategories,
   sendDislikeAction,
   shouldLoadMovies,
   stateAction,
@@ -35,7 +37,6 @@ import {
   toggleOpen,
   withDislikeGone,
   withoutCategoryMovie,
-  withShow,
   type DislikeAction,
 } from "@/lib/categories";
 import { Button } from "@/components/ui/Button";
@@ -67,7 +68,7 @@ export function HiddenCategoriesSection() {
 
   const load = useCallback(async () => {
     try {
-      setPrefs(await fetchCategoryPrefs());
+      setPrefs(orderCategories(await fetchCategoryPrefs()));
     } catch {
       setMessage(t("categories.loadError"));
     }
@@ -79,17 +80,16 @@ export function HiddenCategoriesSection() {
     void load();
   }, [load]);
 
-  async function toggle(category: CategoryPref) {
+  /** Sets the mode; the state and the explanation come from the API once it is saved. */
+  async function changeMode(category: CategoryPref, mode: CategoryMode) {
     const id = categoryId(category);
     if (pending.has(id)) return;
-    const next = !category.show;
     setMessage(null);
     setPending((s) => new Set(s).add(id));
-    setPrefs((prev) => (prev ? withShow(prev, category, next) : prev));
     try {
-      await postCategoryPref(category.kind, category.key, next);
+      await postCategoryMode(category.kind, category.key, mode);
+      await load();
     } catch {
-      setPrefs((prev) => (prev ? withShow(prev, category, !next) : prev));
       setMessage(t("categories.saveError"));
     } finally {
       setPending((s) => {
@@ -215,7 +215,7 @@ export function HiddenCategoriesSection() {
                 open={openIds.has(categoryId(c))}
                 onToggleOpen={() => toggleRow(c)}
                 busy={pending.has(categoryId(c))}
-                onToggleShow={() => void toggle(c)}
+                onChangeMode={(mode) => void changeMode(c, mode)}
               >
                 <MovieList
                   state={
@@ -237,14 +237,14 @@ function CategoryRow({
   open,
   onToggleOpen,
   busy,
-  onToggleShow,
+  onChangeMode,
   children,
 }: {
   category: CategoryPref;
   open: boolean;
   onToggleOpen: () => void;
   busy: boolean;
-  onToggleShow: () => void;
+  onChangeMode: (mode: CategoryMode) => void;
   children: ReactNode;
 }) {
   const locale = useLocale();
@@ -284,14 +284,16 @@ function CategoryRow({
       </button>
       <div id={panelId} hidden={!open} className="min-w-0 px-3 pb-3">
         <div className="flex flex-col items-start gap-2 py-2">
-          <p className="text-small text-ink-2">{t(action.explain)}</p>
+          <p className="text-small text-ink-2">
+            {t(action.explain, { percent: category.share_percent ?? 80 })}
+          </p>
           {action.button && action.label && (
             <Button
               variant="secondary"
               size="sm"
               disabled={busy}
               aria-label={t(action.label, { name })}
-              onClick={onToggleShow}
+              onClick={() => onChangeMode(action.mode)}
             >
               {t(action.button)}
             </Button>

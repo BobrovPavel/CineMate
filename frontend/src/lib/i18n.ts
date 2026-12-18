@@ -212,6 +212,14 @@ const ru = {
   "categories.moveDownLabel": "Снова опускать категорию «{name}» ниже в ленте",
   "categories.explainHidden": "Фильмы этой категории опускаются ниже в ленте.",
   "categories.explainShown": "Категория в ленте наравне с остальными.",
+  "categories.explainManual":
+    "Вы опустили эту категорию вручную: её фильмы ниже в ленте при любой доле дизлайков.",
+  "categories.explainKept":
+    "Не опущена: дизлайков меньше {percent} % оценок в категории.",
+  "categories.hideNow": "Опускать ниже",
+  "categories.hideNowLabel": "Опускать категорию «{name}» ниже в ленте",
+  "categories.stopHide": "Не опускать",
+  "categories.stopHideLabel": "Не опускать категорию «{name}» ниже в ленте",
   "excluded.hidden": "Скрытые фильмы",
   "excluded.hiddenHint": "Вы убрали их из ленты. Верните, если передумали.",
   "excluded.watched": "Смотрел без оценки",
@@ -553,6 +561,14 @@ const en: Record<MessageKey, string> = {
   "categories.moveDownLabel": "Move the category “{name}” down in the feed again",
   "categories.explainHidden": "Movies of this category are moved lower in your feed.",
   "categories.explainShown": "This category is in your feed like any other.",
+  "categories.explainManual":
+    "You moved this category down by hand: its movies are lower in your feed whatever the share of dislikes.",
+  "categories.explainKept":
+    "Not moved down: dislikes are under {percent}% of your ratings here.",
+  "categories.hideNow": "Move down",
+  "categories.hideNowLabel": "Move the category “{name}” down in the feed",
+  "categories.stopHide": "Stop moving down",
+  "categories.stopHideLabel": "Stop moving the category “{name}” down in the feed",
   "excluded.hidden": "Hidden movies",
   "excluded.hiddenHint": "You removed these from your feed. Bring them back if you change your mind.",
   "excluded.watched": "Watched, not rated",

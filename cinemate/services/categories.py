@@ -23,16 +23,20 @@ from cinemate.recommender.categories import (
     CategoryKey,
     category_stats,
     column_categories,
+    kept_categories,
     triggered_categories,
 )
 from cinemate.services.recommendations import with_fresh_row
 
+CATEGORY_MODES = ("show", "hide", "auto")
+
 
 @dataclass(frozen=True)
 class CategoryView:
-    """A category with the user's counts. ``show`` is ``False`` while the rule hides it and
-    ``True`` once the user overrode the rule. ``state`` is ``shown`` for an override and
-    ``hidden`` otherwise. ``disliked`` of ``rated`` is the "N of N"."""
+    """A category with the user's counts. ``state`` is ``hidden`` (moved down by the rule),
+    ``hidden_manual`` (moved down by the user), ``shown`` (the user overrode the rule) or
+    ``kept`` (enough dislikes, but under ``share_percent`` of the ratings: not moved down).
+    ``show`` is ``True`` only for ``shown``. ``disliked`` of ``rated`` is the "N of N"."""
 
     kind: str
     key: str
@@ -41,27 +45,37 @@ class CategoryView:
     disliked: int
     rated: int
     show: bool
+    state: str
+    share_percent: int
 
-    @property
-    def state(self) -> str:
-        return "shown" if self.show else "hidden"
+
+_STATE_ORDER = {"hidden": 0, "hidden_manual": 1, "shown": 2, "kept": 3}
+
+
+def set_category_mode(session: Session, user: User, kind: str, key: str, mode: str) -> None:
+    """``show`` keeps the category in the feed despite the ratings, ``hide`` moves it down
+    whatever the share, ``auto`` removes the override so the rule decides again. Raises
+    ``ValueError`` for an unknown kind or mode."""
+    if kind not in KINDS:
+        raise ValueError(f"unknown category kind: {kind!r}")
+    if mode not in CATEGORY_MODES:
+        raise ValueError(f"unknown category mode: {mode!r}")
+    pref = session.get(UserCategoryPref, (user.id, kind, key))
+    if mode == "auto":
+        if pref is not None:
+            session.delete(pref)
+    elif pref is None:
+        session.add(UserCategoryPref(user_id=user.id, kind=kind, key=key, mode=mode))
+    elif pref.mode != mode:
+        pref.mode = mode
+        pref.updated_at = datetime.now(UTC)
+    session.flush()
 
 
 def set_category_pref(session: Session, user: User, kind: str, key: str, show: bool) -> None:
     """``show=True`` keeps the category in the feed despite the ratings; ``False`` removes the
     override so the automatic rule decides again. Raises ``ValueError`` for an unknown kind."""
-    if kind not in KINDS:
-        raise ValueError(f"unknown category kind: {kind!r}")
-    pref = session.get(UserCategoryPref, (user.id, kind, key))
-    if not show:
-        if pref is not None:
-            session.delete(pref)
-    elif pref is None:
-        session.add(UserCategoryPref(user_id=user.id, kind=kind, key=key, mode="show"))
-    else:
-        pref.mode = "show"
-        pref.updated_at = datetime.now(UTC)
-    session.flush()
+    set_category_mode(session, user, kind, key, "show" if show else "auto")
 
 
 def get_category_prefs(
@@ -70,30 +84,40 @@ def get_category_prefs(
     user: User,
     settings: RecommenderSettings | None = None,
 ) -> list[CategoryView]:
-    """Categories hidden by the rule right now and categories the user overrode, most disliked
-    first. Names in both languages (collections and studios as stored from TMDB)."""
+    """Categories moved down by the rule or by the user, those the user overrode and those with
+    enough dislikes the share rule keeps. Order: by the rule, by hand, shown by hand, kept; most
+    disliked first within a state. Names in both languages (collections and studios as stored
+    from TMDB)."""
     settings = settings or RecommenderSettings()
-    shown: set[CategoryKey] = {
-        (kind, key)
-        for kind, key in session.execute(
-            select(UserCategoryPref.kind, UserCategoryPref.key).where(
-                UserCategoryPref.user_id == user.id, UserCategoryPref.mode == "show"
+    modes: dict[CategoryKey, str] = {
+        (kind, key): mode
+        for kind, key, mode in session.execute(
+            select(UserCategoryPref.kind, UserCategoryPref.key, UserCategoryPref.mode).where(
+                UserCategoryPref.user_id == user.id
             )
         )
     }
     data = store.get(user.pool)
     stats = {}
-    hidden: set[CategoryKey] = set()
+    states: dict[CategoryKey, str] = {}
+    thresholds = settings.category_thresholds
     if data.taste is not None:
         matrix, index = with_fresh_row(session, data, user)
-        thresholds = settings.category_thresholds
         stats = category_stats(data.taste, matrix[index], thresholds.studio_max_movies)
         if settings.hide_categories:
-            hidden = triggered_categories(stats, thresholds) - shown
-    keys = hidden | shown
-    names = _names(session, keys)
+            for key in triggered_categories(stats, thresholds):
+                states[key] = "hidden"
+            for key in kept_categories(stats, thresholds):
+                states[key] = "kept"
+    for key, mode in modes.items():
+        if mode == "hide":
+            states[key] = "hidden_manual"
+        elif mode == "show":
+            states[key] = "shown"
+    names = _names(session, set(states))
+    percent = round(thresholds.min_dislike_share * 100)
     views = []
-    for key in keys:
+    for key, state in states.items():
         stat = stats.get(key)
         views.append(
             CategoryView(
@@ -103,10 +127,12 @@ def get_category_prefs(
                 name_ru=names.get(key, (key[1], key[1]))[1],
                 disliked=stat.disliked if stat else 0,
                 rated=stat.rated if stat else 0,
-                show=key in shown,
+                show=state == "shown",
+                state=state,
+                share_percent=percent,
             )
         )
-    return sorted(views, key=lambda v: (-v.disliked, v.kind, v.key))
+    return sorted(views, key=lambda v: (_STATE_ORDER[v.state], -v.disliked, v.kind, v.key))
 
 
 CATEGORY_MOVIES_LIMIT = 50

@@ -6,7 +6,11 @@ from cinemate.db.features import seed_genres
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import Rating, User, UserCategoryPref
 from cinemate.db.session import create_all, make_engine
-from cinemate.services.categories import get_category_prefs, set_category_pref
+from cinemate.services.categories import (
+    get_category_prefs,
+    set_category_mode,
+    set_category_pref,
+)
 from cinemate.services.recommendations import get_recommendations
 from tests.category_fixtures import CF, MARVEL, MARVEL_CANDIDATES, OTHER, seed
 
@@ -70,7 +74,7 @@ def test_a_like_below_the_share_cancels_the_rule(factory):
     build(factory, dislikes=3, target_likes=[MARVEL[4]])  # 3 of 4 = 75 %
     ids = feed(factory)
     assert set(ids[:3]) <= set(MARVEL_CANDIDATES + MARVEL[3:4])
-    assert prefs(factory) == []
+    assert {v.state for v in prefs(factory)} == {"kept"}  # shown, but not moved down
 
 
 def test_a_like_above_the_share_keeps_the_rule(factory):
@@ -83,7 +87,9 @@ def test_a_like_above_the_share_keeps_the_rule(factory):
 
 def test_share_setting_changes_the_outcome_without_code(factory):
     build(factory, dislikes=4, target_likes=[MARVEL[4]])
-    assert prefs(factory, hide_min_dislike_share=0.9) == []
+    views = prefs(factory, hide_min_dislike_share=0.9)
+    assert {v.state for v in views} == {"kept"}
+    assert {v.share_percent for v in views} == {90}
 
 
 def test_big_studio_is_not_recognisable(factory):
@@ -238,3 +244,83 @@ def test_rule_never_lifts_and_show_is_not_lower_than_rule_with_taste(factory):
     shown = feed(factory, **kw)
     for m in cands:
         assert shown.index(m) <= with_rule.index(m)
+
+
+def test_kept_needs_the_dislike_threshold_and_is_listed_after_the_others(factory):
+    build(factory, dislikes=2, target_likes=[MARVEL[4]])  # 2 of 3: below 3 dislikes
+    assert prefs(factory) == []
+    with factory() as s:
+        s.query(Rating).filter(Rating.user_id == 1, Rating.movie_id == MARVEL[2]).delete()
+        s.add(Rating(user_id=1, movie_id=MARVEL[2], value=-1))
+        s.add(Rating(user_id=1, movie_id=MARVEL[3], value=-1))
+        s.commit()
+    views = prefs(factory)  # 4 of 5... now 80 %: hidden
+    assert {v.state for v in views} == {"hidden"}
+
+
+def test_kept_category_shows_counts_and_percent(factory):
+    build(factory, dislikes=3, target_likes=[MARVEL[3], MARVEL[4]])  # 3 of 5 = 60 %
+    studio = next(v for v in prefs(factory) if v.kind == "studio")
+    assert (studio.state, studio.disliked, studio.rated, studio.share_percent) == (
+        "kept",
+        3,
+        5,
+        80,
+    )
+    assert not studio.show
+
+
+def test_hide_moves_a_kept_category_down_at_any_share(factory):
+    build(factory, dislikes=3, target_likes=[MARVEL[4]])
+    assert set(MARVEL_CANDIDATES) & set(feed(factory)[:3])  # the rule keeps it on top
+    with factory() as s:
+        set_category_mode(s, s.get(User, 1), "studio", "1", "hide")
+        set_category_mode(s, s.get(User, 1), "genre", "28", "hide")
+        s.commit()
+    assert not set(MARVEL_CANDIDATES) & set(feed(factory)[:20])
+    studio = next(v for v in prefs(factory) if v.kind == "studio")
+    assert studio.state == "hidden_manual" and not studio.show
+
+
+def test_hide_works_without_any_dislikes_and_with_the_rule_off(factory):
+    build(factory, dislikes=0)
+    with factory() as s:
+        set_category_mode(s, s.get(User, 1), "studio", "1", "hide")
+        set_category_mode(s, s.get(User, 1), "genre", "28", "hide")
+        s.commit()
+    assert not set(MARVEL_CANDIDATES) & set(feed(factory, hide_categories=False)[:20])
+    states = {(v.kind, v.key): v.state for v in prefs(factory, hide_categories=False)}
+    assert states == {("studio", "1"): "hidden_manual", ("genre", "28"): "hidden_manual"}
+
+
+def test_auto_removes_hide_and_the_rule_decides_again(factory):
+    build(factory, dislikes=3, target_likes=[MARVEL[4]])
+    with factory() as s:
+        set_category_mode(s, s.get(User, 1), "studio", "1", "hide")
+        set_category_mode(s, s.get(User, 1), "studio", "1", "auto")
+        s.commit()
+        assert s.query(UserCategoryPref).count() == 0
+    assert {v.state for v in prefs(factory)} == {"kept"}
+
+
+def test_mode_switches_between_show_and_hide_and_validates(factory):
+    build(factory, dislikes=5)
+    with factory() as s:
+        user = s.get(User, 1)
+        set_category_mode(s, user, "studio", "1", "show")
+        set_category_mode(s, user, "studio", "1", "hide")
+        assert [p.mode for p in s.query(UserCategoryPref)] == ["hide"]
+        with pytest.raises(ValueError):
+            set_category_mode(s, user, "studio", "1", "sideways")
+        with pytest.raises(ValueError):
+            set_category_mode(s, user, "actor", "1", "hide")
+
+
+def test_states_are_ordered_rule_manual_shown_kept(factory):
+    build(factory, dislikes=5, collection=True)
+    with factory() as s:
+        user = s.get(User, 1)
+        set_category_mode(s, user, "genre", "28", "show")
+        set_category_mode(s, user, "collection", "1", "hide")
+        s.commit()
+    assert [v.state for v in prefs(factory)] == ["hidden", "hidden_manual", "shown"]

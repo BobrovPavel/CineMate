@@ -356,7 +356,7 @@ export function postWatched(movieId: number): Promise<WriteResult> {
 
 export type CategoryKind = "collection" | "studio" | "genre" | "anime";
 
-/** A category the rule moved down (`show` false) or the user chose to show. */
+/** A category moved down (by the rule or by hand), shown by the user, or kept by the share rule. */
 export type CategoryPref = {
   kind: CategoryKind;
   key: string;
@@ -366,22 +366,32 @@ export type CategoryPref = {
   disliked: number;
   rated: number;
   show: boolean;
-  /** Computed by the API: `hidden` (the rule lowers it) or `shown` (returned by the user). */
-  state: "hidden" | "shown";
+  /**
+   * Computed by the API: `hidden` (the rule lowers it), `hidden_manual` (lowered by the user),
+   * `shown` (returned by the user) or `kept` (enough dislikes, but under `share_percent`).
+   */
+  state: CategoryState;
+  /** The rule's dislike share in percent (for the explanation of `kept`). */
+  share_percent?: number;
 };
+
+export type CategoryState = "hidden" | "hidden_manual" | "shown" | "kept";
+
+/** `show` keeps the category in the feed, `hide` lowers it by hand, `auto` lets the rule decide. */
+export type CategoryMode = "show" | "hide" | "auto";
 
 export function fetchCategoryPrefs(): Promise<CategoryPref[]> {
   return apiFetch("/api/category-prefs");
 }
 
-export function postCategoryPref(
+export function postCategoryMode(
   kind: CategoryKind,
   key: string,
-  show: boolean,
+  mode: CategoryMode,
 ): Promise<WriteResult> {
   return apiFetch("/api/category-prefs", {
     method: "POST",
-    body: JSON.stringify({ kind, key, show }),
+    body: JSON.stringify({ kind, key, mode }),
   });
 }
 

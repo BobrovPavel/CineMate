@@ -8,6 +8,7 @@ import {
   categoryState,
   dislikedMovies,
   leaveCategory,
+  orderCategories,
   sendDislikeAction,
   shouldLoadMovies,
   stateAction,
@@ -16,7 +17,6 @@ import {
   withCategoryMovieAt,
   withDislikeGone,
   withoutCategoryMovie,
-  withShow,
 } from "./categories";
 
 const marvel: CategoryPref = {
@@ -53,13 +53,34 @@ describe("categories helpers", () => {
     expect(categoryId(marvel)).toBe("studio:420");
     expect(categoryId(animation)).not.toBe(categoryId(shown));
   });
+});
 
-  it("withShow меняет только выбранную категорию и не мутирует список", () => {
-    const list = [marvel, animation];
-    const next = withShow(list, marvel, true);
-    expect(next.map((c) => c.show)).toEqual([true, false]);
-    expect(list[0].show).toBe(false);
-    expect(withShow(next, marvel, false)).toEqual(list);
+describe("orderCategories", () => {
+  const manual: CategoryPref = { ...marvel, key: "1", state: "hidden_manual" };
+  const kept: CategoryPref = {
+    ...marvel,
+    key: "2",
+    disliked: 7,
+    rated: 10,
+    state: "kept",
+  };
+
+  it("правило → вручную → возвращённые → не опущенные, порядок внутри сохраняется", () => {
+    const list = [kept, shown, manual, marvel, animation];
+    expect(orderCategories(list).map((c) => c.state)).toEqual([
+      "hidden",
+      "hidden",
+      "hidden_manual",
+      "shown",
+      "kept",
+    ]);
+    expect(orderCategories(list).slice(0, 2)).toEqual([marvel, animation]);
+    expect(list[0]).toBe(kept); // does not mutate
+  });
+
+  it("строка kept: «вы дизлайкнули 7 из 10»", () => {
+    expect(categoryCount("ru", kept)).toBe("вы дизлайкнули 7 из 10");
+    expect(categoryState(kept)).toBe("kept");
   });
 });
 
@@ -102,8 +123,6 @@ describe("смена оценки в категории", () => {
     // счётчики меняются оптимистично, состояние остаётся тем, что отдал API
     const [after] = withDislikeGone([marvel], marvel, "like");
     expect(categoryState(after)).toBe("hidden");
-    expect(categoryState(withShow([marvel], marvel, true)[0])).toBe("shown");
-    expect(categoryState(withShow([shown], shown, false)[0])).toBe("hidden");
   });
 });
 
@@ -139,6 +158,35 @@ describe("stateAction", () => {
       "This category is in your feed like any other.",
     );
     expect(translate("en")(a.button)).toBe("Move down again");
+  });
+
+  it("kept: пояснение с долей из настройки и «Опускать ниже»", () => {
+    const a = stateAction("kept");
+    expect(a.mode).toBe("hide");
+    expect(translate("ru")(a.explain, { percent: 80 })).toBe(
+      "Не опущена: дизлайков меньше 80 % оценок в категории.",
+    );
+    expect(translate("en")(a.explain, { percent: 90 })).toBe(
+      "Not moved down: dislikes are under 90% of your ratings here.",
+    );
+    expect(translate("ru")(a.button)).toBe("Опускать ниже");
+    expect(translate("en")(a.button)).toBe("Move down");
+    expect(translate("ru")(a.label, { name: "Комедия" })).toBe(
+      "Опускать категорию «Комедия» ниже в ленте",
+    );
+  });
+
+  it("hidden_manual: пояснение и «Не опускать», снимающая настройку", () => {
+    const a = stateAction("hidden_manual");
+    expect(a.mode).toBe("auto");
+    expect(translate("ru")(a.button)).toBe("Не опускать");
+    expect(translate("en")(a.button)).toBe("Stop moving down");
+    expect(translate("ru")(a.explain)).toContain("вручную");
+  });
+
+  it("режимы остальных состояний: hidden возвращает в ленту, shown отдаёт правилу", () => {
+    expect(stateAction("hidden").mode).toBe("show");
+    expect(stateAction("shown").mode).toBe("auto");
   });
 
   it("статус из строки убран: ключей статуса нет, а старые тоже", () => {
