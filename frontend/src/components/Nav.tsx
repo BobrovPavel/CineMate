@@ -5,7 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { Garland } from "@/components/Garland";
 import { Logo } from "@/components/Logo";
+import { useNewYear } from "@/components/NewYearProvider";
+import { SnowSwitch } from "@/components/SnowSwitch";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useT } from "@/lib/LocaleProvider";
 import type { MessageKey } from "@/lib/i18n";
@@ -24,6 +27,7 @@ export function Nav({ theme }: { theme: Theme }) {
   const pathname = usePathname();
   const t = useT();
   const me = useMe();
+  const { enabled: newYear } = useNewYear();
   const rated = me ? me.rated_count : null;
   // "Save your profile" stays visible on the tab until the profile has a way in.
   const unsaved = me !== null && me.saved === false;
@@ -38,6 +42,11 @@ export function Nav({ theme }: { theme: Theme }) {
             aria-label="CineMate"
             className="inline-flex min-h-11 items-center"
           >
+            {newYear && (
+              <span aria-hidden="true" className="mr-1.5 hidden text-h2 sm:inline">
+                🎄
+              </span>
+            )}
             <Logo />
           </Link>
           {withLinks && (
@@ -64,10 +73,12 @@ export function Nav({ theme }: { theme: Theme }) {
             </nav>
           )}
           <div className="flex shrink-0 items-center gap-1">
+            <SnowSwitch />
             <ThemeSwitcher initial={theme} />
-            <LanguageSwitcher />
+            <LanguageSwitcher compact={newYear} />
           </div>
         </div>
+        <Garland />
       </header>
       {withLinks && (
         <nav

@@ -40,6 +40,8 @@ type MovieCardProps = {
   /** `responsive`: horizontal below 768 px, vertical from there (the feed). */
   variant?: MovieCardVariant;
   priority?: boolean;
+  /** A snowdrift on the top edge during the new-year look (the feed). */
+  snowCap?: boolean;
   className?: string;
 };
 
@@ -68,6 +70,7 @@ export function MovieCard({
   wanted = false,
   variant = "responsive",
   priority = false,
+  snowCap = false,
   className,
 }: MovieCardProps) {
   const lang = useLocale();
@@ -83,6 +86,7 @@ export function MovieCard({
         // Feed on desktop: the six parts sit on the rows of the parent grid, so neighbours line up.
         aligned && "sg:row-span-6 sg:grid sg:grid-cols-1 sg:grid-rows-subgrid sg:gap-0",
         "[@media(hover:hover)]:hover:shadow-card-hover",
+        snowCap && "snow-cap",
         className,
       )}
     >

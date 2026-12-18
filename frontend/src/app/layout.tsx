@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Onest, Unbounded } from "next/font/google";
+import { NewYearProvider } from "@/components/NewYearProvider";
 import { Nav } from "@/components/Nav";
+import { SnowLayer } from "@/components/SnowLayer";
 import { THEME_COLORS, siteUrl } from "@/lib/brand";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
@@ -44,8 +46,11 @@ export default async function RootLayout({
     <html lang={lang} data-theme={theme} className={`${unbounded.variable} ${onest.variable}`}>
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <LocaleProvider lang={lang}>
-          <Nav theme={theme} />
-          <div className="flex-1">{children}</div>
+          <NewYearProvider>
+            <Nav theme={theme} />
+            <div className="flex-1">{children}</div>
+            <SnowLayer />
+          </NewYearProvider>
         </LocaleProvider>
         <footer className="border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-small text-ink-3 md:pb-6">
           <p className="mx-auto max-w-2xl">

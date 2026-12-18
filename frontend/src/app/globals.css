@@ -360,3 +360,165 @@ body {
 [data-theme="light"] .logo-light {
   display: block;
 }
+
+/* ---- New-year look "Метель" (issue #364). Everything is under [data-newyear="on"], set on <html>
+   by NewYearProvider, so without it none of this applies. ---- */
+
+[data-newyear="on"][data-theme="dark"] {
+  --ink: #ffffff;
+  --ink-2: #f6f9fd;
+  --ink-3: #f0f5fb;
+}
+
+[data-newyear="on"][data-theme="light"] {
+  --ink: #0b1626;
+  --ink-2: #14233a;
+  --ink-3: #1d2f4a;
+}
+
+[data-newyear="on"][data-theme="dark"] body {
+  background: linear-gradient(180deg, #0d1a30 0%, #25405f 55%, #5b7da0 100%);
+  /* Taller than the page: the lightest end of the gradient is never reached, so white text
+     keeps 4.5:1 (checked in newyear.test.ts with the same factor). */
+  background-size: 100% 112%;
+  background-repeat: no-repeat;
+}
+
+[data-newyear="on"][data-theme="light"] body {
+  background: linear-gradient(180deg, #7fa7cf 0%, #b9d2ea 55%, #e3eef8 100%);
+}
+
+/* The footer text sits on a solid surface, not on the lowest (lightest) part of the gradient. */
+[data-newyear="on"] footer {
+  background: var(--surface);
+}
+
+/* Snow: a fixed layer that never takes events; only transform is animated. */
+.ny-snow {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+}
+
+.ny-flake {
+  position: absolute;
+  top: -30px;
+  line-height: 1;
+  user-select: none;
+  will-change: transform;
+  animation: ny-fall linear infinite;
+}
+
+[data-newyear="on"][data-theme="dark"] .ny-flake {
+  color: #ffffff;
+  text-shadow: 0 0 6px rgb(170 215 255 / 0.9);
+}
+
+[data-newyear="on"][data-theme="light"] .ny-flake {
+  color: #ffffff;
+  text-shadow:
+    0 0 1px rgb(30 90 170),
+    0 0 3px rgb(30 90 170 / 0.8);
+}
+
+@keyframes ny-fall {
+  from {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(var(--ny-drift, 100px), calc(100vh + 60px), 0) rotate(360deg);
+  }
+}
+
+/* Garland under the header. */
+.ny-garland {
+  pointer-events: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 28px;
+  overflow: hidden;
+}
+
+.ny-wire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ny-wire path {
+  stroke: rgb(20 40 60 / 0.7);
+  stroke-width: 1.5;
+}
+
+.ny-bulb {
+  position: absolute;
+  width: 8px;
+  height: 11px;
+  margin-left: -4px;
+  border-radius: 50% 50% 55% 55%;
+  background: var(--bulb);
+  box-shadow: 0 0 8px 2px var(--bulb);
+  animation: ny-twinkle 2.4s ease-in-out infinite;
+}
+
+.ny-bulb[data-c="0"] {
+  --bulb: #ff4d57;
+}
+.ny-bulb[data-c="1"] {
+  --bulb: #ffd34d;
+}
+.ny-bulb[data-c="2"] {
+  --bulb: #4ade80;
+}
+.ny-bulb[data-c="3"] {
+  --bulb: #5cc8ff;
+}
+
+@keyframes ny-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Snowdrift on the top edge of a card: an SVG stretched to the width, with two "tongues". */
+[data-newyear="on"] .snow-cap {
+  position: relative;
+}
+
+[data-newyear="on"] .snow-cap::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+  top: -9px;
+  left: -1px;
+  right: -1px;
+  height: 18px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 20' preserveAspectRatio='none'><path fill='%23f4f9ff' d='M0 10V7Q8 2 22 5T50 4T85 6Q105 1 130 5T175 5T215 3Q245 1 262 6T300 5V10H265Q262 18 256 18Q250 18 248 10H120Q118 15 112 15Q106 15 104 10H0Z'/></svg>");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 2px 2px rgb(90 140 200 / 0.45));
+}
+
+[data-newyear="on"][data-theme="dark"] .snow-cap::before {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 20' preserveAspectRatio='none'><path fill='%23e3eefb' d='M0 10V7Q8 2 22 5T50 4T85 6Q105 1 130 5T175 5T215 3Q245 1 262 6T300 5V10H265Q262 18 256 18Q250 18 248 10H120Q118 15 112 15Q106 15 104 10H0Z'/></svg>");
+}
+
+/* Reduced motion: no falling snow, no twinkling. */
+@media (prefers-reduced-motion: reduce) {
+  .ny-snow {
+    display: none;
+  }
+  .ny-bulb {
+    animation: none;
+  }
+}
