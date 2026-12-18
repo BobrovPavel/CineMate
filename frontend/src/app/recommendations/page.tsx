@@ -481,6 +481,7 @@ function Feed() {
                     )}
                     state={activeState(entry?.reaction)}
                     priority={index < 2}
+                    snowCap
                     className="h-full"
                     onLike={() => react(item, "like")}
                     onDislike={() => react(item, "dislike")}

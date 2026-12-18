@@ -1,0 +1,151 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  FLAKE_COUNT,
+  inNewYearPeriod,
+  loadEnabled,
+  makeFlakes,
+  newYearAvailable,
+  NEWYEAR_KEY,
+  parseMode,
+  saveEnabled,
+} from "./newyear";
+
+const d = (y: number, m: number, day: number) => new Date(y, m - 1, day, 12);
+
+describe("inNewYearPeriod", () => {
+  it.each([
+    [d(2026, 12, 15), true],
+    [d(2026, 12, 31), true],
+    [d(2027, 1, 1), true],
+    [d(2027, 1, 15), true],
+    [d(2026, 12, 14), false],
+    [d(2027, 1, 16), false],
+    [d(2026, 7, 1), false],
+  ])("%s -> %s", (date, expected) => {
+    expect(inNewYearPeriod(date)).toBe(expected);
+  });
+
+  it("берёт локальную дату: 23:59 15 января ещё в периоде", () => {
+    expect(inNewYearPeriod(new Date(2027, 0, 15, 23, 59))).toBe(true);
+    expect(inNewYearPeriod(new Date(2027, 0, 16, 0, 0))).toBe(false);
+  });
+});
+
+describe("newYearAvailable", () => {
+  it("auto следует дате", () => {
+    expect(newYearAvailable(d(2026, 12, 20), "auto")).toBe(true);
+    expect(newYearAvailable(d(2026, 6, 20), "auto")).toBe(false);
+  });
+  it("on включает вне периода, off выключает в период", () => {
+    expect(newYearAvailable(d(2026, 6, 20), "on")).toBe(true);
+    expect(newYearAvailable(d(2026, 12, 20), "off")).toBe(false);
+  });
+});
+
+describe("parseMode", () => {
+  it.each([
+    ["on", "on"],
+    ["OFF", "off"],
+    [" auto ", "auto"],
+    ["whatever", "auto"],
+    ["", "auto"],
+    [undefined, "auto"],
+    [null, "auto"],
+  ])("%s -> %s", (raw, expected) => {
+    expect(parseMode(raw)).toBe(expected);
+  });
+});
+
+describe("storage", () => {
+  const memory = () => {
+    const data = new Map<string, string>();
+    return {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+    };
+  };
+  const broken = {
+    getItem: () => {
+      throw new Error("denied");
+    },
+    setItem: () => {
+      throw new Error("denied");
+    },
+  };
+
+  it("по умолчанию включено, выбор запоминается", () => {
+    const s = memory();
+    expect(loadEnabled(s)).toBe(true);
+    saveEnabled(s, false);
+    expect(s.getItem(NEWYEAR_KEY)).toBe("off");
+    expect(loadEnabled(s)).toBe(false);
+    saveEnabled(s, true);
+    expect(loadEnabled(s)).toBe(true);
+  });
+  it("недоступное хранилище не роняет", () => {
+    expect(loadEnabled(broken)).toBe(true);
+    expect(() => saveEnabled(broken, false)).not.toThrow();
+    expect(loadEnabled(null)).toBe(true);
+  });
+});
+
+describe("makeFlakes", () => {
+  const flakes = makeFlakes();
+  it("60 снежинок в заданных пределах", () => {
+    expect(flakes).toHaveLength(FLAKE_COUNT);
+    for (const f of flakes) {
+      expect(f.size).toBeGreaterThanOrEqual(10);
+      expect(f.size).toBeLessThanOrEqual(22);
+      expect(f.duration).toBeGreaterThanOrEqual(9 / 1.8 - 1e-9);
+      expect(f.duration).toBeLessThanOrEqual(20 / 1.8 + 1e-9);
+      expect(f.left).toBeGreaterThanOrEqual(0);
+      expect(f.left).toBeLessThanOrEqual(100);
+      expect(f.delay).toBeLessThanOrEqual(0);
+      expect(f.drift).toBeGreaterThanOrEqual(20 * 3.2 - 1e-9);
+    }
+  });
+  it("детерминирована", () => {
+    expect(makeFlakes()).toEqual(flakes);
+  });
+});
+
+// Contrast of the page text on the new-year backgrounds (issue #364: at least 4.5:1).
+function lum(hex: string): number {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const [r, g, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const ratio = (a: string, b: string) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+describe("контраст оформления в globals.css", () => {
+  const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
+  const token = (theme: "dark" | "light", name: string) => {
+    const block = css.split(`[data-newyear="on"][data-theme="${theme}"] {`)[1].split("}")[0];
+    return new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block)![1];
+  };
+  const stops = {
+    // The last stop is reached only at the very bottom, where the footer has its own surface;
+    // "#5b7da0" itself is checked below as a colour in the CSS.
+    dark: ["#0d1a30", "#25405f", "#507193"],
+    light: ["#7fa7cf", "#b9d2ea", "#e3eef8"],
+  } as const;
+  it("градиенты из задачи есть в CSS", () => {
+    for (const stop of ["#0d1a30", "#25405f", "#5b7da0", "#7fa7cf", "#b9d2ea", "#e3eef8"]) {
+      expect(css.toLowerCase()).toContain(stop);
+    }
+  });
+  it.each(["dark", "light"] as const)("текст на фоне, тема %s", (theme) => {
+    for (const name of ["ink", "ink-2", "ink-3"]) {
+      for (const stop of stops[theme]) {
+        expect(ratio(token(theme, name), stop), `${name} on ${stop}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});

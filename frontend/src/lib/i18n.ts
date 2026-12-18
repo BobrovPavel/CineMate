@@ -11,6 +11,7 @@ const ru = {
   "nav.profile": "Профиль",
   "nav.language": "Язык интерфейса",
   "nav.theme": "Светлая тема",
+  "nav.snow": "Снег",
 
   "footer.data": "Данные о фильмах и оценках —",
   "footer.tmdbIntro": "Уведомление TMDB:",
@@ -354,6 +355,7 @@ const en: Record<MessageKey, string> = {
   "nav.profile": "Profile",
   "nav.language": "Interface language",
   "nav.theme": "Light theme",
+  "nav.snow": "Snow",
 
   "footer.data": "Movie data and ratings —",
   "footer.tmdbIntro": "TMDB notice:",

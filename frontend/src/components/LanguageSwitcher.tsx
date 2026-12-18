@@ -22,7 +22,8 @@ function GlobeIcon() {
   );
 }
 
-export function LanguageSwitcher() {
+/** `compact`: the short code is hidden on very narrow screens, to make room for the extra header button. */
+export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   const t = useT();
   const lang = useLocale();
   const current = languageByCode(lang);
@@ -34,7 +35,7 @@ export function LanguageSwitcher() {
       buttonContent={
         <>
           <GlobeIcon />
-          <span>{current.label}</span>
+          <span className={compact ? "max-[400px]:hidden" : undefined}>{current.label}</span>
         </>
       }
       showChevron
