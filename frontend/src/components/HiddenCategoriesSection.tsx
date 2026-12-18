@@ -24,14 +24,15 @@ import {
   categoryCount,
   categoryId,
   categoryState,
+  DISLIKE_TOAST,
   dislikedMovies,
+  leaveCategory,
   MARKS_CHANGED_EVENT,
   sendDislikeAction,
   shouldLoadMovies,
   stateAction,
   toggleLabelKey,
   toggleOpen,
-  withCategoryMovieAt,
   withDislikeGone,
   withoutCategoryMovie,
   withShow,
@@ -41,7 +42,7 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
-import { useToast } from "@/components/ui/Toast";
+import { useDeferredAction } from "@/lib/useDeferredAction";
 import { cx } from "@/lib/cx";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -55,12 +56,12 @@ type MoviesState = {
 /** Profile section: categories moved down by the rule or shown by the user, with a switch. */
 export function HiddenCategoriesSection() {
   const t = useT();
-  const toast = useToast();
+  const deferred = useDeferredAction();
+  const locale = useLocale();
   const [prefs, setPrefs] = useState<CategoryPref[] | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
   const [lists, setLists] = useState<Record<string, MoviesState>>({});
-  const [ratingPending, setRatingPending] = useState<Set<string>>(new Set());
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
   const started = useRef(false);
 
@@ -126,59 +127,51 @@ export function HiddenCategoriesSection() {
     if (shouldLoadMovies(open, id in lists, false)) void loadMovies(category);
   }
 
-  /** Optimistic: the movie leaves the list and the count drops at once; a failure undoes both. */
-  async function act(
+  /** The movie leaves the list and the count drops at once, with "Undo"; the request is deferred. */
+  function act(
     category: CategoryPref,
     movie: CategoryMovie,
     action: DislikeAction,
   ) {
     const cid = categoryId(category);
-    const key = `${cid}:${movie.movie_id}`;
-    if (ratingPending.has(key)) return;
-    const index =
-      lists[cid]?.movies.findIndex((m) => m.movie_id === movie.movie_id) ?? -1;
-    setMessage(null);
-    setRatingPending((s) => new Set(s).add(key));
-    setLists((l) =>
-      l[cid]
-        ? {
-            ...l,
-            [cid]: {
-              ...l[cid],
-              movies: withoutCategoryMovie(l[cid].movies, movie.movie_id),
-            },
-          }
-        : l,
+    const plan = leaveCategory(
+      lists,
+      prefs ?? [],
+      category,
+      movie.movie_id,
+      action,
     );
-    setPrefs((p) => (p ? withDislikeGone(p, category, action) : p));
-    try {
-      await sendDislikeAction(movie.movie_id, action, {
-        rate: postRating,
-        clear: postClearRating,
-      });
-      if (action !== "like")
-        window.dispatchEvent(new Event(MARKS_CHANGED_EVENT));
-    } catch {
+    if (!plan) return;
+    setMessage(null);
+    const setMovies = (update: (movies: CategoryMovie[]) => CategoryMovie[]) =>
       setLists((l) =>
-        l[cid]
-          ? {
-              ...l,
-              [cid]: {
-                ...l[cid],
-                movies: withCategoryMovieAt(l[cid].movies, movie, index),
-              },
-            }
-          : l,
+        l[cid] ? { ...l, [cid]: { ...l[cid], movies: update(l[cid].movies) } } : l,
       );
-      setPrefs((p) => (p ? withDislikeGone(p, category, action, true) : p));
-      toast.show({ message: t("categories.actionError") });
-    } finally {
-      setRatingPending((s) => {
-        const copy = new Set(s);
-        copy.delete(key);
-        return copy;
-      });
-    }
+    deferred.run({
+      message: t(DISLIKE_TOAST[action], {
+        title: displayTitle(movie, locale).primary,
+      }),
+      errorMessage: t("categories.actionError"),
+      apply: () => {
+        setMovies((m) => withoutCategoryMovie(m, movie.movie_id));
+        setPrefs((p) => (p ? withDislikeGone(p, category, action) : p));
+      },
+      rollback: () => {
+        setMovies(plan.backMovies);
+        setPrefs((p) => (p ? plan.backPrefs(p) : p));
+      },
+      send: async ({ keepalive }) => {
+        await sendDislikeAction(
+          movie.movie_id,
+          action,
+          { rate: postRating, clear: postClearRating },
+          keepalive,
+        );
+        // The other sections of the profile show the new mark only after it is saved.
+        if (action !== "like")
+          window.dispatchEvent(new Event(MARKS_CHANGED_EVENT));
+      },
+    });
   }
 
   if (prefs === null && message === null) return null;
@@ -224,8 +217,6 @@ export function HiddenCategoriesSection() {
                   state={
                     lists[categoryId(c)] ?? lists[`${categoryId(c)}:error`]
                   }
-                  category={c}
-                  pending={ratingPending}
                   onAct={(m, a) => void act(c, m, a)}
                 />
               </CategoryRow>
@@ -310,13 +301,9 @@ function CategoryRow({
 
 function MovieList({
   state,
-  category,
-  pending,
   onAct,
 }: {
   state: MoviesState | undefined;
-  category: CategoryPref;
-  pending: Set<string>;
   onAct: (movie: CategoryMovie, action: DislikeAction) => void;
 }) {
   const locale = useLocale();
@@ -342,7 +329,6 @@ function MovieList({
     >
       {movies.map((m) => {
         const { primary } = displayTitle(m, locale);
-        const busy = pending.has(`${categoryId(category)}:${m.movie_id}`);
         return (
           <li key={m.movie_id} className="flex min-w-0 items-center gap-3">
             <Link
@@ -374,21 +360,18 @@ function MovieList({
               <IconButton
                 icon={Heart}
                 tooltip={t("reaction.like")}
-                disabled={busy}
                 onClick={() => onAct(m, "like")}
                 label={t("categories.actionLike", { title: primary })}
               />
               <IconButton
                 icon={EyeOff}
                 tooltip={t("reaction.hide")}
-                disabled={busy}
                 onClick={() => onAct(m, "hide")}
                 label={t("categories.actionHide", { title: primary })}
               />
               <IconButton
                 icon={CircleCheck}
                 tooltip={t("reaction.seenShort")}
-                disabled={busy}
                 onClick={() => onAct(m, "watched")}
                 label={t("categories.actionWatched", { title: primary })}
               />

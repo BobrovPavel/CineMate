@@ -11,6 +11,7 @@ import {
   isReactionSet,
   isWanted,
   movieMeta,
+  planMovieAction,
   reactionState,
   rollbackReaction,
   titleInBar,
@@ -197,5 +198,60 @@ describe("taking a seen mark off", () => {
     expect(withoutSeenMark(hidden).user_mark).toBeNull();
     const want = { user_value: null, user_mark: "want" } as MovieDetail;
     expect(withoutSeenMark(want)).toBe(want);
+  });
+});
+
+describe("planMovieAction (страница фильма, «Отменить»)", () => {
+  const m = (over: Partial<MovieDetail> = {}) =>
+    ({ id: 7, user_value: null, user_mark: null, ...over }) as MovieDetail;
+
+  it("«Нравится»: оценка сразу, запрос с session_id, «Отменить» возвращает прежнюю", () => {
+    const plan = planMovieAction(m({ user_mark: "want" }), "like", "s1")!;
+    expect(plan.next).toMatchObject({ user_value: 1, user_mark: null });
+    expect(plan.request).toEqual({ kind: "rating", movieId: 7, value: 1, sessionId: "s1" });
+    expect(plan.toast).toBe("feed.toastLike");
+    expect(plan.back(plan.next)).toMatchObject({ user_value: null, user_mark: "want" });
+    expect(planMovieAction(m({ user_value: 1 }), "like", "s1")).toBeNull();
+  });
+
+  it("«Не нравится», «Смотрел», «Скрыть» — тосты и запросы ленты", () => {
+    expect(planMovieAction(m(), "dislike", "s")).toMatchObject({
+      toast: "feed.toastDislike",
+      request: { kind: "rating", value: -1 },
+    });
+    expect(planMovieAction(m(), "watched", "s")).toMatchObject({
+      toast: "feed.toastWatched",
+      request: { kind: "seen", type: "watched" },
+    });
+    const hide = planMovieAction(m(), "hide", "s")!;
+    expect(hide.toast).toBe("feed.toastHide");
+    expect(hide.request).toMatchObject({ kind: "seen", type: "not_interested" });
+    expect(hide.back(hide.next).user_mark).toBeNull();
+  });
+
+  it("повторный «Скрыть» снимает отметку; «Отменить» возвращает её", () => {
+    const plan = planMovieAction(m({ user_mark: "not_interested" }), "hide", "s")!;
+    expect(plan.next.user_mark).toBeNull();
+    expect(plan.toast).toBe("excluded.toastBack");
+    expect(plan.request).toEqual({ kind: "unseen", movieId: 7 });
+    expect(plan.back(plan.next).user_mark).toBe("not_interested");
+  });
+
+  it("«Буду смотреть»: добавить (со ссылкой) и убрать, оба раза с «Отменить»", () => {
+    const add = planMovieAction(m(), "want", "s")!;
+    expect(add.next.user_mark).toBe("want");
+    expect(add).toMatchObject({ toast: "feed.toastWant", wantLink: true });
+    expect(add.request).toEqual({ kind: "want", movieId: 7, sessionId: "s" });
+    expect(add.back(add.next).user_mark).toBeNull();
+
+    const remove = planMovieAction(m({ user_mark: "want" }), "want", "s")!;
+    expect(remove.next.user_mark).toBeNull();
+    expect(remove).toMatchObject({ toast: "want.removed", wantLink: false });
+    expect(remove.request).toEqual({ kind: "unwant", movieId: 7 });
+    expect(remove.back(remove.next).user_mark).toBe("want");
+  });
+
+  it("оценённый фильм нельзя добавить в «Буду смотреть»", () => {
+    expect(planMovieAction(m({ user_value: 1 }), "want", "s")).toBeNull();
   });
 });

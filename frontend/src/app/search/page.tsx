@@ -20,14 +20,17 @@ import {
   searchMovies,
   type SearchResult,
 } from "@/lib/api";
+import { useDeferredAction } from "@/lib/useDeferredAction";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { loadAnchor } from "@/lib/scrollAnchor";
 import { addRecent, loadRecent, removeRecent, saveRecent } from "@/lib/recentSearches";
 import {
   isSearchable,
   normalizeQuery,
+  planSearchAction,
   resultKey,
   SEARCH_DEBOUNCE_MS,
+  type SearchAction,
   updateResult,
 } from "@/lib/search";
 import { WANT_LIST_HREF } from "@/lib/profile";
@@ -52,6 +55,7 @@ function Search() {
   const locale = useLocale();
   const t = useT();
   const toast = useToast();
+  const deferred = useDeferredAction();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -155,60 +159,33 @@ function Search() {
     }
   }
 
-  async function rate(item: SearchResult, value: 1 | -1) {
+  /** Rating or the bookmark: shown at once, with "Undo"; the request leaves when the toast closes. */
+  function act(item: SearchResult, action: SearchAction) {
+    const plan = planSearchAction(item, action);
+    if (!plan) return;
     const key = resultKey(item);
-    if (pending.has(key) || item.user_value === value) return;
     commit();
-    track(key, true);
-    try {
-      let movieId = item.movie_id;
-      if (movieId === null) {
-        movieId = (await resolveMovie(item.tmdb_type, item.tmdb_id)).id;
-        setResults((prev) => updateResult(prev, key, { movie_id: movieId }));
-      }
-      await postRating(movieId, value);
-      // a rating takes the movie off the list
-      setResults((prev) => updateResult(prev, key, { user_value: value, wanted: false }));
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
-        return;
-      }
-      toast.show({ message: t("search.saveError") });
-    } finally {
-      track(key, false);
-    }
-  }
-
-  /** The bookmark: put the movie on the "Буду смотреть" list or take it off. */
-  async function want(item: SearchResult) {
-    const key = resultKey(item);
-    if (pending.has(key)) return;
-    commit();
-    track(key, true);
-    const on = !item.wanted;
-    try {
-      let movieId = item.movie_id;
-      if (movieId === null) {
-        movieId = (await resolveMovie(item.tmdb_type, item.tmdb_id)).id;
-        setResults((prev) => updateResult(prev, key, { movie_id: movieId }));
-      }
-      if (on) await postWatchlist(movieId);
-      else await deleteWatchlist(movieId);
-      setResults((prev) => updateResult(prev, key, { wanted: on }));
-      toast.show({
-        message: t(on ? "feed.toastWant" : "want.removed"),
-        link: on ? { text: t("feed.toastWantLink"), href: WANT_LIST_HREF } : undefined,
-      });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
-        return;
-      }
-      toast.show({ message: t("search.saveError") });
-    } finally {
-      track(key, false);
-    }
+    const { primary } = displayTitle({ title: item.title, title_ru: null }, locale);
+    let movieId = item.movie_id;
+    deferred.run({
+      message: t(plan.toast, { title: primary }),
+      link: plan.wantLink ? { text: t("feed.toastWantLink"), href: WANT_LIST_HREF } : undefined,
+      errorMessage: t("search.saveError"),
+      apply: () => setResults((prev) => updateResult(prev, key, plan.patch)),
+      rollback: () => setResults((prev) => updateResult(prev, key, plan.back)),
+      send: async ({ keepalive }) => {
+        if (movieId === null) {
+          // a result not yet in our catalog is added when the action is sent
+          const id = (await resolveMovie(item.tmdb_type, item.tmdb_id)).id;
+          movieId = id;
+          setResults((prev) => updateResult(prev, key, { movie_id: id }));
+        }
+        const { request } = plan;
+        if (request.kind === "rating") await postRating(movieId, request.value, keepalive);
+        else if (request.kind === "want") await postWatchlist(movieId, undefined, keepalive);
+        else await deleteWatchlist(movieId, keepalive);
+      },
+    });
   }
 
   return (
@@ -319,9 +296,9 @@ function Search() {
                     onOpen={(e) => void open(e, item)}
                     value={item.user_value}
                     disabled={pending.has(key)}
-                    onLike={() => void rate(item, 1)}
-                    onDislike={() => void rate(item, -1)}
-                    onWant={item.user_value === null ? () => void want(item) : undefined}
+                    onLike={() => act(item, "like")}
+                    onDislike={() => act(item, "dislike")}
+                    onWant={item.user_value === null ? () => act(item, "want") : undefined}
                     wanted={item.wanted === true}
                   />
                 </li>

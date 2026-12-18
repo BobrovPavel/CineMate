@@ -73,10 +73,12 @@ export function postRating(
 export function postClearRating(
   movieId: number,
   mark: "watched" | "not_interested",
+  keepalive = false,
 ): Promise<WriteResult> {
   return apiFetch(`/api/ratings/${movieId}/clear`, {
     method: "POST",
     body: JSON.stringify({ mark }),
+    keepalive,
   });
 }
 
@@ -466,8 +468,8 @@ export function postWatchlist(
   });
 }
 
-export function deleteWatchlist(movieId: number): Promise<WriteResult> {
-  return apiFetch(`/api/watchlist/${movieId}`, { method: "DELETE" });
+export function deleteWatchlist(movieId: number, keepalive = false): Promise<WriteResult> {
+  return apiFetch(`/api/watchlist/${movieId}`, { method: "DELETE", keepalive });
 }
 
 /** The marks the "Смотрел без оценки" and "Скрытые фильмы" sections show. */
@@ -478,8 +480,8 @@ export function fetchMarks(type: ExcludedMark): Promise<WatchlistItem[]> {
 }
 
 /** Drops a `watched` / `not_interested` mark; the movie may return to the feed. */
-export function deleteSeen(movieId: number): Promise<WriteResult> {
-  return apiFetch(`/api/seen/${movieId}`, { method: "DELETE" });
+export function deleteSeen(movieId: number, keepalive = false): Promise<WriteResult> {
+  return apiFetch(`/api/seen/${movieId}`, { method: "DELETE", keepalive });
 }
 
 export type ImportSource = "imdb" | "letterboxd";

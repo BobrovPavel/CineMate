@@ -1,6 +1,7 @@
 // Pure logic of the profile sections "Смотрел без оценки" / "Скрытые фильмы" (DESIGN.md section 12, "Профиль").
 
 import type { ExcludedMark, WatchlistItem } from "./api";
+import type { MessageKey } from "./i18n";
 
 /** The two lists: hidden movies and movies marked watched but not rated. */
 export type ExcludedList = "hidden" | "watched";
@@ -44,4 +45,44 @@ export const SECTION_ORDER: ExcludedList[] = ["watched", "hidden"];
 /** A section with no movies is not shown. */
 export function hasMovies(items: WatchlistItem[] | null): boolean {
   return items !== null && items.length > 0;
+}
+
+/** What the user does with a movie of these sections: rate it or bring it back to the feed. */
+export type ExcludedAction = "like" | "dislike" | "back";
+
+export const EXCLUDED_TOAST: Record<ExcludedAction, MessageKey> = {
+  like: "feed.toastLike",
+  dislike: "feed.toastDislike",
+  back: "excluded.toastBack",
+};
+
+/** The request of an action: a rating, or taking the mark off. */
+export function excludedRequest(
+  action: ExcludedAction,
+  movieId: number,
+  api: {
+    rate: (movieId: number, value: 1 | -1, keepalive: boolean) => Promise<unknown>;
+    unmark: (movieId: number, keepalive: boolean) => Promise<unknown>;
+  },
+  keepalive: boolean,
+): Promise<unknown> {
+  if (action === "back") return api.unmark(movieId, keepalive);
+  return api.rate(movieId, action === "like" ? 1 : -1, keepalive);
+}
+
+/**
+ * The movie leaves the list at once; `back` puts it at its old place ("Undo" or a failed
+ * request). `null` when the movie is not in the list.
+ */
+export function leaveList(
+  items: WatchlistItem[],
+  movieId: number,
+): { next: WatchlistItem[]; back: (current: WatchlistItem[]) => WatchlistItem[] } | null {
+  const index = items.findIndex((item) => item.movie_id === movieId);
+  if (index < 0) return null;
+  const movie = items[index];
+  return {
+    next: withoutMovie(items, movieId),
+    back: (current) => withMovieAt(current, movie, index),
+  };
 }

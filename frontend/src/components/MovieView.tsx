@@ -16,35 +16,23 @@ import { Poster } from "@/components/ui/Poster";
 import { RatingBadge } from "@/components/ui/RatingBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { ToastProvider, useToast } from "@/components/ui/Toast";
-import {
-  ApiError,
-  deleteWatchlist,
-  fetchMovie,
-  postReactionRating,
-  deleteSeen,
-  postReactionSeen,
-  postWatchlist,
-  TMDB_PROFILE_BASE,
-  type MovieDetail,
-} from "@/lib/api";
-import { allExplanations, ratingSource, reactionRequest, type FeedReaction } from "@/lib/feedCard";
+import { ToastProvider } from "@/components/ui/Toast";
+import { ApiError, fetchMovie, TMDB_PROFILE_BASE, type MovieDetail } from "@/lib/api";
+import { allExplanations, ratingSource } from "@/lib/feedCard";
+import { sendMovieRequest } from "@/lib/sendRequest";
+import { useDeferredAction } from "@/lib/useDeferredAction";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { backTarget, factRows, pillLabels } from "@/lib/movie";
 import {
   feedItemFor,
   canWant,
   initials,
-  isMarkToggle,
-  isReactionSet,
   isWanted,
   movieMeta,
+  planMovieAction,
   reactionState,
-  rollbackReaction,
   titleInBar,
-  withoutSeenMark,
-  withReaction,
-  withWanted,
+  type MovieAction,
 } from "@/lib/movieView";
 import { tmdbImage } from "@/lib/tmdbImage";
 import { WANT_LIST_HREF } from "@/lib/profile";
@@ -70,13 +58,12 @@ function MovieScreen({ movieId }: { movieId: number }) {
   const router = useRouter();
   const lang = useLocale();
   const t = useT();
-  const toast = useToast();
+  const deferred = useDeferredAction();
   const [status, setStatus] = useState<Status>("loading");
   const [movie, setMovie] = useState<MovieDetail | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [titleShown, setTitleShown] = useState(false);
   const sessionId = useRef("");
-  const inFlight = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -133,103 +120,23 @@ function MovieScreen({ movieId }: { movieId: number }) {
     else router.push("/recommendations");
   };
 
-  const react = useCallback(
-    async (reaction: FeedReaction) => {
-      if (!movie || inFlight.current) return;
-      if (isMarkToggle(movie, reaction)) {
-        // the pressed "Смотрел" / "Скрыть" again: take the mark off
-        inFlight.current = true;
-        const previous = movie;
-        setMovie(withoutSeenMark(movie));
-        try {
-          await deleteSeen(movie.id);
-        } catch (e) {
-          if (e instanceof ApiError && e.status === 401) {
-            router.replace("/onboarding");
-            return;
-          }
-          if (e instanceof ApiError && e.status === 404) return; // already off: as wanted
-          setMovie((current) => (current ? { ...current, user_mark: previous.user_mark } : current));
-          toast.show({
-            message: t("movie.saveError"),
-            actionLabel: t("common.retry"),
-            onAction: () => void react(reaction),
-          });
-        } finally {
-          inFlight.current = false;
-        }
-        return;
-      }
-      if (isReactionSet(movie, reaction)) return;
-      inFlight.current = true;
-      const previous = movie;
-      setMovie(withReaction(movie, reaction));
-      const request = reactionRequest(reaction, movie.id, sessionId.current);
-      try {
-        if (request.kind === "rating") {
-          await postReactionRating(request.movieId, request.value, request.sessionId);
-        } else if (request.kind === "seen") {
-          await postReactionSeen(request.movieId, request.type, request.sessionId);
-        }
-        if (reaction === "hide") {
-          toast.show({ message: t("feed.toastHide", { title: movie.display_title }) });
-        }
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 401) {
-          router.replace("/onboarding");
-          return;
-        }
-        setMovie((current) => (current ? rollbackReaction(current, previous, reaction) : current));
-        toast.show({
-          message: t("movie.saveError"),
-          actionLabel: t("common.retry"),
-          onAction: () => void react(reaction),
-        });
-      } finally {
-        inFlight.current = false;
-      }
+  /** Any action: shown at once, with "Undo"; the request leaves when the toast closes. */
+  const act = useCallback(
+    (action: MovieAction) => {
+      if (!movie) return;
+      const plan = planMovieAction(movie, action, sessionId.current);
+      if (!plan) return;
+      deferred.run({
+        message: t(plan.toast, { title: movie.display_title }),
+        link: plan.wantLink ? { text: t("feed.toastWantLink"), href: WANT_LIST_HREF } : undefined,
+        errorMessage: t("movie.saveError"),
+        apply: () => setMovie(plan.next),
+        rollback: () => setMovie((current) => (current ? plan.back(current) : current)),
+        send: (options) => sendMovieRequest(plan.request, options),
+      });
     },
-    [movie, router, t, toast],
+    [movie, deferred, t],
   );
-
-  /** The "Буду смотреть" toggle: optimistic, rolled back on a failure. */
-  const toggleWant = useCallback(async () => {
-    if (!movie || inFlight.current) return;
-    inFlight.current = true;
-    const previous = movie;
-    const on = !isWanted(movie);
-    setMovie(withWanted(movie, on));
-    try {
-      if (on) await postWatchlist(movie.id, sessionId.current);
-      else await deleteWatchlist(movie.id);
-      toast.show({
-        message: t(on ? "feed.toastWant" : "want.removed"),
-        link: on ? { text: t("feed.toastWantLink"), href: WANT_LIST_HREF } : undefined,
-        actionLabel: on ? t("ui.undo") : undefined,
-        onAction: on
-          ? () => {
-              setMovie((current) => (current ? withWanted(current, false) : current));
-              void deleteWatchlist(previous.id).catch(() =>
-                toast.show({ message: t("movie.saveError") }),
-              );
-            }
-          : undefined,
-      });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
-        return;
-      }
-      setMovie((current) => (current ? { ...current, user_mark: previous.user_mark } : current));
-      toast.show({
-        message: t("movie.saveError"),
-        actionLabel: t("common.retry"),
-        onAction: () => void toggleWant(),
-      });
-    } finally {
-      inFlight.current = false;
-    }
-  }, [movie, router, t, toast]);
 
   const backButton = (
     <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={goBack} className="-ml-2">
@@ -287,10 +194,10 @@ function MovieScreen({ movieId }: { movieId: number }) {
       className={className}
       label={movie.display_title}
       state={reactionState(movie)}
-      onLike={() => void react("like")}
-      onDislike={() => void react("dislike")}
-      onWatched={() => void react("watched")}
-      onHide={() => void react("hide")}
+      onLike={() => act("like")}
+      onDislike={() => act("dislike")}
+      onWatched={() => act("watched")}
+      onHide={() => act("hide")}
     />
   );
   const meta = movieMeta(movie, lang, t);
@@ -304,7 +211,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
           <button
             type="button"
             aria-pressed={wanted}
-            onClick={() => void toggleWant()}
+            onClick={() => act("want")}
             className={cx(
               "press inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 font-medium whitespace-nowrap",
               wanted ? "bg-accent-soft text-accent" : "bg-surface-3 text-ink hover:bg-hover",

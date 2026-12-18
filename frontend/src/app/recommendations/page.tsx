@@ -9,15 +9,10 @@ import { SavePromptCard } from "@/components/SavePromptCard";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
-import {
-  ApiError,
-  fetchMe,
-  fetchRecommendations,
-  postReactionRating,
-  postReactionSeen,
-  postWatchlist,
-  type RecommendationItem,
-} from "@/lib/api";
+import { ApiError, fetchMe, fetchRecommendations, type RecommendationItem } from "@/lib/api";
+import type { DeferredSpec } from "@/lib/deferredAction";
+import { sendMovieRequest } from "@/lib/sendRequest";
+import { useDeferredAction } from "@/lib/useDeferredAction";
 import { cx } from "@/lib/cx";
 import {
   canRequestPage,
@@ -45,7 +40,6 @@ import { clearAnchor } from "@/lib/scrollAnchor";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { WANT_LIST_HREF } from "@/lib/profile";
-import { ReactionQueue, type SendOptions } from "@/lib/reactionQueue";
 import { displayTitle } from "@/lib/titles";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useSavePrompt } from "@/lib/useSavePrompt";
@@ -113,52 +107,18 @@ function Feed() {
   const reducedRef = useRef(reducedMotion);
   reducedRef.current = reducedMotion;
 
-  // Sends one reaction; a failure offers "Retry" (silent after `keepalive`: nobody would see it).
-  const deliver = useCallback(
-    (request: ReactionRequest, options: SendOptions): Promise<boolean> => {
-      const send =
-        request.kind === "rating"
-          ? postReactionRating(
-              request.movieId,
-              request.value,
-              request.sessionId,
-              options.keepalive,
-            )
-          : request.kind === "want"
-            ? postWatchlist(
-                request.movieId,
-                request.sessionId,
-                options.keepalive,
-              )
-            : postReactionSeen(
-                request.movieId,
-                request.type,
-                request.sessionId,
-                options.keepalive,
-              );
-      // Resolves to `false` on a failure, so a link waiting for the send does not navigate.
-      return send.then(
-        () => true,
-        (e: unknown) => {
-          if (options.keepalive) return false;
-          if (e instanceof ApiError && e.status === 401) {
-            router.replace("/onboarding");
-            return false;
-          }
-          toastRef.current.show({
-            message: tRef.current("recommendations.reactError"),
-            actionLabel: tRef.current("common.retry"),
-            onAction: () => void deliver(request, { keepalive: false }),
-          });
-          return false;
-        },
-      );
-    },
-    [router],
+  // The deferred queue and its failure toast ("Retry") are shared with the other pages.
+  const deferred = useDeferredAction();
+  const queue = deferred.actions;
+  /** The deferred request of one reaction. */
+  const specFor = useCallback(
+    (request: ReactionRequest): DeferredSpec =>
+      deferred.register(
+        { send: (options) => sendMovieRequest(request, options) },
+        tRef.current("recommendations.reactError"),
+      ),
+    [deferred],
   );
-  const queue = useRef<ReactionQueue<ReactionRequest> | null>(null);
-  if (queue.current === null)
-    queue.current = new ReactionQueue<ReactionRequest>(deliver);
 
   // One request at a time. ``reset`` starts a new feed session.
   const fetchPage = useCallback(
@@ -311,7 +271,8 @@ function Feed() {
       const { item, reaction } = entry;
       const id = item.movie.id;
       const title = displayTitle(item.movie, locale).primary;
-      queue.current?.enqueue(reactionRequest(reaction, id, item.sessionId));
+      const spec = specFor(reactionRequest(reaction, id, item.sessionId));
+      queue.enqueue(spec);
       if (reaction === "like" || reaction === "dislike") {
         profile.current.rated += 1;
         savePromptRef.current.request({
@@ -327,16 +288,13 @@ function Feed() {
             ? {
                 text: tRef.current("feed.toastWantLink"),
                 href: WANT_LIST_HREF,
-                beforeNavigate: () => queue.current?.flush(),
+                beforeNavigate: () => queue.flush(),
               }
             : undefined,
         actionLabel: tRef.current("ui.undo"),
         onAction: () => {
           // Nothing was sent yet: no request and no event (DESIGN.md 18.3).
-          if (
-            queue.current?.cancel() === null ||
-            item.sessionId !== sessionId.current
-          ) {
+          if (!queue.undo(spec) || item.sessionId !== sessionId.current) {
             // Too late: say so (after this toast has closed, which would close a new one).
             setTimeout(
               () =>
@@ -357,7 +315,7 @@ function Feed() {
         },
       });
     },
-    [locale],
+    [locale, queue, specFor],
   );
 
   const react = useCallback(
@@ -403,23 +361,24 @@ function Feed() {
   // Leaving the page: reactions still in their 300 ms are committed, then everything is sent.
   useEffect(() => {
     const live = entries.current;
-    const q = queue.current;
     function flushAll() {
       for (const entry of live.values()) {
         if (entry.timer) clearTimeout(entry.timer);
         entry.timer = null;
         if (!entry.committed) {
           entry.committed = true;
-          q?.enqueue(
-            reactionRequest(
-              entry.reaction,
-              entry.item.movie.id,
-              entry.item.sessionId,
+          queue.enqueue(
+            specFor(
+              reactionRequest(
+                entry.reaction,
+                entry.item.movie.id,
+                entry.item.sessionId,
+              ),
             ),
           );
         }
       }
-      q?.flush({ keepalive: true });
+      void queue.flush({ keepalive: true });
     }
     // Back from the back/forward cache: the cards that were reacted to just go away.
     function onShow(e: PageTransitionEvent) {
@@ -436,7 +395,7 @@ function Feed() {
       window.removeEventListener("pageshow", onShow);
       flushAll();
     };
-  }, []);
+  }, [queue, specFor]);
 
   // Back from a movie: the same card at the same place (see useScrollAnchor).
   useScrollAnchor(ANCHOR_KEY, status === "ready" && items.length > 0);
