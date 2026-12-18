@@ -402,6 +402,12 @@ body {
   overflow: hidden;
 }
 
+/* Behind the page: the content wrapper and footer are positioned and come later in the DOM,
+   so they paint above this layer; header, menus, toasts and modals keep their own z-index. */
+.ny-snow--back {
+  z-index: 0;
+}
+
 .ny-flake {
   position: absolute;
   top: -30px;

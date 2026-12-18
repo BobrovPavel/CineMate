@@ -60,9 +60,10 @@ export type Flake = {
 export const FLAKE_COUNT = 60;
 export const FLAKE_GLYPHS = ["❄", "❅", "❆", "•", "·"];
 /** Wind: the sideways drift is multiplied by this. */
-export const WIND = 3.2;
-/** Blizzard: the fall is this much faster. */
-export const BLIZZARD_SPEED = 1.8;
+export const WIND = 2;
+/** Fall time of a flake across the screen, seconds: calm, 18..36. */
+export const FALL_MIN = 18;
+export const FALL_SPAN = 18;
 
 function mulberry32(seed: number): () => number {
   let a = seed;
@@ -77,8 +78,7 @@ function mulberry32(seed: number): () => number {
 export function makeFlakes(count = FLAKE_COUNT, seed = 1224): Flake[] {
   const rnd = mulberry32(seed);
   return Array.from({ length: count }, () => {
-    const base = 9 + rnd() * 11;
-    const duration = base / BLIZZARD_SPEED;
+    const duration = FALL_MIN + rnd() * FALL_SPAN;
     return {
       glyph: FLAKE_GLYPHS[Math.floor(rnd() * FLAKE_GLYPHS.length)],
       left: rnd() * 100,
@@ -106,4 +106,11 @@ export function hatStyle(height: number): {
     top: Math.round(height * HAT.top * 100) / 100,
     transform: `rotate(${HAT.angle}deg)`,
   };
+}
+
+/** `front`: snow over the content (home page); `back`: snow behind it (every other page). */
+export type SnowLayerMode = "front" | "back";
+
+export function snowLayerMode(pathname: string | null | undefined): SnowLayerMode {
+  return pathname === "/" ? "front" : "back";
 }

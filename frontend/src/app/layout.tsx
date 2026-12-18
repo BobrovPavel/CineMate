@@ -47,12 +47,12 @@ export default async function RootLayout({
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <LocaleProvider lang={lang}>
           <NewYearProvider>
-            <Nav theme={theme} />
-            <div className="flex-1">{children}</div>
             <SnowLayer />
+            <Nav theme={theme} />
+            <div className="relative flex-1">{children}</div>
           </NewYearProvider>
         </LocaleProvider>
-        <footer className="border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-small text-ink-3 md:pb-6">
+        <footer className="relative border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-small text-ink-3 md:pb-6">
           <p className="mx-auto max-w-2xl">
             {t("footer.data")}{" "}
             <a

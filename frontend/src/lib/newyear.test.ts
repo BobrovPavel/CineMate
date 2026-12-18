@@ -12,6 +12,8 @@ import {
   NEWYEAR_KEY,
   parseMode,
   saveEnabled,
+  snowLayerMode,
+  WIND,
 } from "./newyear";
 
 const d = (y: number, m: number, day: number) => new Date(y, m - 1, day, 12);
@@ -100,13 +102,17 @@ describe("makeFlakes", () => {
     for (const f of flakes) {
       expect(f.size).toBeGreaterThanOrEqual(10);
       expect(f.size).toBeLessThanOrEqual(22);
-      expect(f.duration).toBeGreaterThanOrEqual(9 / 1.8 - 1e-9);
-      expect(f.duration).toBeLessThanOrEqual(20 / 1.8 + 1e-9);
+      expect(f.duration).toBeGreaterThanOrEqual(18 - 1e-9);
+      expect(f.duration).toBeLessThanOrEqual(36 + 1e-9);
       expect(f.left).toBeGreaterThanOrEqual(0);
       expect(f.left).toBeLessThanOrEqual(100);
       expect(f.delay).toBeLessThanOrEqual(0);
-      expect(f.drift).toBeGreaterThanOrEqual(20 * 3.2 - 1e-9);
+      expect(f.drift).toBeGreaterThanOrEqual(20 * 2 - 1e-9);
     }
+  });
+  it("ветер слабее: дрейф не больше 70 * WIND", () => {
+    expect(WIND).toBe(2);
+    for (const f of flakes) expect(f.drift).toBeLessThanOrEqual(70 * WIND + 1e-9);
   });
   it("детерминирована", () => {
     expect(makeFlakes()).toEqual(flakes);
@@ -169,4 +175,16 @@ describe("hatStyle", () => {
     expect(a.width / 28).toBeCloseTo(b.width / 40, 1);
     expect(a.top).toBeLessThan(0);
   });
+});
+
+describe("snowLayerMode", () => {
+  it("на главной снег поверх содержимого", () => {
+    expect(snowLayerMode("/")).toBe("front");
+  });
+  it.each(["/recommendations", "/profile", "/search", "/movie/12", "/onboarding", null, undefined])(
+    "на остальных страницах (%s) снег позади",
+    (path) => {
+      expect(snowLayerMode(path)).toBe("back");
+    },
+  );
 });

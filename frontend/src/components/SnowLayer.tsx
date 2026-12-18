@@ -1,18 +1,20 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import type { CSSProperties } from "react";
 
 import { useNewYear } from "@/components/NewYearProvider";
-import { makeFlakes } from "@/lib/newyear";
+import { makeFlakes, snowLayerMode } from "@/lib/newyear";
 
 const FLAKES = makeFlakes();
 
-/** Falling snow over the page. Only `transform` is animated (CSS); the layer never takes events. */
+/** Falling snow: over the home page, behind the content elsewhere. Only `transform` is animated (CSS); the layer never takes events. */
 export function SnowLayer() {
   const { enabled } = useNewYear();
+  const mode = snowLayerMode(usePathname());
   if (!enabled) return null;
   return (
-    <div aria-hidden="true" data-testid="snow-layer" className="ny-snow">
+    <div aria-hidden="true" data-testid="snow-layer" className={mode === "back" ? "ny-snow ny-snow--back" : "ny-snow"}>
       {FLAKES.map((f, i) => (
         <span
           key={i}
