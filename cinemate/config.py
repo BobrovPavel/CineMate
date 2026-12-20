@@ -45,6 +45,8 @@ class RecommenderSettings:
     hide_dislikes_genre: int = 5
     hide_min_dislike_share: float = 0.8
     hide_categories: bool = True
+    similar_min_support: int = 5
+    similar_pop_exponent: float = 0.25
     ab_variants: tuple[str, ...] = ()
 
     @classmethod
@@ -53,7 +55,9 @@ class RecommenderSettings:
         ``REC_SIM_POWER`` (``rho``, > 0), ``REC_SHRINK`` (``count`` | ``mass``),
         ``REC_MASS_LAMBDA`` (``lambda_s`` of the ``mass`` smoothing),
         ``REC_SIGNIFICANCE``, ``REC_BLEND_FULL_AT`` (0 turns the hybrid off),
-        ``REC_MIN_USER_RATINGS``, ``REC_FALLBACK_POOL_FACTOR``, ``REC_TASTE_WEIGHT`` (``gamma``
+        ``REC_MIN_USER_RATINGS``, ``REC_FALLBACK_POOL_FACTOR``, ``REC_SIMILAR_MIN_SUPPORT``
+        (common likes needed for the "similar by taste" list), ``REC_SIMILAR_POP_EXPONENT`` (its
+        popularity smoothing), ``REC_TASTE_WEIGHT`` (``gamma``
         of the taste re-ranking, 0 turns it off), ``REC_TASTE_INTEREST_WEIGHT`` (``w_i``),
         ``REC_WANT_WEIGHT`` (how much a "Буду смотреть" movie counts as a like in the taste
         profile, 0 ignores the list),
@@ -166,6 +170,22 @@ class RecommenderSettings:
                 default.hide_min_dislike_share,
                 lambda v: 0 < v <= 1,
                 "> 0 and <= 1",
+            ),
+            similar_min_support=_read(
+                env,
+                "REC_SIMILAR_MIN_SUPPORT",
+                int,
+                default.similar_min_support,
+                lambda v: v >= 1,
+                ">= 1",
+            ),
+            similar_pop_exponent=_read(
+                env,
+                "REC_SIMILAR_POP_EXPONENT",
+                float,
+                default.similar_pop_exponent,
+                lambda v: v >= 0,
+                ">= 0",
             ),
             ab_variants=_read_variants(env),
             min_user_ratings=_read(

@@ -10,6 +10,7 @@ from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import User
 from cinemate.services.feed_cache import FeedCache
 from cinemate.services.showcase import ShowcaseCache
+from cinemate.services.similar import SimilarCache
 from cinemate.services.users import LANGUAGES, get_user_by_token, language_from_headers
 from cinemate.tmdb import TmdbClient
 
@@ -78,3 +79,8 @@ def get_tmdb_client(request: Request) -> TmdbClient:
     if client is None:
         raise HTTPException(status_code=503, detail="поиск недоступен: не задан TMDB_API_KEY")
     return client
+
+
+def get_similar_cache(request: Request) -> SimilarCache:
+    """Return the application-wide :class:`SimilarCache`."""
+    return request.app.state.similar_cache

@@ -14,6 +14,7 @@ from cinemate.api.deps import (
     get_feed_cache,
     get_matrix_store,
     get_showcase_cache,
+    get_similar_cache,
     get_tmdb_client,
     language_from_request,
     session_token,
@@ -51,6 +52,8 @@ from cinemate.api.schemas import (
     SessionOut,
     ShowcaseOut,
     ShowcasePosterOut,
+    SimilarMovieOut,
+    SimilarOut,
     Twin,
     WatchlistIn,
     WatchlistItem,
@@ -111,6 +114,7 @@ from cinemate.services.recommendations import (
 from cinemate.services.save_prompts import log_save_prompt
 from cinemate.services.search import search_local, search_movies
 from cinemate.services.showcase import ShowcaseCache
+from cinemate.services.similar import SimilarCache
 from cinemate.services.users import (
     clear_rating_with_mark,
     create_device_session,
@@ -255,6 +259,44 @@ def showcase(
         ratings_count=data.ratings_count,
         movies_count=data.movies_count,
     )
+
+
+@router.get("/public/movies/{movie_id}/similar", response_model=SimilarOut)
+def similar_movies(
+    request: Request,
+    movie_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+    cache: Annotated[SimilarCache, Depends(get_similar_cache)],
+    lang: Literal["en", "ru"] | None = None,
+) -> SimilarOut:
+    """Public (no session): movies liked by those who liked this one, from the ratings of the
+    pool of ``lang`` (default: the request language). Too few common likes give an empty list;
+    ``404`` for an unknown movie id. No personal data is returned."""
+    if session.get(Movie, movie_id) is None:
+        raise HTTPException(status_code=404, detail="movie not found")
+    pool = pool_for_language(lang or language_from_request(request))
+    result = cache.get(store, pool, movie_id)
+    movies = {
+        m.id: m
+        for m in session.scalars(
+            select(Movie).where(Movie.id.in_([i.movie_id for i in result.items]))
+        )
+    }
+    items = [
+        SimilarMovieOut(
+            movie_id=i.movie_id,
+            title=movies[i.movie_id].title,
+            title_ru=movies[i.movie_id].title_ru,
+            year=movies[i.movie_id].year,
+            poster_path=movies[i.movie_id].poster_path,
+            percent=round(i.share * 100),
+            viewers=i.support,
+        )
+        for i in result.items
+        if i.movie_id in movies
+    ]
+    return SimilarOut(movie_id=movie_id, liked_by=result.liked_by, items=items)
 
 
 @router.get("/me", response_model=MeOut)

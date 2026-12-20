@@ -30,6 +30,7 @@ from cinemate.services.search import (
     resolve_search_source,
 )
 from cinemate.services.showcase import ShowcaseCache
+from cinemate.services.similar import SimilarCache
 from cinemate.tmdb import TmdbClient
 
 DEFAULT_CORS_ORIGINS = ["http://localhost:3000"]
@@ -190,6 +191,9 @@ def create_app(
     app.state.tmdb_client = tmdb_client or (TmdbClient(api_key) if api_key else None)
     app.state.feed_cache = FeedCache()
     app.state.showcase_cache = ShowcaseCache()
+    app.state.similar_cache = SimilarCache(
+        settings.similar_min_support, settings.similar_pop_exponent
+    )
     app.state.search_cache = SearchCache()
     app.state.search_selector = SearchSelector(
         source, session_factory, threshold=search_local_threshold
