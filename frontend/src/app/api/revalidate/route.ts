@@ -2,7 +2,6 @@ import { timingSafeEqual } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
 
-import { localePath } from "../../../lib/langPath";
 import { LANGUAGES } from "../../../lib/locale";
 import { pathsToRevalidate } from "../../../lib/publicCache";
 
@@ -32,7 +31,8 @@ export async function POST(request: Request): Promise<Response> {
     // No body: only the home page.
   }
   const paths = pathsToRevalidate(movieId).flatMap((path) =>
-    LANGUAGES.map(({ code }) => localePath(code, path)),
+    // Internal routes: English pages are cached as `/en/...` (the public address is a rewrite).
+    LANGUAGES.map(({ code }) => (path === "/" ? `/${code}` : `/${code}${path}`)),
   );
   for (const path of paths) revalidatePath(path);
   return Response.json({ revalidated: paths });

@@ -18,7 +18,8 @@ export function generateStaticParams() {
 }
 
 function parse(params: { lang: string; id: string }) {
-  const id = Number(params.id);
+  // Digits only: `1e3` must not become a second cached copy of movie 1000.
+  const id = /^\d+$/.test(params.id) ? Number(params.id) : NaN;
   return { lang: isLang(params.lang) ? params.lang : ("en" as const), id };
 }
 

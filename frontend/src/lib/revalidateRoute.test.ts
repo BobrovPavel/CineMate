@@ -36,7 +36,7 @@ describe("POST /api/revalidate", () => {
     const response = await call("secret-token", { movie_id: 7 });
     expect(response.status).toBe(200);
     expect(revalidatePath.mock.calls.map((c) => c[0]).sort()).toEqual(
-      ["/", "/movies/7", "/ru", "/ru/movies/7"].sort(),
+      ["/en", "/en/movies/7", "/ru", "/ru/movies/7"].sort(),
     );
   });
 });
