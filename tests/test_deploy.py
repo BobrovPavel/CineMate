@@ -585,7 +585,9 @@ def test_invalid_compose_config_is_reported_before_pull(deploy_env):
     assert env.head() == env.old
 
 
-def test_analytics_profile_only_with_both_umami_variables(deploy_env):
+def test_analytics_profile_only_with_both_umami_variables(deploy_env, monkeypatch):
+    monkeypatch.delenv("UMAMI_DB_PASSWORD", raising=False)
+    monkeypatch.delenv("UMAMI_APP_SECRET", raising=False)
     env = deploy_env(new_migration=False)
     assert env.run(env.new_tag).returncode == 0
     assert not any("--profile analytics" in c for c in env.calls())

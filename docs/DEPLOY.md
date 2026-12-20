@@ -678,7 +678,7 @@ $DC --profile tools run --rm app indexnow https://mycinemate.com/ https://mycine
 `stats.<домен>`, на страницах нет скрипта. Выкладка и команды `$DC …` работают как обычно.
 Когда обе заданы, `deploy/deploy.sh` сам включает профиль compose `analytics`. Вручную:
 `$DC --profile analytics up -d` (или `COMPOSE_PROFILES=analytics` в `.env`). Блок
-`stats.<домен>` лежит в `deploy/Caddyfile.stats` и подключается, только когда Umami включён.
+`stats.<домен>` лежит в `deploy/Caddyfile.stats` и подключается, только когда Umami включён. Если секреты заданы, а ручной `$DC up -d` идёт без `--profile analytics` (или `COMPOSE_PROFILES=analytics`), Caddy получит блок `stats.<домен>`, а Umami не запустится — всегда указывайте профиль.
 
 **Первый запуск** (владелец):
 

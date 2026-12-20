@@ -168,7 +168,7 @@ main() {
     local config_out
     if ! config_out="$(dc --profile tools config -q 2>&1)"; then
         restore_checkout
-        die "compose config is invalid (missing variable in .env?): $(head -n 1 <<< "$config_out")"
+        die "compose config is invalid (missing variable in .env?): $(grep -v '^WARN' <<< "$config_out" | head -n 1)"
     fi
     if ! dc --profile tools pull api app scheduler frontend; then
         restore_checkout
