@@ -13,10 +13,10 @@ import { buildBaseMetadata } from "@/lib/siteMetadata";
 import { DEFAULT_THEME, themeInitScript } from "@/lib/theme";
 import "../globals.css";
 
-// Only the weights the interface uses: headings 600/700, text 400-600.
+// Variable fonts: one file per subset covers every weight (explicit weight lists make the Google
+// loader fetch many static files, and it fails on some responses).
 const unbounded = Unbounded({
   subsets: ["latin", "cyrillic"],
-  weight: ["600", "700"],
   // Headings only: not preloaded, so the fonts do not compete with the CSS and scripts for the
   // first bytes; the fallback is size-adjusted, so the swap does not shift the layout.
   preload: false,
@@ -25,7 +25,6 @@ const unbounded = Unbounded({
 });
 const onest = Onest({
   subsets: ["latin", "cyrillic"],
-  weight: ["400", "500", "600"],
   display: "swap",
   variable: "--font-onest",
 });
