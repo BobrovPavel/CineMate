@@ -16,6 +16,7 @@ const ru = {
   "nav.theme": "Светлая тема",
   "nav.snow": "Снег",
 
+  "footer.privacy": "Конфиденциальность",
   "footer.data": "Данные о фильмах и оценках —",
   "footer.tmdbIntro": "Уведомление TMDB:",
   "footer.imdb":
@@ -377,6 +378,7 @@ const en: Record<MessageKey, string> = {
   "nav.theme": "Light theme",
   "nav.snow": "Snow",
 
+  "footer.privacy": "Privacy",
   "footer.data": "Movie data and ratings —",
   "footer.tmdbIntro": "TMDB notice:",
   "footer.imdb":

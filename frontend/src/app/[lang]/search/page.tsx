@@ -35,6 +35,7 @@ import {
 } from "@/lib/search";
 import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
+import { GOALS, trackGoal } from "@/lib/analytics";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 
 const ANCHOR_KEY = "search";
@@ -140,6 +141,7 @@ function Search() {
   /** Open the movie page; a result not yet in our catalog is added first. */
   async function open(event: React.MouseEvent, item: SearchResult) {
     commit();
+    trackGoal(GOALS.searchMovieOpen, locale);
     if (item.movie_id !== null) return;
     event.preventDefault();
     const key = resultKey(item);

@@ -66,8 +66,8 @@ describe("splitting", () => {
 });
 
 describe("sources", () => {
-  it("the registry holds the home page for now", async () => {
-    expect((await collectEntries(sitemapSources)).map((e) => e.path)).toEqual(["/"]);
+  it("the registry holds the home and privacy pages for now", async () => {
+    expect((await collectEntries(sitemapSources)).map((e) => e.path)).toEqual(["/", "/privacy"]);
   });
 
   it("merges sources and drops repeated paths", async () => {

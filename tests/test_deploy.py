@@ -229,6 +229,9 @@ def _prod_compose_config(*args: str) -> str:
         "POSTGRES_PASSWORD": "secret",
         "DOMAIN": "example.com",
         "ACME_EMAIL": "admin@example.com",
+        "UMAMI_DB_PASSWORD": "umami-db-secret",
+        "UMAMI_APP_SECRET": "umami-app-secret",
+        **{k: v for k, v in os.environ.items() if k.startswith("UMAMI_")},
     }
     result = subprocess.run(
         [
@@ -901,3 +904,55 @@ def test_deploy_does_not_warn_without_cinemate_tag_in_env(deploy_env):
     env = deploy_env(new_migration=False)
     result = env.run(env.new_tag)
     assert "закрепляет" not in result.stdout + result.stderr
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_umami_services_are_configured_for_the_caddy_paths(monkeypatch):
+    monkeypatch.setenv("UMAMI_DB_PASSWORD", "dbpass")
+    monkeypatch.setenv("UMAMI_APP_SECRET", "appsecret")
+    monkeypatch.setenv("UMAMI_WEBSITE_ID", "site-id")
+    services = json.loads(_prod_compose_config("--format", "json"))["services"]
+    umami = services["umami"]
+    env = umami["environment"]
+    assert umami["image"].startswith("ghcr.io/umami-software/umami:postgresql")
+    assert env["APP_SECRET"] == "appsecret"
+    assert env["DATABASE_URL"] == "postgresql://umami:dbpass@umami-db:5432/umami"
+    assert services["umami-db"]["environment"]["POSTGRES_PASSWORD"] == "dbpass"
+    assert services["frontend"]["environment"]["UMAMI_WEBSITE_ID"] == "site-id"
+    caddyfile = (ROOT / "deploy" / "Caddyfile").read_text()
+    assert f"/{env['TRACKER_SCRIPT_NAME']}" in caddyfile
+    assert env["COLLECT_API_ENDPOINT"] in caddyfile
+    assert "stats.{$DOMAIN}" in caddyfile
+    analytics = (ROOT / "frontend" / "src" / "lib" / "analytics.ts").read_text()
+    assert f'"/{env["TRACKER_SCRIPT_NAME"]}"' in analytics
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_umami_secrets_are_required_in_prod(monkeypatch):
+    monkeypatch.delenv("UMAMI_DB_PASSWORD", raising=False)
+    monkeypatch.delenv("UMAMI_APP_SECRET", raising=False)
+    result = subprocess.run(
+        [
+            "docker",
+            "compose",
+            "-f",
+            "docker-compose.yml",
+            "-f",
+            "docker-compose.prod.yml",
+            "config",
+        ],
+        cwd=ROOT,
+        env={**os.environ, "POSTGRES_PASSWORD": "x", "DOMAIN": "e.com", "ACME_EMAIL": "a@e.com"},
+        capture_output=True,
+        text=True,
+    )
+    if "not a docker command" in result.stderr:
+        pytest.skip("docker compose plugin is not installed")
+    assert result.returncode != 0
+    assert "UMAMI_" in result.stderr
+
+
+def test_umami_variables_are_in_env_example():
+    text = (ROOT / ".env.example").read_text()
+    for name in ("UMAMI_DB_PASSWORD", "UMAMI_APP_SECRET", "UMAMI_WEBSITE_ID"):
+        assert re.search(rf"^{name}=$", text, re.M)

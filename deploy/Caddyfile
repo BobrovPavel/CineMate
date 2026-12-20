@@ -16,5 +16,27 @@ www.{$DOMAIN} {
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
-	reverse_proxy frontend:3000
+	# Umami tracker and collect endpoint under our own domain (no third-party host to block);
+	# keep the names in step with TRACKER_SCRIPT_NAME / COLLECT_API_ENDPOINT in docker-compose.prod.yml
+	@umami path /cm-a.js /cm-e
+	handle @umami {
+		reverse_proxy umami:3000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
+
+# Umami panel: DNS A record for stats.<domain> (docs/DEPLOY.md, section 13)
+stats.{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	reverse_proxy umami:3000
 }

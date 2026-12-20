@@ -31,7 +31,8 @@ import {
 } from "@/lib/deck";
 import { DeckSession } from "@/lib/deckSession";
 import { cx } from "@/lib/cx";
-import { useHref, useT } from "@/lib/LocaleProvider";
+import { GOALS, trackGoal } from "@/lib/analytics";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import type { SendOptions } from "@/lib/reactionQueue";
 import { tmdbImage } from "@/lib/tmdbImage";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -65,6 +66,7 @@ export default function OnboardingPage() {
 function Onboarding() {
   const router = useRouter();
   const t = useT();
+  const lang = useLocale();
   const toHref = useHref();
   const toast = useToast();
   const reducedMotion = useReducedMotion();
@@ -110,10 +112,11 @@ function Onboarding() {
         ),
       );
       setStatus("ready");
+      trackGoal(GOALS.onboardingStart, lang);
     } catch {
       setStatus("error");
     }
-  }, [deliver]);
+  }, [deliver, lang]);
 
   useEffect(() => {
     // Guard against the double effect run in dev (StrictMode) creating two sessions.
@@ -136,8 +139,9 @@ function Onboarding() {
     if (!session || session.leaving) return;
     await session.finish(LEAVE_WAIT_MS);
     markVisitShown();
+    trackGoal(GOALS.onboardingFinish, lang);
     router.push(toHref("/recommendations"));
-  }, [session, router, toHref]);
+  }, [session, router, toHref, lang]);
 
   const total = cards.length;
   const ready = status === "ready" && session !== null;
