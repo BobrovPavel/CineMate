@@ -352,3 +352,59 @@ class ImportJobOut(BaseModel):
     already_rated: int
     unmatched: list[ImportUnmatchedOut]
     error: str | None
+
+
+class PublicPerson(BaseModel):
+    id: int
+    name: str
+
+
+class PublicCinemate(BaseModel):
+    """Our own rating in the pool of the page language (only with enough ratings)."""
+
+    like_percent: float
+    ratings_count: int
+
+
+class PublicMovieOut(BaseModel):
+    """A movie for the open page: no personal fields (no reaction, no marks, no session)."""
+
+    id: int
+    public: bool
+    lang: Literal["en", "ru"]
+    type: Literal["movie", "tv"]
+    title: str  # in the language of the version
+    second_title: str | None
+    title_en: str
+    original_title: str | None
+    year: int | None
+    genres: list[str]
+    runtime: int | None
+    countries: list[str]
+    directors: list[PublicPerson]
+    cast: list[PublicPerson]
+    poster_path: str | None
+    overview: str | None
+    tagline: str | None
+    ratings: list[RatingSourceOut]
+    cinemate: PublicCinemate | None
+    imdb_id: str | None
+    tmdb_url: str | None
+    wikidata_id: str | None
+    updated_at: datetime | None
+    similar_liked_by: int
+    similar: list[SimilarMovieOut]
+
+
+class PublicSitemapItem(BaseModel):
+    id: int
+    title: str
+    original_title: str | None
+    lastmod: datetime | None
+
+
+class PublicNamesOut(BaseModel):
+    id: int
+    public: bool
+    title: str
+    original_title: str | None

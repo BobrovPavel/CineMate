@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   collectEntries,
@@ -66,7 +66,30 @@ describe("splitting", () => {
 });
 
 describe("sources", () => {
-  it("the registry holds the home and privacy pages for now", async () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("the registry holds the home and privacy pages and the public movies", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json([
+          { id: 7, title: "Interstellar", original_title: null, lastmod: "2026-12-01T00:00:00Z" },
+          { id: 8, title: "千と千尋", original_title: "Spirited Away", lastmod: null },
+        ]),
+      ),
+    );
+    const entries = await collectEntries(sitemapSources);
+    expect(entries.map((e) => e.path)).toEqual([
+      "/",
+      "/privacy",
+      "/movies/7-interstellar",
+      "/movies/8-spirited-away",
+    ]);
+    expect(entries[2].lastmod?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
+  });
+
+  it("a failing API leaves the fixed pages", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("down")));
     expect((await collectEntries(sitemapSources)).map((e) => e.path)).toEqual(["/", "/privacy"]);
   });
 

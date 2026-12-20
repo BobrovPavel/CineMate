@@ -1,0 +1,172 @@
+import Link from "next/link";
+
+import { GuestActions } from "@/components/movie/GuestActions";
+import { translate } from "@/lib/i18n";
+import { localePath } from "@/lib/langPath";
+import type { Lang } from "@/lib/locale";
+import { countryNames, formatRuntime } from "@/lib/movie";
+import { moviePath } from "@/lib/movieSlug";
+import { jsonLdScript } from "@/lib/publicMovie";
+import type { PublicMovie } from "@/lib/publicMovie";
+import { tmdbImage } from "@/lib/tmdbImage";
+
+/**
+ * The movie page as the server renders it: the same for every visitor of a language, with no
+ * session. Everything personal is added in the browser (`MovieView` replaces this for a visitor
+ * with a session; `GuestActions` handles the first reaction of a visitor without one).
+ */
+export function PublicMovieView({
+  movie,
+  lang,
+  jsonLd,
+}: {
+  movie: PublicMovie;
+  lang: Lang;
+  jsonLd?: Record<string, unknown>;
+}) {
+  const t = translate(lang);
+  const meta = [
+    movie.year ? String(movie.year) : null,
+    formatRuntime(movie.runtime, t),
+    movie.genres.join(", ") || null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const countries = countryNames(movie.countries, lang).join(", ");
+  const facts: [string, string][] = [
+    [t("movie.director"), movie.directors.map((p) => p.name).join(", ")],
+    [t("movie.country"), countries],
+  ].filter((row): row is [string, string] => row[1] !== "");
+
+  return (
+    <main className="mx-auto w-full max-w-300 px-4 py-6 pb-24 md:px-6 md:py-8 xl:px-8">
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
+        />
+      )}
+      <article className="flex flex-col gap-8 md:flex-row md:gap-10">
+        <div className="mx-auto w-60 shrink-0 md:mx-0 md:w-75">
+          {movie.poster_path && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={tmdbImage(movie.poster_path, "w500")}
+              alt={movie.title}
+              width={300}
+              height={450}
+              className="aspect-[2/3] w-full rounded-lg bg-surface-3 object-cover shadow-card-hover"
+            />
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-6">
+          <header className="flex flex-col gap-2">
+            <h1 className="font-display text-h1 font-semibold break-words text-ink">
+              {movie.title}
+            </h1>
+            {movie.second_title && (
+              <p className="text-body break-words text-ink-2">{movie.second_title}</p>
+            )}
+            {meta && <p className="text-small text-ink-2">{meta}</p>}
+            {movie.tagline && <p className="text-small text-ink-2 italic">{movie.tagline}</p>}
+          </header>
+
+          {movie.ratings.length > 0 && (
+            <section aria-label={t("movie.ratings")}>
+              <ul className="flex flex-wrap gap-3">
+                {movie.ratings.map((r) => (
+                  <li key={r.source} className="min-w-28 rounded-lg bg-surface-2 px-4 py-2">
+                    <p className="text-caption text-ink-2">{r.label}</p>
+                    <p className="text-h2 font-semibold text-ink">
+                      {r.scale === "%"
+                        ? `${Math.round(r.value)}%`
+                        : r.value.toFixed(1).replace(".", lang === "ru" ? "," : ".")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <GuestActions movieId={movie.id} />
+
+          <Link
+            href={localePath(lang, "/onboarding")}
+            className="press inline-flex h-13 w-fit items-center rounded-full bg-accent-strong px-6 text-body font-medium text-on-accent"
+          >
+            {t("movie.cta")}
+          </Link>
+          <p className="-mt-4 text-caption text-ink-2">{t("movie.ctaNote")}</p>
+
+          {movie.similar.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h2 className="text-h2 font-semibold">{t("movie.similarTitle")}</h2>
+              <p className="text-small text-ink-2">{t("movie.similarLead")}</p>
+              <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                {movie.similar.map((s) => {
+                  const name = lang === "ru" && s.title_ru ? s.title_ru : s.title;
+                  return (
+                    <li key={s.movie_id}>
+                      <Link
+                        href={localePath(lang, moviePath(s.movie_id, s))}
+                        className="flex flex-col gap-2"
+                      >
+                        {s.poster_path && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={tmdbImage(s.poster_path, "w342")}
+                            alt=""
+                            loading="lazy"
+                            width={160}
+                            height={240}
+                            className="aspect-[2/3] w-full rounded-lg bg-surface-3 object-cover"
+                          />
+                        )}
+                        <span className="text-small font-medium break-words text-ink">
+                          {name}
+                          {s.year ? ` (${s.year})` : ""}
+                        </span>
+                        <span className="text-caption text-ink-2">
+                          {t("movie.similarPercent", { percent: s.percent })}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {movie.overview && (
+            <section className="flex flex-col gap-1">
+              <h2 className="text-h2 font-semibold">{t("movie.overview")}</h2>
+              <p className="text-body-lg">{movie.overview}</p>
+            </section>
+          )}
+
+          {movie.cast.length > 0 && (
+            <section>
+              <h2 className="mb-2 text-h2 font-semibold">{t("movie.cast")}</h2>
+              <p className="text-body">{movie.cast.map((p) => p.name).join(", ")}</p>
+            </section>
+          )}
+
+          {facts.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-h2 font-semibold">{t("movie.facts")}</h2>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-small">
+                {facts.map(([name, value]) => (
+                  <div key={name} className="min-w-0">
+                    <dt className="text-ink-2">{name}</dt>
+                    <dd className="break-words text-ink">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+        </div>
+      </article>
+    </main>
+  );
+}

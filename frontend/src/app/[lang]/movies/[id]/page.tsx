@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 
-import { MovieView } from "@/components/MovieView";
-import { translate } from "@/lib/i18n";
-import { isLang } from "@/lib/locale";
-import { fetchMovieOnServer } from "@/lib/serverApi";
-import { buildAlternates } from "@/lib/siteMetadata";
+import { MovieView } from "../../../../components/MovieView";
+import { PublicMovieView } from "../../../../components/movie/PublicMovieView";
+import { siteUrl } from "../../../../lib/brand";
+import { translate } from "../../../../lib/i18n";
+import { isLang } from "../../../../lib/locale";
+import { canonicalRedirect, parseMovieSegment } from "../../../../lib/movieSlug";
+import { movieJsonLd, movieMetadata } from "../../../../lib/publicMovie";
+import { fetchPublicMovie } from "../../../../lib/serverApi";
 
 type Props = { params: Promise<{ lang: string; id: string }> };
 
@@ -18,25 +21,37 @@ export function generateStaticParams() {
 }
 
 function parse(params: { lang: string; id: string }) {
-  // Digits only: `1e3` must not become a second cached copy of movie 1000.
-  const id = /^\d+$/.test(params.id) ? Number(params.id) : NaN;
-  return { lang: isLang(params.lang) ? params.lang : ("en" as const), id };
+  // `<id>` or `<id>-<slug>`; digits only: `1e3` must not become a second cached copy of movie 1000.
+  const parsed = parseMovieSegment(params.id);
+  return {
+    lang: isLang(params.lang) ? params.lang : ("en" as const),
+    segment: params.id,
+    id: parsed?.id ?? NaN,
+  };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, id } = parse(await params);
-  const t = translate(lang);
-  const result = Number.isInteger(id) ? await fetchMovieOnServer(id, lang) : null;
-  return {
-    title: result?.status === "ok" ? result.movie.display_title : t("movie.tabTitle"),
-    alternates: buildAlternates(lang, `/movies/${id}`),
-  };
+  const result = Number.isInteger(id) ? await fetchPublicMovie(id, lang) : null;
+  if (result?.status === "ok") return movieMetadata(result.movie, lang);
+  return { title: translate(lang)("movie.tabTitle"), robots: { index: false, follow: false } };
 }
 
 export default async function MoviePage({ params }: Props) {
-  const { lang, id } = parse(await params);
-  if (!Number.isInteger(id) || id < 1) notFound();
+  const { lang, segment, id } = parse(await params);
+  if (!Number.isInteger(id)) notFound();
+  const result = await fetchPublicMovie(id, lang);
   // An unknown movie is a real 404 (and is not cached as a page).
-  if ((await fetchMovieOnServer(id, lang)).status === "missing") notFound();
-  return <MovieView movieId={id} />;
+  if (result.status === "missing") notFound();
+  if (result.status === "error") return <MovieView movieId={id} />;
+  // A wrong slug is normally redirected (301) by the middleware; this is the safety net.
+  const target = canonicalRedirect(lang, segment, id, result.movie);
+  if (target) permanentRedirect(target);
+  const jsonLd = movieJsonLd(result.movie, lang, siteUrl().origin);
+  return (
+    <MovieView
+      movieId={id}
+      guest={<PublicMovieView movie={result.movie} lang={lang} jsonLd={jsonLd} />}
+    />
+  );
 }

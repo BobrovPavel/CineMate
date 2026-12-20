@@ -1,5 +1,7 @@
 import { DEFAULT_LANG, localePath } from "./langPath";
 import { LANGUAGES } from "./locale";
+import { moviePath } from "./movieSlug";
+import { fetchSitemapMovies } from "./serverFetch";
 
 /** The protocol allows 50 000 addresses in one file. */
 export const MAX_URLS_PER_SITEMAP = 50_000;
@@ -18,11 +20,18 @@ const homeSource: SitemapSource = () => [
   { path: "/privacy", lastmod: STARTED_AT },
 ];
 
+/** The public set of movies (one rule for the sitemap and the pages, see the API). */
+const movieSource: SitemapSource = async () =>
+  (await fetchSitemapMovies()).map((m) => ({
+    path: moviePath(m.id, m),
+    ...(m.lastmod ? { lastmod: new Date(m.lastmod) } : {}),
+  }));
+
 /**
  * Where the addresses come from. Movie and catalogue pages add their own source:
  * `sitemapSources.push(async () => [...])` (a function returning `{ path, lastmod }` entries).
  */
-export const sitemapSources: SitemapSource[] = [homeSource];
+export const sitemapSources: SitemapSource[] = [homeSource, movieSource];
 
 export async function collectEntries(
   sources: readonly SitemapSource[] = sitemapSources,
