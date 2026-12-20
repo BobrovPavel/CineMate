@@ -28,15 +28,7 @@ www.{$DOMAIN} {
 	}
 }
 
-# Umami panel: DNS A record for stats.<domain> (docs/DEPLOY.md, section 13)
-stats.{$DOMAIN} {
-	encode zstd gzip
-
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		Referrer-Policy "strict-origin-when-cross-origin"
-	}
-
-	reverse_proxy umami:3000
-}
+# Umami panel (docs/DEPLOY.md, section 13): the block lives in Caddyfile.stats, mounted as
+# /etc/caddy/stats-on.caddy. STATS_ON=on only when Umami is enabled; otherwise the glob matches
+# nothing and Caddy does not ask for a certificate for stats.<domain>, which has no DNS record.
+import /etc/caddy/stats-{$STATS_ON}.caddy*

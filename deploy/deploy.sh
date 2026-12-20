@@ -24,17 +24,29 @@ REGISTRY="${REGISTRY:-ghcr.io/bobrovpavel}"
 log() { echo "deploy: $*"; }
 die() { echo "deploy FAILED: $*" >&2; exit 1; }
 
-dc() {
-    docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"
-}
-
-domain() {
-    if [ -n "${DOMAIN:-}" ]; then
-        echo "$DOMAIN"
+# env_value NAME: the value from the environment, else from .env (empty if neither has it)
+env_value() {
+    local name="$1"
+    if [ -n "${!name:-}" ]; then
+        echo "${!name}"
     elif [ -f .env ]; then
-        sed -n 's/^DOMAIN=//p' .env | tail -n 1 | tr -d '"' | tr -d "'"
+        sed -n "s/^[[:space:]]*\\(export[[:space:]]\\{1,\\}\\)\\{0,1\\}$name=//p" .env | tail -n 1 | tr -d '"' | tr -d "'"
     fi
 }
+
+# Umami is optional: its containers (compose profile `analytics`) start only when both secrets are set.
+analytics_args() {
+    if [ -n "$(env_value UMAMI_DB_PASSWORD)" ] && [ -n "$(env_value UMAMI_APP_SECRET)" ]; then
+        echo "--profile analytics"
+    fi
+}
+
+dc() {
+    # shellcheck disable=SC2046
+    docker compose -f docker-compose.yml -f docker-compose.prod.yml $(analytics_args) "$@"
+}
+
+domain() { env_value DOMAIN; }
 
 healthy() {
     local dom api_id status
@@ -152,6 +164,12 @@ main() {
     restore_checkout() { git reset --hard --quiet "$old_commit"; }
 
     log "deploying $tag ($new_commit), was ${prev_tag:-unknown}"
+    # A broken compose config (e.g. a variable missing in .env) must not look like a pull failure.
+    local config_out
+    if ! config_out="$(dc --profile tools config -q 2>&1)"; then
+        restore_checkout
+        die "compose config is invalid (missing variable in .env?): $(head -n 1 <<< "$config_out")"
+    fi
     if ! dc --profile tools pull api app scheduler frontend; then
         restore_checkout
         die "image pull failed; the running site was not touched"
@@ -170,7 +188,7 @@ main() {
     fi
 
     dc up -d --remove-orphans || log "up -d reported an error"
-    if changed deploy/Caddyfile; then
+    if changed deploy/Caddyfile || changed deploy/Caddyfile.stats; then
         dc up -d --force-recreate --no-deps caddy || true
     fi
     if changed deploy/crontab; then
@@ -199,7 +217,7 @@ main() {
     git reset --hard --quiet "$prev_commit"
     export CINEMATE_TAG="$prev_tag"
     dc up -d --remove-orphans || true
-    if changed deploy/Caddyfile; then
+    if changed deploy/Caddyfile || changed deploy/Caddyfile.stats; then
         dc up -d --force-recreate --no-deps caddy || true
     fi
     if changed deploy/crontab; then

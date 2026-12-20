@@ -23,8 +23,11 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      # "on" only when Umami is enabled: Caddyfile then imports the stats.$DOMAIN block
+      STATS_ON: ${UMAMI_DB_PASSWORD:+${UMAMI_APP_SECRET:+on}}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/Caddyfile.stats:/etc/caddy/stats-on.caddy:ro
       - caddy_data:/data
       - caddy_config:/config
     logging: *default-logging
@@ -72,15 +75,18 @@ services:
   # Cookie-less analytics (docs/DEPLOY.md, section 13). The panel is at stats.$DOMAIN; the tracker
   # script and the collect endpoint are served by Caddy on the main domain under the paths below.
   # The multi-arch image (amd64 + arm64) comes from GHCR.
+  # Optional: profile `analytics`, which deploy/deploy.sh turns on only when UMAMI_DB_PASSWORD and
+  # UMAMI_APP_SECRET are both set. By hand: `$DC --profile analytics up -d`.
   umami:
     image: ghcr.io/umami-software/umami:postgresql-latest
+    profiles: [analytics]
     restart: unless-stopped
     depends_on:
       umami-db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:?set UMAMI_DB_PASSWORD in .env}@umami-db:5432/umami
-      APP_SECRET: ${UMAMI_APP_SECRET:?set UMAMI_APP_SECRET in .env}
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:-}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:-}
       # Keep in step with deploy/Caddyfile and frontend/src/lib/analytics.ts
       TRACKER_SCRIPT_NAME: cm-a.js
       COLLECT_API_ENDPOINT: /cm-e
@@ -90,11 +96,12 @@ services:
   # Own PostgreSQL for Umami, so statistics never touch the main database or its backups.
   umami-db:
     image: postgres:16
+    profiles: [analytics]
     restart: unless-stopped
     environment:
       POSTGRES_USER: umami
       POSTGRES_DB: umami
-      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:?set UMAMI_DB_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:-}
     volumes:
       - umami_pgdata:/var/lib/postgresql/data
     healthcheck:
