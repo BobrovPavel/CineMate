@@ -68,14 +68,24 @@ describe("splitting", () => {
 describe("sources", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("the registry holds the home and privacy pages and the public movies", async () => {
+  it("the registry holds the home and privacy pages, the public movies and the catalogue", async () => {
+    const facets = {
+      min_indexable: 20,
+      genres: [{ id: 35, name_en: "Comedy", name_ru: "комедия", count: 30 }],
+      years: [[2020, 25]],
+      countries: [["KR", 3]],
+      genre_year: [[35, 2020, 21]],
+      genre_country: [],
+    };
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json([
-          { id: 7, title: "Interstellar", original_title: null, lastmod: "2026-12-01T00:00:00Z" },
-          { id: 8, title: "千と千尋", original_title: "Spirited Away", lastmod: null },
-        ]),
+      vi.fn(async (url: string) =>
+        String(url).includes("/catalog/facets")
+          ? Response.json(facets)
+          : Response.json([
+              { id: 7, title: "Interstellar", original_title: null, lastmod: "2026-12-01T00:00:00Z" },
+              { id: 8, title: "千と千尋", original_title: "Spirited Away", lastmod: null },
+            ]),
       ),
     );
     const entries = await collectEntries(sitemapSources);
@@ -84,6 +94,10 @@ describe("sources", () => {
       "/privacy",
       "/movies/7-interstellar",
       "/movies/8-spirited-away",
+      "/movies",
+      "/movies/genre/comedy",
+      "/movies/year/2020",
+      "/movies/genre/comedy/2020",
     ]);
     expect(entries[2].lastmod?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
   });

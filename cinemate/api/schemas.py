@@ -408,3 +408,49 @@ class PublicNamesOut(BaseModel):
     public: bool
     title: str
     original_title: str | None
+
+
+class CatalogItemOut(BaseModel):
+    id: int
+    type: Literal["movie", "tv"]
+    title: str
+    title_en: str
+    original_title: str | None
+    year: int | None
+    poster_path: str | None
+    ratings: list[RatingSourceOut]
+    cinemate: PublicCinemate | None
+
+
+class CatalogPageOut(BaseModel):
+    """One page of a selection. ``highlights`` are the movies CineMate viewers liked most (up to
+    three; ``highlights_by`` is ``cinemate``, or ``popularity`` when too few ratings exist)."""
+
+    lang: Literal["en", "ru"]
+    total: int
+    page: int
+    pages: int
+    page_size: int
+    sort: str
+    items: list[CatalogItemOut]
+    highlights: list[CatalogItemOut]
+    highlights_by: Literal["cinemate", "popularity"]
+
+
+class CatalogGenreOut(BaseModel):
+    id: int
+    name_en: str
+    name_ru: str
+    count: int
+
+
+class CatalogFacetsOut(BaseModel):
+    """Counts over the public set. ``genre_year`` and ``genre_country`` list only the pairs with
+    at least ``min_indexable`` movies (the pages worth indexing)."""
+
+    min_indexable: int
+    genres: list[CatalogGenreOut]
+    years: list[tuple[int, int]]
+    countries: list[tuple[str, int]]
+    genre_year: list[tuple[int, int, int]]
+    genre_country: list[tuple[int, str, int]]

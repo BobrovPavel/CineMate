@@ -1,4 +1,9 @@
-import { HOME_REVALIDATE_SECONDS, MOVIE_REVALIDATE_SECONDS } from "./publicCache";
+import type { CatalogFacets, CatalogPageData } from "./catalog";
+import {
+  CATALOG_REVALIDATE_SECONDS,
+  HOME_REVALIDATE_SECONDS,
+  MOVIE_REVALIDATE_SECONDS,
+} from "./publicCache";
 import type { Lang } from "./locale";
 import type { PublicMovie } from "./publicMovie";
 import type { Showcase } from "./showcase";
@@ -46,5 +51,39 @@ export async function fetchShowcaseOnServer(lang: Lang): Promise<Showcase | null
     return response.ok ? ((await response.json()) as Showcase) : null;
   } catch {
     return null;
+  }
+}
+
+/** Counts of the public set by genre, year and country (filters, address resolution); `null` on
+ *  any failure. Cached with the pages that use it. */
+export async function fetchCatalogFacets(): Promise<CatalogFacets | null> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/catalog/facets`, {
+      next: { revalidate: CATALOG_REVALIDATE_SECONDS },
+    });
+    return response.ok ? ((await response.json()) as CatalogFacets) : null;
+  } catch {
+    return null;
+  }
+}
+
+export type CatalogOnServer =
+  | { status: "ok"; data: CatalogPageData }
+  | { status: "missing" }
+  | { status: "error" };
+
+/** One page of a selection (`query` is the API query string, see `apiQuery`). The data is cached,
+ *  so crawlers and visitors share one answer per selection and page. */
+export async function fetchCatalogPage(query: string, lang: Lang): Promise<CatalogOnServer> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/catalog?${query}`, {
+      headers: publicHeaders(lang),
+      next: { revalidate: CATALOG_REVALIDATE_SECONDS },
+    });
+    if (response.status === 404) return { status: "missing" };
+    if (!response.ok) return { status: "error" };
+    return { status: "ok", data: (await response.json()) as CatalogPageData };
+  } catch {
+    return { status: "error" };
   }
 }
