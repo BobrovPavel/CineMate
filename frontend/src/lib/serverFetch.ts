@@ -40,6 +40,16 @@ export async function fetchSitemapMovies(): Promise<SitemapMovie[]> {
   }
 }
 
+/** Movies with a «Movies like X» page, for the sitemap; an empty list on any failure. */
+export async function fetchSitemapSimilar(): Promise<SitemapMovie[]> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/sitemap/similar`, { cache: "no-store" });
+    return response.ok ? ((await response.json()) as SitemapMovie[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Counts for the catalogue addresses of the sitemap; `null` on any failure. */
 export async function fetchSitemapFacets(): Promise<CatalogFacets | null> {
   try {

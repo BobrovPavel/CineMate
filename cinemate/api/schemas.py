@@ -394,6 +394,35 @@ class PublicMovieOut(BaseModel):
     updated_at: datetime | None
     similar_liked_by: int
     similar: list[SimilarMovieOut]
+    similar_page: bool = False  # the movie has a «Movies like X» page
+
+
+class PublicSimilarItem(BaseModel):
+    id: int
+    type: Literal["movie", "tv"]
+    title: str
+    title_en: str
+    original_title: str | None
+    year: int | None
+    poster_path: str | None
+    percent: int  # «понравился N % тех, кому понравился X»
+    viewers: int
+    ratings: list[RatingSourceOut]
+    similar_page: bool = False  # this movie has a «Movies like X» page too
+
+
+class PublicSimilarPageOut(BaseModel):
+    """The landing page «Movies like X»: the movie and 10–20 movies viewers of its taste liked."""
+
+    id: int
+    lang: Literal["en", "ru"]
+    type: Literal["movie", "tv"]
+    title: str
+    title_en: str
+    original_title: str | None
+    year: int | None
+    liked_by: int
+    items: list[PublicSimilarItem]
 
 
 class PublicSitemapItem(BaseModel):

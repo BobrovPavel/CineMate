@@ -51,6 +51,7 @@ export type PublicMovie = {
   updated_at: string | null;
   similar_liked_by: number;
   similar: PublicSimilar[];
+  similar_page?: boolean;
 };
 
 /** Our own rating enters the markup only with this many ratings in the pool. */

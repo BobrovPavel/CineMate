@@ -7,6 +7,7 @@ import type { Lang } from "@/lib/locale";
 import { countryNames, formatRuntime } from "@/lib/movie";
 import { moviePath } from "@/lib/movieSlug";
 import { jsonLdScript } from "@/lib/publicMovie";
+import { similarPath } from "@/lib/similarPage";
 import type { PublicMovie } from "@/lib/publicMovie";
 import { tmdbImage } from "@/lib/tmdbImage";
 
@@ -135,6 +136,20 @@ export function PublicMovieView({
                   );
                 })}
               </ul>
+              {movie.similar_page && (
+                <Link
+                  href={localePath(
+                    lang,
+                    similarPath(movie.id, {
+                      title: movie.title_en,
+                      original_title: movie.original_title,
+                    }),
+                  )}
+                  className="text-small font-medium text-accent-strong"
+                >
+                  {t("similar.allLink")}
+                </Link>
+              )}
             </section>
           )}
 

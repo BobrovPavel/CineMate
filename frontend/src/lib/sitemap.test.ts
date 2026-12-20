@@ -16,12 +16,16 @@ const DATE = new Date("2026-12-01T00:00:00.000Z");
 
 describe("sitemap part", () => {
   it("lists both versions of a page with hreflang", () => {
-    const xml = renderSitemapPart(ORIGIN, [{ path: "/movies/5", lastmod: DATE }]);
+    const xml = renderSitemapPart(ORIGIN, [
+      { path: "/movies/5", lastmod: DATE },
+    ]);
     expect(xml).toContain("<loc>https://site.test/movies/5</loc>");
     expect(xml).toContain("<loc>https://site.test/ru/movies/5</loc>");
     expect(xml).toContain('hreflang="en" href="https://site.test/movies/5"');
     expect(xml).toContain('hreflang="ru" href="https://site.test/ru/movies/5"');
-    expect(xml).toContain('hreflang="x-default" href="https://site.test/movies/5"');
+    expect(xml).toContain(
+      'hreflang="x-default" href="https://site.test/movies/5"',
+    );
     expect(xml).toContain("<lastmod>2026-12-01T00:00:00.000Z</lastmod>");
     expect(xml.match(/<url>/g)).toHaveLength(2);
   });
@@ -29,14 +33,18 @@ describe("sitemap part", () => {
   it("starts with the XML declaration and the namespaces", () => {
     const xml = renderSitemapPart(ORIGIN, [{ path: "/" }]);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
-    expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
+    expect(xml).toContain(
+      'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+    );
     expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
     expect(xml).toContain("<loc>https://site.test/ru</loc>");
     expect(xml).not.toContain("<lastmod>");
   });
 
   it("escapes special characters", () => {
-    expect(escapeXml(`a&b<c>"d"'e'`)).toBe("a&amp;b&lt;c&gt;&quot;d&quot;&apos;e&apos;");
+    expect(escapeXml(`a&b<c>"d"'e'`)).toBe(
+      "a&amp;b&lt;c&gt;&quot;d&quot;&apos;e&apos;",
+    );
   });
 });
 
@@ -45,7 +53,11 @@ describe("splitting", () => {
     expect(ENTRIES_PER_PART * 2).toBeLessThanOrEqual(MAX_URLS_PER_SITEMAP);
     const items = Array.from({ length: ENTRIES_PER_PART * 2 + 1 }, (_, i) => i);
     const parts = splitParts(items);
-    expect(parts.map((p) => p.length)).toEqual([ENTRIES_PER_PART, ENTRIES_PER_PART, 1]);
+    expect(parts.map((p) => p.length)).toEqual([
+      ENTRIES_PER_PART,
+      ENTRIES_PER_PART,
+      1,
+    ]);
   });
 
   it("has one empty part for no pages", () => {
@@ -54,21 +66,26 @@ describe("splitting", () => {
 
   it("the index links each part with its newest lastmod", () => {
     const xml = renderSitemapIndex(ORIGIN, [
-      [{ path: "/a", lastmod: new Date("2026-01-01") }, { path: "/b", lastmod: DATE }],
+      [
+        { path: "/a", lastmod: new Date("2026-01-01") },
+        { path: "/b", lastmod: DATE },
+      ],
       [{ path: "/c" }],
     ]);
     expect(xml).toContain("<sitemapindex");
     expect(xml).toContain(
       "<sitemap><loc>https://site.test/sitemaps/1.xml</loc><lastmod>2026-12-01T00:00:00.000Z</lastmod></sitemap>",
     );
-    expect(xml).toContain("<sitemap><loc>https://site.test/sitemaps/2.xml</loc></sitemap>");
+    expect(xml).toContain(
+      "<sitemap><loc>https://site.test/sitemaps/2.xml</loc></sitemap>",
+    );
   });
 });
 
 describe("sources", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("the registry holds the home and privacy pages, the public movies and the catalogue", async () => {
+  it("the registry holds the home and privacy pages, the public movies, their similar pages and the catalogue", async () => {
     const facets = {
       min_indexable: 20,
       genres: [{ id: 35, name_en: "Comedy", name_ru: "комедия", count: 30 }],
@@ -82,10 +99,29 @@ describe("sources", () => {
       vi.fn(async (url: string) =>
         String(url).includes("/catalog/facets")
           ? Response.json(facets)
-          : Response.json([
-              { id: 7, title: "Interstellar", original_title: null, lastmod: "2026-12-01T00:00:00Z" },
-              { id: 8, title: "千と千尋", original_title: "Spirited Away", lastmod: null },
-            ]),
+          : String(url).includes("/sitemap/similar")
+            ? Response.json([
+                {
+                  id: 7,
+                  title: "Interstellar",
+                  original_title: null,
+                  lastmod: null,
+                },
+              ])
+            : Response.json([
+                {
+                  id: 7,
+                  title: "Interstellar",
+                  original_title: null,
+                  lastmod: "2026-12-01T00:00:00Z",
+                },
+                {
+                  id: 8,
+                  title: "千と千尋",
+                  original_title: "Spirited Away",
+                  lastmod: null,
+                },
+              ]),
       ),
     );
     const entries = await collectEntries(sitemapSources);
@@ -94,6 +130,7 @@ describe("sources", () => {
       "/privacy",
       "/movies/7-interstellar",
       "/movies/8-spirited-away",
+      "/movies/7-interstellar/similar",
       "/movies",
       "/movies/genre/comedy",
       "/movies/year/2020",
@@ -104,7 +141,10 @@ describe("sources", () => {
 
   it("a failing API leaves the fixed pages", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("down")));
-    expect((await collectEntries(sitemapSources)).map((e) => e.path)).toEqual(["/", "/privacy"]);
+    expect((await collectEntries(sitemapSources)).map((e) => e.path)).toEqual([
+      "/",
+      "/privacy",
+    ]);
   });
 
   it("merges sources and drops repeated paths", async () => {

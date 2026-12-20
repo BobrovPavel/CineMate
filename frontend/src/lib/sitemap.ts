@@ -2,7 +2,8 @@ import { DEFAULT_LANG, localePath } from "./langPath";
 import { LANGUAGES } from "./locale";
 import { moviePath } from "./movieSlug";
 import { catalogSitemapPaths } from "./catalog";
-import { fetchSitemapFacets, fetchSitemapMovies } from "./serverFetch";
+import { similarPath } from "./similarPage";
+import { fetchSitemapFacets, fetchSitemapMovies, fetchSitemapSimilar } from "./serverFetch";
 
 /** The protocol allows 50 000 addresses in one file. */
 export const MAX_URLS_PER_SITEMAP = 50_000;
@@ -28,6 +29,13 @@ const movieSource: SitemapSource = async () =>
     ...(m.lastmod ? { lastmod: new Date(m.lastmod) } : {}),
   }));
 
+/** The «Movies like X» pages: only movies with enough data (the same rule as the page's 404). */
+const similarSource: SitemapSource = async () =>
+  (await fetchSitemapSimilar()).map((m) => ({
+    path: similarPath(m.id, m),
+    ...(m.lastmod ? { lastmod: new Date(m.lastmod) } : {}),
+  }));
+
 /** The indexable catalogue pages (the same rule as the pages' own `index`, see `catalog.ts`). */
 const catalogSource: SitemapSource = async () => {
   const facets = await fetchSitemapFacets();
@@ -38,7 +46,7 @@ const catalogSource: SitemapSource = async () => {
  * Where the addresses come from. Movie and catalogue pages add their own source:
  * `sitemapSources.push(async () => [...])` (a function returning `{ path, lastmod }` entries).
  */
-export const sitemapSources: SitemapSource[] = [homeSource, movieSource, catalogSource];
+export const sitemapSources: SitemapSource[] = [homeSource, movieSource, similarSource, catalogSource];
 
 export async function collectEntries(
   sources: readonly SitemapSource[] = sitemapSources,

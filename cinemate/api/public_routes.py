@@ -24,6 +24,8 @@ from cinemate.api.schemas import (
     PublicMovieOut,
     PublicNamesOut,
     PublicPerson,
+    PublicSimilarItem,
+    PublicSimilarPageOut,
     PublicSitemapItem,
     RatingSourceOut,
     SimilarMovieOut,
@@ -42,6 +44,12 @@ from cinemate.services.browse import (
 from cinemate.services.public_movies import is_public, public_limit, public_movies
 from cinemate.services.ratings import card_ratings, cinemate_rating, movie_ratings
 from cinemate.services.similar import SimilarCache
+from cinemate.services.similar_pages import (
+    has_similar_page,
+    similar_min_items,
+    similar_page_movies,
+    similar_pages_limit,
+)
 from cinemate.services.users import pool_for_language
 
 router = APIRouter(prefix="/api/public")
@@ -116,6 +124,7 @@ def public_movie(
         ),
         wikidata_id=wikidata,
         updated_at=movie.details_fetched_at or movie.tmdb_fetched_at,
+        similar_page=has_similar_page(session, store, cache, movie),
         similar_liked_by=similar.liked_by,
         similar=[
             SimilarMovieOut(
@@ -130,6 +139,68 @@ def public_movie(
             for i in similar.items
             if i.movie_id in by_id
         ],
+    )
+
+
+@router.get("/movies/{movie_id}/similar-page", response_model=PublicSimilarPageOut)
+def public_similar_page(
+    request: Request,
+    movie_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+    cache: Annotated[SimilarCache, Depends(get_similar_cache)],
+    lang: Literal["en", "ru"] | None = None,
+) -> PublicSimilarPageOut:
+    """Data of the «Movies like X» page: 10–20 movies liked by the viewers who liked X, with the
+    share of them. ``404`` when the movie has no such page (unknown, outside the set of pages or
+    with too little data). The Kinopoisk rating is returned only for ``ru``."""
+    movie = session.get(Movie, movie_id)
+    if movie is None or not has_similar_page(session, store, cache, movie):
+        raise HTTPException(status_code=404, detail="page not found")
+    language = lang or language_from_request(request)
+    similar = cache.get(store, pool_for_language(language), movie.id)
+    by_id = {
+        m.id: m
+        for m in session.scalars(
+            select(Movie).where(Movie.id.in_([i.movie_id for i in similar.items]))
+        )
+    }
+    found = [i for i in similar.items if i.movie_id in by_id]
+    ratings = card_ratings(session, [by_id[i.movie_id] for i in found], language)
+    items = []
+    for i in found:
+        other = by_id[i.movie_id]
+        items.append(
+            PublicSimilarItem(
+                id=other.id,
+                type="tv" if other.tmdb_type == "tv" else "movie",
+                title=_titles(other, language)[0],
+                title_en=other.title,
+                original_title=other.original_title,
+                year=other.year,
+                poster_path=other.poster_path,
+                percent=round(i.share * 100),
+                viewers=i.support,
+                ratings=[
+                    RatingSourceOut(**vars(r))
+                    for r in ratings.get(other.id, [])
+                    if r.source != "kinopoisk" or language == "ru"
+                ],
+                similar_page=has_similar_page(session, store, cache, other),
+            )
+        )
+    if len(items) < similar_min_items():
+        raise HTTPException(status_code=404, detail="page not found")
+    return PublicSimilarPageOut(
+        id=movie.id,
+        lang=language,  # type: ignore[arg-type]
+        type="tv" if movie.tmdb_type == "tv" else "movie",
+        title=_titles(movie, language)[0],
+        title_en=movie.title,
+        original_title=movie.original_title,
+        year=movie.year,
+        liked_by=similar.liked_by,
+        items=items,
     )
 
 
@@ -165,6 +236,36 @@ def sitemap_movies(
         )
         for m in public_movies(session, min(public_limit(), limit))
     ]
+
+
+SITEMAP_SIMILAR_TTL_SECONDS = 600
+
+
+@router.get("/sitemap/similar", response_model=list[PublicSitemapItem])
+def sitemap_similar(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+    cache: Annotated[SimilarCache, Depends(get_similar_cache)],
+) -> list[PublicSitemapItem]:
+    """Movies that have a «Movies like X» page (most popular first), for the sitemap. Cached
+    briefly: it asks the similar-taste data for every candidate."""
+    key = (public_limit(), similar_pages_limit(), similar_min_items())
+    cached = getattr(request.app.state, "sitemap_similar", None)
+    now = time.monotonic()
+    if cached and cached[0] == key and now - cached[1] < SITEMAP_SIMILAR_TTL_SECONDS:
+        return cached[2]
+    out = [
+        PublicSitemapItem(
+            id=m.id,
+            title=m.title,
+            original_title=m.original_title,
+            lastmod=m.details_fetched_at or m.tmdb_fetched_at,
+        )
+        for m in similar_page_movies(session, store, cache)
+    ]
+    request.app.state.sitemap_similar = (key, now, out)
+    return out
 
 
 FACETS_TTL_SECONDS = 600
