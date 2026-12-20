@@ -277,7 +277,7 @@ body {
   с упором на кириллицу и хорошо читается мелким кеглем.
 
 Подключение — через `next/font/local`: вариативные файлы `woff2` (наборы `latin` и `cyrillic`,
-по одному файлу на набор), `display: "swap"`, подбор запасного шрифта (`adjustFontFallback`).
+по одному файлу на набор; `cyrillic-ext` и другие наборы не подключены), `display: "swap"`. Подбор запасного шрифта (`adjustFontFallback`) выключен: у него нет `unicode-range`, и он перекрыл бы кириллицу. Наборы разнесены по экземплярам, потому что `next/font/local` задаёт `unicode-range` на весь экземпляр; `globals.css` склеивает их в `--font-unbounded` и `--font-onest`.
 Файлы лежат в репозитории, в `frontend/src/fonts/`, рядом — лицензии (`OFL-Unbounded.txt`,
 `OFL-Onest.txt`). Взяты из Google Fonts (Unbounded v12, Onest v11); обновлять шрифт — заменой
 файлов. Сборка не ходит в сеть за шрифтами, во время работы сайта запросов к Google нет (это

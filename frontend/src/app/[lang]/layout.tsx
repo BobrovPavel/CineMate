@@ -20,7 +20,7 @@ import "../globals.css";
 // never goes to the network. `next/font/local` sets `unicode-range` per instance, so each subset is
 // its own instance (values must be literals); globals.css joins them into `--font-unbounded` and `--font-onest`.
 // Headings only: not preloaded, so the fonts do not compete with the CSS and scripts for the
-// first bytes; the fallback is size-adjusted, so the swap does not shift the layout.
+// first bytes. No size-adjusted fallback: it has no unicode-range and would cover Cyrillic.
 const unboundedLatin = localFont({
   src: "../../fonts/Unbounded-latin.woff2",
   weight: "200 900",
@@ -34,7 +34,7 @@ const unboundedLatin = localFont({
   ],
   preload: false,
   display: "swap",
-  adjustFontFallback: "Arial",
+  adjustFontFallback: false,
   variable: "--font-unbounded-latin",
 });
 const unboundedCyrillic = localFont({
@@ -64,7 +64,7 @@ const onestLatin = localFont({
     },
   ],
   display: "swap",
-  adjustFontFallback: "Arial",
+  adjustFontFallback: false,
   variable: "--font-onest-latin",
 });
 const onestCyrillic = localFont({
@@ -82,10 +82,7 @@ const onestCyrillic = localFont({
   variable: "--font-onest-cyrillic",
 });
 
-type LayoutProps = {
-  children: React.ReactNode;
-  params: Promise<{ lang: string }>;
-};
+type LayoutProps = { children: React.ReactNode; params: Promise<{ lang: string }> };
 
 /** No page is built ahead (the API may not be up at build time): each public page is rendered on
  *  its first request and then served from the cache (ISR). Unknown languages are a 404. */
@@ -97,9 +94,7 @@ export const dynamicParams = true;
 
 /** Same for every visitor of a language, so the cached HTML of any page can use it. Per-page
  *  parts (`hreflang`, `noindex`) come from the pages themselves. */
-export async function generateMetadata({
-  params,
-}: Pick<LayoutProps, "params">): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<LayoutProps, "params">): Promise<Metadata> {
   const { lang } = await params;
   return buildBaseMetadata(isLang(lang) ? lang : "en");
 }
@@ -111,10 +106,7 @@ export async function generateViewport(): Promise<Viewport> {
 
 /** Nothing here reads cookies or headers: the HTML must be identical for every visitor so it can be
  *  cached. The theme, the "Russian version" banner and everything personal are set in the browser. */
-export default async function RootLayout({
-  children,
-  params,
-}: Readonly<LayoutProps>) {
+export default async function RootLayout({ children, params }: Readonly<LayoutProps>) {
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   const t = translate(lang);
@@ -173,10 +165,7 @@ export default async function RootLayout({
             .
           </p>
           <p className="mx-auto mt-2 max-w-2xl">
-            <Link
-              className="text-accent underline"
-              href={localePath(lang, "/privacy")}
-            >
+            <Link className="text-accent underline" href={localePath(lang, "/privacy")}>
               {t("footer.privacy")}
             </Link>
           </p>

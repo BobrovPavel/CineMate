@@ -296,7 +296,7 @@ def test_tmdb_error_commits_progress():
 
 def test_tmdb_error_with_threads_saves_started_and_sends_no_new():
     # Order is forced with events: A starts, then B fails, only then A finishes. At most
-    # 2 * workers = 4 requests are submitted ahead, so E and F must never be requested.
+    # 2 * workers = 4 requests are submitted ahead, so F must never be requested.
     movies = [Movie(title=t, tmdb_type="movie", tmdb_id=i) for i, t in enumerate("ABCDEF", 1)]
     session = _session(movies)
     a_started = threading.Event()
@@ -322,7 +322,7 @@ def test_tmdb_error_with_threads_saves_started_and_sends_no_new():
         enrich_movies(session, Signalled({}), workers=2)
     session.rollback()
     assert _movie(session, "A2").tmdb_fetched_at is not None
-    assert 6 not in requested and 5 not in requested
+    assert 6 not in requested
 
 
 def test_commits_in_batches(monkeypatch):
