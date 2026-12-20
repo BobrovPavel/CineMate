@@ -34,3 +34,13 @@ describe("buildSiteMetadata", () => {
     expect(buildSiteMetadata("en", "/").verification).toEqual({ google: "g-code" });
   });
 });
+
+describe("buildBaseMetadata", () => {
+  it("depends on the language only: no per-page parts", async () => {
+    const { buildBaseMetadata } = await import("./siteMetadata");
+    const meta = buildBaseMetadata("ru");
+    expect(meta.alternates).toBeUndefined();
+    expect(meta.robots).toBeUndefined();
+    expect(meta.title).toMatchObject({ template: "%s | CineMate" });
+  });
+});

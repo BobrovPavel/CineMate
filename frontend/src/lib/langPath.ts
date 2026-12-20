@@ -1,11 +1,13 @@
-import { FALLBACK_LANG, isLang, type Lang } from "./locale";
+import { isLang, type Lang } from "./locale";
 
 /**
  * Addresses of the two language versions: English lives at the root (`/`, `/movies/5`), every
  * other language under its code (`/ru`, `/ru/movies/5`). The language of the interface is taken
  * only from the address (DESIGN.md, "Языки и адреса").
  */
-export const DEFAULT_LANG: Lang = FALLBACK_LANG;
+// A literal, not `FALLBACK_LANG`: locale.ts and this file import each other, and reading a constant
+// of the other module while the modules load fails depending on the bundle order.
+export const DEFAULT_LANG: Lang = "en";
 
 /** Request headers set by the middleware for server components: language and language-free path. */
 export const LANG_HEADER = "x-lang";
