@@ -6,8 +6,10 @@ import {
   beforeSend,
   GOALS,
   isTrackedPath,
+  parseSiteConfig,
   trackGoal,
   trackGoalOnce,
+  trackGoalSoon,
 } from "./analytics";
 import { PRIVACY } from "./privacy";
 
@@ -68,6 +70,45 @@ describe("goals", () => {
     trackGoalOnce(GOALS.firstReaction, "en", storage, { umami: { track } });
     trackGoalOnce(GOALS.firstReaction, "en", storage, { umami: { track } });
     expect(track).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("parseSiteConfig / once-goal", () => {
+  it("reads the ID and treats anything else as off", () => {
+    expect(parseSiteConfig({ umamiWebsiteId: " abc " })).toBe("abc");
+    for (const bad of [null, {}, { umamiWebsiteId: null }, { umamiWebsiteId: "" }, "x", 5]) {
+      expect(parseSiteConfig(bad)).toBeUndefined();
+    }
+  });
+
+  it("does not use up the once-goal while the script is not loaded", () => {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+    };
+    trackGoalOnce(GOALS.firstReaction, "en", storage, {});
+    expect(data.size).toBe(0);
+    const track = vi.fn();
+    trackGoalOnce(GOALS.firstReaction, "en", storage, { umami: { track } });
+    expect(track).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("trackGoalSoon", () => {
+  it("retries until the tracker appears", () => {
+    vi.useFakeTimers();
+    const target: { umami?: { track: ReturnType<typeof vi.fn> } } = {};
+    const track = vi.fn();
+    trackGoalSoon(GOALS.onboardingStart, "ru", 10, 500, target);
+    vi.advanceTimersByTime(1000);
+    expect(track).not.toHaveBeenCalled();
+    target.umami = { track };
+    vi.advanceTimersByTime(500);
+    expect(track).toHaveBeenCalledWith("onboarding_start", { lang: "ru" });
+    vi.advanceTimersByTime(5000);
+    expect(track).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });
 

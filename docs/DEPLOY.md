@@ -677,7 +677,7 @@ $DC --profile tools run --rm app indexnow https://mycinemate.com/ https://mycine
    — **сразу смените пароль** (Profile → Password).
 4. Settings → Websites → Add website: имя `CineMate`, домен — ваш `<домен>`. Откройте сайт →
    Edit → скопируйте **Website ID**.
-5. Впишите его в `.env`: `UMAMI_WEBSITE_ID=<id>` и выполните `$DC up -d frontend`. Пока ID пуст,
+5. Впишите его в `.env`: `UMAMI_WEBSITE_ID=<id>` и выполните `$DC up -d frontend`. Страницы пересобирать не нужно: ID читается при открытии страницы. Пока ID пуст,
    скрипта на страницах нет. Он также не грузится на `/dev/`.
 
 **Проверка:** откройте `https://<домен>` и `https://<домен>/ru`, в панели в Realtime появятся оба

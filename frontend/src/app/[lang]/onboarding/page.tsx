@@ -31,7 +31,7 @@ import {
 } from "@/lib/deck";
 import { DeckSession } from "@/lib/deckSession";
 import { cx } from "@/lib/cx";
-import { GOALS, trackGoal } from "@/lib/analytics";
+import { GOALS, trackGoal, trackGoalSoon } from "@/lib/analytics";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import type { SendOptions } from "@/lib/reactionQueue";
 import { tmdbImage } from "@/lib/tmdbImage";
@@ -112,7 +112,7 @@ function Onboarding() {
         ),
       );
       setStatus("ready");
-      trackGoal(GOALS.onboardingStart, lang);
+      trackGoalSoon(GOALS.onboardingStart, lang);
     } catch {
       setStatus("error");
     }

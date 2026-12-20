@@ -956,3 +956,13 @@ def test_umami_variables_are_in_env_example():
     text = (ROOT / ".env.example").read_text()
     for name in ("UMAMI_DB_PASSWORD", "UMAMI_APP_SECRET", "UMAMI_WEBSITE_ID"):
         assert re.search(rf"^{name}=$", text, re.M)
+
+
+def test_caddy_sends_umami_paths_to_umami_before_the_frontend():
+    text = (ROOT / "deploy" / "Caddyfile").read_text()
+    matcher = re.search(r"@umami path ([^\n]+)", text)
+    assert matcher and set(matcher.group(1).split()) == {"/cm-a.js", "/cm-e"}
+    assert text.index("handle @umami") < text.index("reverse_proxy frontend:3000")
+    assert "reverse_proxy umami:3000" in text.split("handle @umami", 1)[1].split("}", 1)[0]
+    # the panel has its own host
+    assert re.search(r"^stats\.\{\$DOMAIN\} \{", text, re.M)

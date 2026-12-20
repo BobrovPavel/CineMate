@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Onest, Unbounded } from "next/font/google";
 import { Analytics } from "@/components/Analytics";
-import { analyticsWebsiteId } from "@/lib/analytics";
 import { NewYearProvider } from "@/components/NewYearProvider";
 import { Nav } from "@/components/Nav";
 import { SnowLayer } from "@/components/SnowLayer";
@@ -61,7 +60,6 @@ export default async function RootLayout({ children, params }: Readonly<LayoutPr
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   const t = translate(lang);
-  const websiteId = analyticsWebsiteId();
   return (
     <html
       lang={lang}
@@ -81,7 +79,7 @@ export default async function RootLayout({ children, params }: Readonly<LayoutPr
             <div className="relative flex-1">{children}</div>
           </NewYearProvider>
         </LocaleProvider>
-        {websiteId && <Analytics websiteId={websiteId} />}
+        <Analytics />
         <footer className="relative border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-small text-ink-3 md:pb-6">
           <p className="mx-auto max-w-2xl">
             {t("footer.data")}{" "}
