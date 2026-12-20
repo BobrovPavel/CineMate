@@ -31,7 +31,7 @@ import {
 } from "@/lib/deck";
 import { DeckSession } from "@/lib/deckSession";
 import { cx } from "@/lib/cx";
-import { useT } from "@/lib/LocaleProvider";
+import { useHref, useT } from "@/lib/LocaleProvider";
 import type { SendOptions } from "@/lib/reactionQueue";
 import { tmdbImage } from "@/lib/tmdbImage";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -65,6 +65,7 @@ export default function OnboardingPage() {
 function Onboarding() {
   const router = useRouter();
   const t = useT();
+  const toHref = useHref();
   const toast = useToast();
   const reducedMotion = useReducedMotion();
   const [status, setStatus] = useState<Status>("loading");
@@ -135,8 +136,8 @@ function Onboarding() {
     if (!session || session.leaving) return;
     await session.finish(LEAVE_WAIT_MS);
     markVisitShown();
-    router.push("/recommendations");
-  }, [session, router]);
+    router.push(toHref("/recommendations"));
+  }, [session, router, toHref]);
 
   const total = cards.length;
   const ready = status === "ready" && session !== null;
@@ -381,7 +382,7 @@ function Onboarding() {
           </>
         )}
         <Link
-          href="/import"
+          href={toHref("/import")}
           className="mt-auto self-center text-center text-small text-accent underline underline-offset-2"
         >
           {t("import.link")}

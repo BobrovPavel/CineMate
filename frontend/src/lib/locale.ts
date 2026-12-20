@@ -1,3 +1,6 @@
+import { apiFetch } from "./api";
+import { switchLangPath } from "./langPath";
+
 /** The one list of interface languages. To add one: an entry here and translations in i18n.ts. */
 export const LANGUAGES = [
   { code: "ru", label: "RU", name: "Русский", flag: "🇷🇺" },
@@ -20,43 +23,24 @@ export function isLang(value: string | null | undefined): value is Lang {
   return LANGUAGES.some((l) => l.code === value);
 }
 
-/** The most preferred tag of an Accept-Language header (lowercase), as in the API. */
-function preferredTag(header: string | null | undefined): string | null {
-  let best: string | null = null;
-  let bestQ = 0;
-  for (const part of (header ?? "").split(",")) {
-    const [rawLang, ...params] = part.split(";").map((p) => p.trim());
-    if (!rawLang) continue;
-    let q = 1;
-    for (const param of params) {
-      const [key, value = ""] = param.split("=");
-      if (key.trim().toLowerCase() === "q") {
-        const parsed = Number(value);
-        q = value.trim() !== "" && Number.isFinite(parsed) ? parsed : 0;
-      }
-    }
-    if (q > bestQ) {
-      best = rawLang.toLowerCase();
-      bestQ = q;
-    }
-  }
-  return best;
-}
-
-/** The one language rule: a valid cookie, else the browser's main language if listed, else en. */
-export function pickLanguage(
-  cookieLang: string | null | undefined,
-  acceptLanguage: string | null | undefined,
-): Lang {
-  if (isLang(cookieLang)) return cookieLang;
-  const primary = preferredTag(acceptLanguage)?.split("-")[0];
-  return isLang(primary) ? primary : FALLBACK_LANG;
-}
-
-/** Remember the choice for a year and reload so the server renders in the new language. */
-export function setLanguage(lang: Lang): void {
+/**
+ * An explicit choice (the switcher or the banner): remember it in the cookie, tell the API (until
+ * the onboarding is done it moves the recommendation pool too), then open the same page in the
+ * other version. Written, never deleted: otherwise the "ru pool" rule would send the visitor back.
+ */
+export async function setLanguage(lang: Lang): Promise<void> {
   document.cookie = `${LANG_COOKIE}=${lang}; path=/; max-age=${LANG_COOKIE_MAX_AGE}; SameSite=Lax`;
-  window.location.reload();
+  try {
+    await apiFetch("/api/session/language", {
+      method: "POST",
+      body: JSON.stringify({ lang }),
+      keepalive: true,
+    });
+  } catch {
+    // no session yet or the API is down: the language still changes
+  }
+  const { pathname, search, hash } = window.location;
+  window.location.assign(`${switchLangPath(pathname, lang)}${search}${hash}`);
 }
 
 export type Pool = "ru" | "world";

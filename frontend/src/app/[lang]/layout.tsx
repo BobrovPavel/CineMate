@@ -6,9 +6,14 @@ import { SnowLayer } from "@/components/SnowLayer";
 import { THEME_COLORS, siteUrl } from "@/lib/brand";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
-import { getServerLanguage } from "@/lib/serverLocale";
+import { getServerLanguage, getServerPath } from "@/lib/serverLocale";
+import { LangPrompt } from "@/components/LangPrompt";
+import { DEFAULT_LANG, localePath } from "@/lib/langPath";
+import { PROMPT_COOKIE, shouldShowRussianPrompt } from "@/lib/langRouting";
+import { LANG_COOKIE, LANGUAGES } from "@/lib/locale";
+import { cookies, headers } from "next/headers";
 import { getServerTheme } from "@/lib/serverTheme";
-import "./globals.css";
+import "../globals.css";
 
 const unbounded = Unbounded({
   subsets: ["latin", "cyrillic"],
@@ -21,12 +26,28 @@ const onest = Onest({
   variable: "--font-onest",
 });
 
+export function generateStaticParams() {
+  return LANGUAGES.map(({ code }) => ({ lang: code }));
+}
+
+export const dynamicParams = false;
+
+/** Every page names both versions and itself (`hreflang`, `x-default` is the English one). */
 export async function generateMetadata(): Promise<Metadata> {
-  const t = translate(await getServerLanguage());
+  const lang = await getServerLanguage();
+  const path = await getServerPath();
+  const t = translate(lang);
+  const languages: Record<string, string> = Object.fromEntries(
+    LANGUAGES.map(({ code }) => [code, localePath(code, path)]),
+  );
+  languages["x-default"] = localePath(DEFAULT_LANG, path);
+  // Login links hold a secret in the path: it must not appear in the page head.
+  const secret = path.startsWith("/login/");
   return {
     metadataBase: siteUrl(),
     title: t("meta.title"),
     description: t("meta.description"),
+    ...(secret ? {} : { alternates: { canonical: localePath(lang, path), languages } }),
   };
 }
 
@@ -40,14 +61,27 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [lang, theme] = await Promise.all([getServerLanguage(), getServerTheme()]);
+  const [lang, theme, cookieStore, headerStore] = await Promise.all([
+    getServerLanguage(),
+    getServerTheme(),
+    cookies(),
+    headers(),
+  ]);
   const t = translate(lang);
+  // Visible from the first paint: the server knows the cookies and the browser language.
+  const russianPrompt = shouldShowRussianPrompt({
+    pageLang: lang,
+    acceptLanguage: headerStore.get("accept-language"),
+    cookieLang: cookieStore.get(LANG_COOKIE)?.value,
+    promptCookie: cookieStore.get(PROMPT_COOKIE)?.value,
+  });
   return (
     <html lang={lang} data-theme={theme} className={`${unbounded.variable} ${onest.variable}`}>
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <LocaleProvider lang={lang}>
           <NewYearProvider>
             <SnowLayer />
+            {russianPrompt && <LangPrompt />}
             <Nav theme={theme} />
             <div className="relative flex-1">{children}</div>
           </NewYearProvider>

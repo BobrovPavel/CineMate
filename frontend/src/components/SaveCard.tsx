@@ -9,7 +9,7 @@ import { TelegramLogin } from "@/components/TelegramLogin";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { createProfileLink } from "@/lib/api";
-import { useT } from "@/lib/LocaleProvider";
+import { useLocale, useT } from "@/lib/LocaleProvider";
 import {
   isRedirectProvider,
   loginUrl,
@@ -35,6 +35,7 @@ export function SaveCard({
   onSignOut: () => void;
 }) {
   const t = useT();
+  const lang = useLocale();
   const toast = useToast();
   const [url, setUrl] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function SaveCard({
     setBusy(true);
     try {
       const { token } = await createProfileLink();
-      setUrl(loginUrl(window.location.origin, token));
+      setUrl(loginUrl(window.location.origin, token, lang));
       setCopied(false);
       onSaved();
     } catch {
@@ -144,7 +145,7 @@ export function SaveCard({
             {oauth.filter(isRedirectProvider).map((provider) => (
               <a
                 key={provider}
-                href={oauthStartUrl(provider)}
+                href={oauthStartUrl(provider, lang)}
                 className="press inline-flex h-11 items-center justify-center rounded-full border border-line-strong px-5 font-medium text-ink"
               >
                 {providerLabel(provider)}

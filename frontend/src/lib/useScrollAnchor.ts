@@ -1,5 +1,6 @@
 "use client";
 
+import { splitLangPath } from "./langPath";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 import {
@@ -55,7 +56,7 @@ export function useScrollAnchor(key: string, ready: boolean) {
       if (!link) return;
       const inCard = target?.closest?.(`[${ATTR}]`) != null;
       // Navigation links (the menu) are not a way back to a card.
-      if (!inCard && !(link.getAttribute("href") ?? "").startsWith("/movies/")) return;
+      if (!inCard && !splitLangPath(link.getAttribute("href") ?? "").path.startsWith("/movies/")) return;
       const el = target?.closest<HTMLElement>(`[${ATTR}]`);
       if (el) {
         const top = el.getBoundingClientRect().top;

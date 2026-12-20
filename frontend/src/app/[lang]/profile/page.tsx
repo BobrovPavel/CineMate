@@ -11,6 +11,7 @@ import { SaveCard } from "@/components/SaveCard";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { Poster } from "@/components/ui/Poster";
+import { PoolSettings } from "@/components/PoolSettings";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -27,7 +28,7 @@ import {
 import { cx } from "@/lib/cx";
 import { SECTION_ORDER } from "@/lib/excluded";
 import { LANGUAGES, setLanguage } from "@/lib/locale";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import {
   filterBySegment,
   initialSegment,
@@ -60,6 +61,7 @@ function Profile() {
   const router = useRouter();
   const lang = useLocale();
   const t = useT();
+  const toHref = useHref();
   const toast = useToast();
   const [status, setStatus] = useState<Status>("loading");
   const [items, setItems] = useState<ProfileItem[]>([]);
@@ -88,12 +90,12 @@ function Profile() {
       setStatus("ready");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
+        router.replace(toHref("/onboarding"));
         return;
       }
       setStatus("error");
     }
-  }, [router]);
+  }, [router, toHref]);
 
   // "/profile#save" (from the offer in the feed): the content loads later than the hash.
   useEffect(() => {
@@ -168,7 +170,7 @@ function Profile() {
     setRestarting(true);
     try {
       await resetSession();
-      router.push("/onboarding");
+      router.push(toHref("/onboarding"));
     } catch {
       toast.show({ message: t("profile.restartError") });
       setRestarting(false);
@@ -180,7 +182,7 @@ function Profile() {
     setSigningOut(true);
     try {
       await logout();
-      router.push("/onboarding");
+      router.push(toHref("/onboarding"));
     } catch {
       toast.show({ message: t("profile.signOutError") });
       setSigningOut(false);
@@ -245,7 +247,7 @@ function Profile() {
               title={t("profile.empty")}
               action={
                 <Link
-                  href="/onboarding"
+                  href={toHref("/onboarding")}
                   className="press inline-flex h-11 items-center rounded-full bg-accent-strong px-5 text-on-accent"
                 >
                   {t("profile.rate")}
@@ -270,7 +272,7 @@ function Profile() {
                       return (
                         <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
                           <Link
-                            href={`/movies/${item.movie_id}`}
+                            href={toHref(`/movies/${item.movie_id}`)}
                             aria-label={t("profile.itemLabelWant", { title: primary })}
                             className="press group relative block w-full rounded-md text-left"
                           >
@@ -304,7 +306,7 @@ function Profile() {
                     return (
                       <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
                         <Link
-                          href={`/movies/${item.movie_id}`}
+                          href={toHref(`/movies/${item.movie_id}`)}
                           aria-label={t("profile.itemLabel", { title: primary, value })}
                           className="press group relative block w-full rounded-md text-left"
                         >
@@ -348,7 +350,7 @@ function Profile() {
             <p className="text-ink-2">{t("import.profileText")}</p>
             <div>
               <Link
-                href="/import"
+                href={toHref("/import")}
                 className="press inline-flex h-11 items-center rounded-full bg-surface-3 px-5 text-ink"
               >
                 {t("import.profileAction")}
@@ -368,6 +370,7 @@ function Profile() {
                 }}
               />
             </div>
+            <PoolSettings />
             <div>
               <Button variant="danger" onClick={openRestart}>
                 {t("profile.restart")}

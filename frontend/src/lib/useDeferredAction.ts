@@ -1,12 +1,13 @@
 "use client";
 
+import { localePath } from "./langPath";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { useToast, type ToastLink } from "@/components/ui/Toast";
 import { ApiError } from "./api";
 import { DeferredActions, type DeferredSpec } from "./deferredAction";
-import { useT } from "./LocaleProvider";
+import { useLocale, useT } from "./LocaleProvider";
 
 export type DeferredRun = {
   /** The toast text ("Liked: «…»"). */
@@ -27,10 +28,13 @@ export function useDeferredAction() {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
+  const lang = useLocale();
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const tRef = useRef(t);
   tRef.current = t;
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const routerRef = useRef(router);
   routerRef.current = router;
   const errors = useRef(new WeakMap<DeferredSpec, string>());
@@ -38,7 +42,7 @@ export function useDeferredAction() {
   if (actions.current === null) {
     actions.current = new DeferredActions(({ spec, error, retry }) => {
       if (error instanceof ApiError && error.status === 401) {
-        routerRef.current.replace("/onboarding");
+        routerRef.current.replace(localePath(langRef.current, "/onboarding"));
         return;
       }
       toastRef.current.show({

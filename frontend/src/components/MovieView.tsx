@@ -21,7 +21,7 @@ import { ApiError, fetchMovie, TMDB_PROFILE_BASE, type MovieDetail } from "@/lib
 import { allExplanations, ratingSource } from "@/lib/feedCard";
 import { sendMovieRequest } from "@/lib/sendRequest";
 import { useDeferredAction } from "@/lib/useDeferredAction";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { backTarget, factRows, pillLabels } from "@/lib/movie";
 import {
   feedItemFor,
@@ -58,6 +58,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
   const router = useRouter();
   const lang = useLocale();
   const t = useT();
+  const toHref = useHref();
   const deferred = useDeferredAction();
   const [status, setStatus] = useState<Status>("loading");
   const [movie, setMovie] = useState<MovieDetail | null>(null);
@@ -82,7 +83,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
       .catch((e: unknown) => {
         if (cancelled) return;
         if (e instanceof ApiError && e.status === 401) {
-          router.replace("/onboarding");
+          router.replace(toHref("/onboarding"));
         } else {
           setStatus(e instanceof ApiError && e.status === 404 ? "notFound" : "error");
         }
@@ -90,7 +91,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
     return () => {
       cancelled = true;
     };
-  }, [movieId, attempt, router]);
+  }, [movieId, attempt, router, toHref]);
 
   // The title appears in the bar once the h1 has scrolled up under it.
   useEffect(() => {
@@ -117,7 +118,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
 
   const goBack = () => {
     if (backTarget(window.history.length) === "history") router.back();
-    else router.push("/recommendations");
+    else router.push(toHref("/recommendations"));
   };
 
   /** Any action: shown at once, with "Undo"; the request leaves when the toast closes. */
@@ -171,7 +172,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
             title={t("movie.notFound")}
             action={
               <Link
-                href="/recommendations"
+                href={toHref("/recommendations")}
                 className="press inline-flex h-11 items-center rounded-full bg-accent-strong px-5 text-on-accent"
               >
                 {t("movie.toFeed")}

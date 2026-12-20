@@ -35,7 +35,7 @@ import {
 } from "@/lib/search";
 import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 
 const ANCHOR_KEY = "search";
 const QUERY_KEY = "cinemate.search.query";
@@ -54,6 +54,7 @@ function Search() {
   const router = useRouter();
   const locale = useLocale();
   const t = useT();
+  const toHref = useHref();
   const toast = useToast();
   const deferred = useDeferredAction();
   const [query, setQuery] = useState("");
@@ -113,7 +114,7 @@ function Search() {
       } catch (e) {
         if (controller.signal.aborted) return;
         if (e instanceof ApiError && e.status === 401) {
-          router.replace("/onboarding");
+          router.replace(toHref("/onboarding"));
         } else if (e instanceof ApiError && e.status === 503) {
           setStatus("unavailable");
         } else {
@@ -125,7 +126,7 @@ function Search() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, router]);
+  }, [query, router, toHref]);
 
   function track(key: string, on: boolean) {
     setPending((s) => {
@@ -147,10 +148,10 @@ function Search() {
     try {
       const id = (await resolveMovie(item.tmdb_type, item.tmdb_id)).id;
       setResults((prev) => updateResult(prev, key, { movie_id: id }));
-      router.push(`/movies/${id}`);
+      router.push(toHref(`/movies/${id}`));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        router.replace("/onboarding");
+        router.replace(toHref("/onboarding"));
         return;
       }
       toast.show({ message: t("search.saveError") });
@@ -292,7 +293,7 @@ function Search() {
                       .filter(Boolean)
                       .join(" · ")}
                     ratings={item.ratings}
-                    href={item.movie_id === null ? "#" : `/movies/${item.movie_id}`}
+                    href={item.movie_id === null ? "#" : toHref(`/movies/${item.movie_id}`)}
                     onOpen={(e) => void open(e, item)}
                     value={item.user_value}
                     disabled={pending.has(key)}

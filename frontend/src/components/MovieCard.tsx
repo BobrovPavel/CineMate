@@ -12,7 +12,7 @@ import { BookmarkButton } from "@/components/ui/BookmarkButton";
 import type { FeedRating } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { ratingSource, type CardExplanation } from "@/lib/feedCard";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { Film, Heart, type LucideIcon } from "lucide-react";
 
 export type MovieCardVariant = "horizontal" | "vertical" | "responsive";
@@ -74,10 +74,11 @@ export function MovieCard({
   className,
 }: MovieCardProps) {
   const lang = useLocale();
+  const toHref = useHref();
   const horizontal = variant === "horizontal";
   const vertical = variant === "vertical";
   const aligned = variant === "responsive";
-  const href = `/movies/${id}`;
+  const href = toHref(`/movies/${id}`);
   return (
     <article
       aria-label={title}

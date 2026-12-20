@@ -34,14 +34,18 @@ from cinemate.services.users import get_device_session, get_user_by_token
 
 OAUTH_COOKIE = "cinemate_oauth"
 OAUTH_COOKIE_MAX_AGE = 600
+OAUTH_LANG_COOKIE = "cinemate_oauth_lang"
 
 router = APIRouter(prefix="/api/oauth")
 
 
-def _back(reason: str | None) -> RedirectResponse:
-    target = "/profile?oauth=ok" if reason is None else f"/profile?oauth_error={reason}"
-    response = RedirectResponse(target, status_code=302)
+def _back(request: Request, reason: str | None) -> RedirectResponse:
+    """Back to the profile page in the language the sign-in started on (Russian is under /ru)."""
+    prefix = "/ru" if request.cookies.get(OAUTH_LANG_COOKIE) == "ru" else ""
+    query = "oauth=ok" if reason is None else f"oauth_error={reason}"
+    response = RedirectResponse(f"{prefix}/profile?{query}", status_code=302)
     response.delete_cookie(OAUTH_COOKIE, path="/api/oauth")
+    response.delete_cookie(OAUTH_LANG_COOKIE, path="/api/oauth")
     return response
 
 
@@ -54,6 +58,7 @@ def oauth_start(
     provider: str,
     request: Request,
     session: Annotated[Session, Depends(get_db_session)],
+    lang: str = "",
 ) -> RedirectResponse:
     """Send the browser to the provider. ``404`` for a provider that is off or not for the pool."""
     settings = _settings(request)
@@ -64,10 +69,20 @@ def oauth_start(
     if user is not None and provider not in settings.enabled(user.pool):
         raise HTTPException(status_code=404, detail="unknown provider")
     if user is None:
-        return _back("session")
+        return _back(request, "session")
     started = start_auth(settings, provider)
     response = RedirectResponse(started.url, status_code=302)
     _set_state_cookie(request, response, provider, started.state, started.verifier)
+    if lang == "ru":
+        response.set_cookie(
+            OAUTH_LANG_COOKIE,
+            lang,
+            max_age=OAUTH_COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            path="/api/oauth",
+            secure=request.app.state.cookie_secure,
+        )
     return response
 
 
@@ -134,20 +149,20 @@ def oauth_callback(
         or not state
         or not hmac.compare_digest(parts[1], state)
     ):
-        response = _back("state")
+        response = _back(request, "state")
         del response.headers["set-cookie"]  # a stray request must not end a running login
         return response
     verifier = parts[2]
     if provider == TELEGRAM:
         return _telegram_callback(request, session, store, settings)
     if error:  # the person declined, or the provider refused
-        return _back("denied" if error == "access_denied" else "failed")
+        return _back(request, "denied" if error == "access_denied" else "failed")
     if not code:
-        return _back("failed")
+        return _back(request, "failed")
     token = session_token(request)
     user = get_user_by_token(session, token) if token else None
     if user is None:
-        return _back("session")
+        return _back(request, "session")
     if provider not in settings.enabled(user.pool):
         raise HTTPException(status_code=404, detail="unknown provider")
     http = request.app.state.oauth_http
@@ -156,10 +171,10 @@ def oauth_callback(
             settings, provider, code, verifier, http, state=state, device_id=device_id
         )
     except OAuthError:
-        return _back("failed")
+        return _back(request, "failed")
     device = get_device_session(session, token) if token else None
     sign_in_with_identity(session, device, user, provider, identifier, store)
-    return _back(None)
+    return _back(request, None)
 
 
 def _telegram_callback(
@@ -169,13 +184,13 @@ def _telegram_callback(
     token = session_token(request)
     user = get_user_by_token(session, token) if token else None
     if user is None:
-        return _back("session")
+        return _back(request, "session")
     if TELEGRAM not in settings.enabled(user.pool):
         raise HTTPException(status_code=404, detail="unknown provider")
     try:
         identifier = verify_telegram(settings, dict(request.query_params))
     except OAuthError:
-        return _back("failed")
+        return _back(request, "failed")
     device = get_device_session(session, token) if token else None
     sign_in_with_identity(session, device, user, TELEGRAM, identifier, store)
-    return _back(None)
+    return _back(request, None)

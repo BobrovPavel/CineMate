@@ -12,7 +12,7 @@ import {
   passkeyRegisterOptions,
   passkeyRegisterVerify,
 } from "@/lib/api";
-import { useT } from "@/lib/LocaleProvider";
+import { useHref, useT } from "@/lib/LocaleProvider";
 import {
   authenticationToJson,
   creationOptions,
@@ -26,6 +26,7 @@ import {
  * Adding one saves the profile; signing in switches this device to the passkey's profile. */
 export function PasskeyLogin({ saved, onSaved }: { saved: boolean; onSaved: () => void }) {
   const t = useT();
+  const toHref = useHref();
   const toast = useToast();
   const [supported, setSupported] = useState(false);
   const [busy, setBusy] = useState<"add" | "login" | null>(null);
@@ -63,7 +64,7 @@ export function PasskeyLogin({ saved, onSaved }: { saved: boolean; onSaved: () =
       if (!answer) return;
       await passkeyLoginVerify(authenticationToJson(answer as never));
       // A full load so that every cached count and list is read again for the new profile.
-      window.location.replace("/profile");
+      window.location.replace(toHref("/profile"));
     });
 
   if (!supported) return null;

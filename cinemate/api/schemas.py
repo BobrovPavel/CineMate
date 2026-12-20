@@ -18,6 +18,14 @@ class MeOut(BaseModel):
     saved: bool = False
 
 
+class PoolIn(BaseModel):
+    pool: Literal["ru", "world"]
+
+
+class LanguageIn(BaseModel):
+    lang: str = Field(min_length=2, max_length=8)
+
+
 class SavePromptIn(BaseModel):
     action: str
     reason: str

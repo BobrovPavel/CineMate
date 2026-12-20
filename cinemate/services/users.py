@@ -9,11 +9,19 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from cinemate.db.matrix_store import MatrixStore
-from cinemate.db.models import DEFAULT_POOL, DeviceSession, Movie, Rating, SeenMark, User
+from cinemate.db.models import (
+    DEFAULT_POOL,
+    POOLS,
+    DeviceSession,
+    Movie,
+    Rating,
+    SeenMark,
+    User,
+)
 
 SEEN_MARK_TYPES = ("not_seen", "watched", "not_interested")
 
@@ -89,6 +97,44 @@ def language_from_headers(cookie_lang: str | None, accept_language: str | None) 
         return cookie_lang
     primary = (_preferred_tag(accept_language) or "").split("-")[0]
     return primary if primary in LANGUAGES else FALLBACK_LANGUAGE
+
+
+# Below this many ratings (onboarding not done) a language switch also moves the user to the
+# matching recommendation pool; from this many on only an explicit choice in the profile does.
+POOL_FOLLOWS_LANGUAGE_BELOW = 5
+
+
+def set_pool(session: Session, user: User, pool: str, store: MatrixStore | None = None) -> bool:
+    """Move ``user`` to ``pool`` (``'ru'`` or ``'world'``); True if it changed.
+
+    Only flushes; the caller commits. If ``store`` is given, both pool caches are dropped.
+    """
+    if pool not in POOLS:
+        raise ValueError(f"unknown pool: {pool}")
+    if user.pool == pool:
+        return False
+    previous = user.pool
+    user.pool = pool
+    session.flush()
+    if store is not None:
+        store.invalidate(previous)
+        store.invalidate(pool)
+    return True
+
+
+def follow_language(
+    session: Session, user: User, lang: str, store: MatrixStore | None = None
+) -> bool:
+    """Move a user who has fewer than ``POOL_FOLLOWS_LANGUAGE_BELOW`` ratings to the pool of
+    ``lang``; later the language no longer changes the pool. True if the pool changed."""
+    if lang not in LANGUAGES:
+        raise ValueError(f"unknown language: {lang}")
+    rated = session.scalar(
+        select(func.count()).select_from(Rating).where(Rating.user_id == user.id)
+    )
+    if (rated or 0) >= POOL_FOLLOWS_LANGUAGE_BELOW:
+        return False
+    return set_pool(session, user, pool_for_language(lang), store)
 
 
 # ``last_seen_at`` is refreshed at most this often, so reads do not write on every request.

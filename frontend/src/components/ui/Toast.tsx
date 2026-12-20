@@ -1,5 +1,6 @@
 "use client";
 
+import { useHref } from "@/lib/LocaleProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -59,6 +60,7 @@ type Current = ToastOptions & { id: number };
 /** One toast at a time, 5 seconds, announced politely (DESIGN.md sections 11 and 14). */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const toHref = useHref();
   const [current, setCurrent] = useState<Current | null>(null);
   const currentRef = useRef<Current | null>(null);
   const nextId = useRef(1);
@@ -99,9 +101,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     async (link: ToastLink) => {
       close("link");
       const ok = await link.beforeNavigate?.();
-      if (ok !== false) router.push(link.href);
+      if (ok !== false) router.push(toHref(link.href));
     },
-    [close, router],
+    [close, router, toHref],
   );
 
   const renderMessage = (message: string, link: ToastLink) => {
@@ -110,7 +112,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <>
         {before}
         <Link
-          href={link.href}
+          href={toHref(link.href)}
           onClick={(event) => {
             if (!isPlainClick(event.nativeEvent)) return;
             event.preventDefault();

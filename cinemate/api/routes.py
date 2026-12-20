@@ -28,6 +28,7 @@ from cinemate.api.schemas import (
     ClearRatingIn,
     CollectionOut,
     ImportJobOut,
+    LanguageIn,
     LinkOut,
     LoginIn,
     MeOut,
@@ -36,6 +37,7 @@ from cinemate.api.schemas import (
     OkOut,
     OnboardingCard,
     PersonOut,
+    PoolIn,
     ProfileItem,
     ProfileOut,
     RatingIn,
@@ -113,10 +115,12 @@ from cinemate.services.users import (
     clear_rating_with_mark,
     create_device_session,
     create_session_user,
+    follow_language,
     get_device_session,
     get_ratings,
     get_user_by_token,
     pool_for_language,
+    set_pool,
     set_rating,
     set_seen_mark,
     tmdb_language_for,
@@ -265,6 +269,34 @@ def me(
         rated_count=len(get_ratings(session, user)),
         saved=is_saved(session, user),
     )
+
+
+@router.post("/pool", response_model=SessionOut)
+def choose_pool(
+    body: PoolIn,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+) -> SessionOut:
+    """The explicit choice of the recommendation base (profile settings), at any time."""
+    set_pool(session, user, body.pool, store)
+    return SessionOut(user_id=user.id, pool=user.pool)
+
+
+@router.post("/session/language", response_model=SessionOut)
+def switch_language(
+    body: LanguageIn,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+    store: Annotated[MatrixStore, Depends(get_matrix_store)],
+) -> SessionOut:
+    """The interface language was switched: until the onboarding is done (fewer than
+    ``POOL_FOLLOWS_LANGUAGE_BELOW`` ratings) the pool follows it, later it stays."""
+    try:
+        follow_language(session, user, body.lang, store)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return SessionOut(user_id=user.id, pool=user.pool)
 
 
 @router.post("/save-prompt", response_model=OkOut)

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 describe("страница рекомендаций", () => {
   const page = readFileSync(
-    join(__dirname, "../app/recommendations/page.tsx"),
+    join(__dirname, "../app/[lang]/recommendations/page.tsx"),
     "utf8",
   );
 

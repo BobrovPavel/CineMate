@@ -45,7 +45,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
 import { useDeferredAction } from "@/lib/useDeferredAction";
 import { cx } from "@/lib/cx";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { displayName, displayTitle } from "@/lib/titles";
 
@@ -314,6 +314,7 @@ function MovieList({
 }) {
   const locale = useLocale();
   const t = useT();
+  const toHref = useHref();
   if (!state || state.status === "loading") {
     return <p className="py-2 text-ink-2">{t("categories.moviesLoading")}</p>;
   }
@@ -338,7 +339,7 @@ function MovieList({
         return (
           <li key={m.movie_id} className="flex min-w-0 items-center gap-3">
             <Link
-              href={`/movies/${m.movie_id}`}
+              href={toHref(`/movies/${m.movie_id}`)}
               tabIndex={-1}
               aria-hidden="true"
               className="block w-10 shrink-0"
@@ -352,7 +353,7 @@ function MovieList({
             </Link>
             <div className="flex min-w-0 flex-1 flex-col">
               <Link
-                href={`/movies/${m.movie_id}`}
+                href={toHref(`/movies/${m.movie_id}`)}
                 className="font-semibold break-words text-ink"
               >
                 {primary}

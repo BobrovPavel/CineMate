@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 
 import type { MovieDetail } from "./api";
+import { LANG_HEADER } from "./langPath";
 import type { Showcase } from "./showcase";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
@@ -19,6 +20,8 @@ export async function fetchMovieOnServer(
   if (cookie) forwarded.set("cookie", cookie);
   const language = headerStore.get("accept-language");
   if (language) forwarded.set("accept-language", language);
+  const pageLang = headerStore.get(LANG_HEADER);
+  if (pageLang) forwarded.set("x-page-lang", pageLang);
   try {
     const response = await fetch(`${base}/api/movies/${id}`, {
       headers: forwarded,
@@ -41,6 +44,8 @@ export async function fetchShowcaseOnServer(): Promise<Showcase | null> {
   if (lang) forwarded.set("cookie", `${lang.name}=${lang.value}`);
   const language = headerStore.get("accept-language");
   if (language) forwarded.set("accept-language", language);
+  const pageLang = headerStore.get(LANG_HEADER);
+  if (pageLang) forwarded.set("x-page-lang", pageLang);
   try {
     const response = await fetch(`${base}/api/showcase`, {
       headers: forwarded,
