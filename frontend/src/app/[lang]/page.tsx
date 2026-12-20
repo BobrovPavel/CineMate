@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 
 import { HeroContent } from "@/components/home/HeroContent";
+import { HomeLanding } from "@/components/home/HomeLanding";
 import { HowItWorks } from "@/components/home/HowItWorks";
 import { PosterWall } from "@/components/home/PosterWall";
-import { translate } from "@/lib/i18n";
+import { siteUrl } from "@/lib/brand";
+import { homeMetadata } from "@/lib/homeSeo";
 import { fetchShowcaseOnServer } from "@/lib/serverApi";
 import { isLang } from "@/lib/locale";
-import { buildAlternates } from "@/lib/siteMetadata";
 import { wallPosters } from "@/lib/showcase";
 
 type Props = { params: Promise<{ lang: string }> };
@@ -17,13 +18,7 @@ export const revalidate = 600; // = HOME_REVALIDATE_SECONDS (route config must b
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang: raw } = await params;
   const lang = isLang(raw) ? raw : "en";
-  const t = translate(lang);
-  // The page shares a segment with the layout, so the layout's title template does not apply here.
-  return {
-    title: `${t("meta.homeTitle")} | CineMate`,
-    description: t("meta.description"),
-    alternates: buildAlternates(lang, "/"),
-  };
+  return homeMetadata(lang);
 }
 
 export default async function Home({ params }: Props) {
@@ -58,6 +53,7 @@ export default async function Home({ params }: Props) {
         />
       </section>
       <HowItWorks lang={lang} showcase={showcase} />
+      <HomeLanding lang={lang} showcase={showcase} origin={siteUrl().origin} />
     </main>
   );
 }

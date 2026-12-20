@@ -4,7 +4,9 @@ const ru = {
   "meta.title": "CineMate — что посмотреть сегодня",
   "meta.description":
     "Рекомендации фильмов по вашему вкусу: пара минут онбординга — и список с объяснением.",
-  "meta.homeTitle": "Что посмотреть сегодня",
+  "meta.homeTitle": "Что посмотреть сегодня? Подборка фильмов под ваш вкус",
+  "meta.homeDescription":
+    "Не знаете, что посмотреть сегодня? Оцените несколько фильмов, и мы покажем, что понравилось людям с вашим вкусом, с объяснением к каждому.",
   "notFound.title": "Такой страницы нет.",
   "notFound.home": "На главную",
 
@@ -22,7 +24,7 @@ const ru = {
   "footer.imdb":
     "Информация об оценках IMDb предоставлена IMDb (для личного и некоммерческого использования):",
 
-  "home.title": "Что посмотреть сегодня?",
+  "home.title": "Что посмотреть сегодня? Подборка от людей с вашим вкусом",
   "home.lead":
     "Оцените несколько фильмов — мы найдём людей с похожим вкусом и покажем, что им понравилось",
   "home.start": "Подобрать фильм",
@@ -40,6 +42,35 @@ const ru = {
   "home.exampleNote": "Пример: у каждого фильма в подборке своё объяснение.",
   "home.trust": "{ratings} оценок · {movies} фильмов",
   "home.wallLabel": "Постеры популярных фильмов",
+  "home.about.title": "Подборка под ваш вкус, а не общий топ",
+  "home.about.p1":
+    "Рейтинги и списки «лучших фильмов» одинаковы для всех: в них попадает то, что нравится большинству, а не лично вам. CineMate работает иначе. Вы оцениваете несколько знакомых фильмов, мы находим зрителей, чьи оценки совпали с вашими, и показываем то, что понравилось им, но чего вы ещё не видели. Это и есть подборка от людей с вашим вкусом.",
+  "home.about.p2":
+    "Онлайн-кинотеатры предлагают фильмы из своего каталога и подталкивают к тому, что нужно им. У CineMate нет каталога на продажу: список строится только по оценкам зрителей. К каждому фильму мы объясняем, почему он в подборке: сколько человек с похожим вкусом его полюбили и какие ваши любимые фильмы вас объединяют.",
+  "home.about.p3":
+    "Начать можно за пару минут. Мы показываем известные фильмы, вы отвечаете одним касанием: понравился, не понравился или не смотрел. Уже после десяти оценок появляется первая подборка, а чем больше вы оцените, тем точнее она станет. Регистрация не нужна: оценки сохраняются в браузере, а позже их можно привязать к аккаунту и открыть с другого устройства.",
+  "home.about.p4":
+    "Вот как выглядит объяснение на настоящей карточке: «12 человек с похожим вкусом поставили этому фильму лайк». Мы не прячем логику за словами «вам может понравиться»: вы видите, на чём основана рекомендация, и сами решаете, доверять ли ей. Если фильм не подошёл, отметьте это одним касанием, и подборка подстроится: похожих на него вариантов станет меньше, а то, что близко к вашим любимым, поднимется выше. Так подборка со временем всё лучше отвечает на вопрос, что посмотреть именно вам, а не всем сразу.",
+  "home.picks.title": "Что сейчас нравится зрителям CineMate",
+  "home.picks.note": "Популярные фильмы, которые зрители оценивают положительно.",
+  "home.picks.open": "Открыть страницу фильма",
+  "home.faq.title": "Частые вопросы",
+  "home.faq.q1": "Нужна ли регистрация?",
+  "home.faq.a1":
+    "Нет. Оценки сохраняются в анонимном профиле в вашем браузере. Войти в аккаунт можно позже, чтобы не потерять подборку и открыть её на другом устройстве.",
+  "home.faq.q2": "Сколько фильмов нужно оценить?",
+  "home.faq.a2":
+    "Для первой подборки хватает десяти оценок, это занимает пару минут. Чем больше фильмов вы оцените, тем точнее станут рекомендации.",
+  "home.faq.q3": "Откуда данные о фильмах и оценках?",
+  "home.faq.a3":
+    "Описания и постеры берутся из базы TMDB, рейтинги IMDb показываются на карточках фильмов. Сама подборка считается по оценкам зрителей CineMate.",
+  "home.faq.q4": "Чем это отличается от топа лучших фильмов?",
+  "home.faq.a4":
+    "Топ один для всех, а подборка CineMate строится под вас: по оценкам людей, чей вкус совпал с вашим, и с объяснением для каждого фильма.",
+  "home.faq.q5": "Можно ли перенести оценки из IMDb или Letterboxd?",
+  "home.faq.a5":
+    "Да. В профиле можно загрузить выгрузку оценок из IMDb или Letterboxd, и подборка станет точнее с первого раза.",
+  "home.cta.title": "Готовы выбрать фильм на вечер?",
 
   "ui.close": "Закрыть",
   "ui.clear": "Очистить",
@@ -374,7 +405,9 @@ const en: Record<MessageKey, string> = {
   "meta.title": "CineMate — what to watch today",
   "meta.description":
     "Movie recommendations for your taste: a couple of minutes of onboarding, then a list with explanations.",
-  "meta.homeTitle": "What to watch today",
+  "meta.homeTitle": "What to watch tonight? Movie picks for your taste",
+  "meta.homeDescription":
+    "Not sure what to watch tonight? Rate a few movies and see what people with your taste loved, with an explanation for every pick.",
   "notFound.title": "This page does not exist.",
   "notFound.home": "Back to the home page",
 
@@ -392,7 +425,7 @@ const en: Record<MessageKey, string> = {
   "footer.imdb":
     "IMDb ratings: information courtesy of IMDb, for personal and non-commercial use:",
 
-  "home.title": "What to watch today?",
+  "home.title": "What to watch tonight? Picks from people with your taste",
   "home.lead":
     "Rate a few movies — we'll find people with a similar taste and show what they liked",
   "home.start": "Find a movie",
@@ -410,6 +443,35 @@ const en: Record<MessageKey, string> = {
   "home.exampleNote": "An example: every movie in your picks has its own explanation.",
   "home.trust": "{ratings} ratings · {movies} movies",
   "home.wallLabel": "Posters of popular movies",
+  "home.about.title": "Picks for your taste, not a one-size-fits-all top list",
+  "home.about.p1":
+    "Rankings and lists of the best movies are the same for everyone: they hold what most people like, not what you like. CineMate works differently. You rate a few movies you know, we find viewers whose ratings matched yours, and we show what they enjoyed that you have not seen yet. That is a pick from people with your taste.",
+  "home.about.p2":
+    "Streaming services offer movies from their own catalogue and nudge you toward what they need you to watch. CineMate has no catalogue to sell: the list is built only from viewers' ratings. For every movie we explain why it is there: how many people with a similar taste loved it and which of your favourites you share with them.",
+  "home.about.p3":
+    "You can start in a couple of minutes. We show well-known movies and you answer with one tap: liked it, disliked it or have not seen it. After ten ratings the first picks appear, and the more you rate, the more accurate they get. No sign-up is needed: your ratings stay in the browser, and later you can link them to an account and open them on another device.",
+  "home.about.p4":
+    "Here is what an explanation looks like on a real card: \"12 people with a similar taste liked this movie\". We do not hide the logic behind \"you might like this\": you see what a recommendation is based on and decide for yourself whether to trust it. If a movie does not fit, mark it with one tap and the picks adjust: fewer movies like it, and more of what is close to your favourites. Over time the picks get better at answering what you in particular should watch, not what everyone should.",
+  "home.picks.title": "What CineMate viewers like right now",
+  "home.picks.note": "Popular movies that viewers rate positively.",
+  "home.picks.open": "Open the movie page",
+  "home.faq.title": "Frequently asked questions",
+  "home.faq.q1": "Do I need to sign up?",
+  "home.faq.a1":
+    "No. Your ratings are kept in an anonymous profile in your browser. You can sign in later to keep your picks and open them on another device.",
+  "home.faq.q2": "How many movies do I need to rate?",
+  "home.faq.a2":
+    "Ten ratings are enough for the first picks, and it takes a couple of minutes. The more movies you rate, the more accurate the recommendations become.",
+  "home.faq.q3": "Where does the data come from?",
+  "home.faq.a3":
+    "Descriptions and posters come from TMDB, and IMDb ratings are shown on movie cards. The picks themselves are calculated from CineMate viewers' ratings.",
+  "home.faq.q4": "How is this different from a top list of the best movies?",
+  "home.faq.a4":
+    "A top list is the same for everyone, while CineMate builds picks for you: from the ratings of people whose taste matches yours, with an explanation for every movie.",
+  "home.faq.q5": "Can I bring my ratings from IMDb or Letterboxd?",
+  "home.faq.a5":
+    "Yes. In your profile you can upload an export of your IMDb or Letterboxd ratings, and the picks will be more accurate from the start.",
+  "home.cta.title": "Ready to choose a movie for tonight?",
 
   "ui.close": "Close",
   "ui.clear": "Clear",
