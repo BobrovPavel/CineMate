@@ -65,6 +65,43 @@ services:
       YANDEX_VERIFICATION: ${YANDEX_VERIFICATION:-}
       BING_VERIFICATION: ${BING_VERIFICATION:-}
       INDEXNOW_KEY: ${INDEXNOW_KEY:-}
+      # Umami site ID (docs/DEPLOY.md, section 13); empty = no analytics script on the pages
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
+    logging: *default-logging
+
+  # Cookie-less analytics (docs/DEPLOY.md, section 13). The panel is at stats.$DOMAIN; the tracker
+  # script and the collect endpoint are served by Caddy on the main domain under the paths below.
+  # The multi-arch image (amd64 + arm64) comes from GHCR.
+  umami:
+    image: ghcr.io/umami-software/umami:postgresql-latest
+    restart: unless-stopped
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:?set UMAMI_DB_PASSWORD in .env}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:?set UMAMI_APP_SECRET in .env}
+      # Keep in step with deploy/Caddyfile and frontend/src/lib/analytics.ts
+      TRACKER_SCRIPT_NAME: cm-a.js
+      COLLECT_API_ENDPOINT: /cm-e
+      DISABLE_TELEMETRY: "1"
+    logging: *default-logging
+
+  # Own PostgreSQL for Umami, so statistics never touch the main database or its backups.
+  umami-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: umami
+      POSTGRES_DB: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:?set UMAMI_DB_PASSWORD in .env}
+    volumes:
+      - umami_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     logging: *default-logging
 
   app:
@@ -108,5 +145,6 @@ services:
     logging: *default-logging
 
 volumes:
+  umami_pgdata:
   caddy_data:
   caddy_config:

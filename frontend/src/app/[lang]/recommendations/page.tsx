@@ -38,6 +38,7 @@ import {
 import { plural } from "@/lib/i18n";
 import { clearAnchor } from "@/lib/scrollAnchor";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
+import { GOALS, trackGoalOnce } from "@/lib/analytics";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
@@ -274,6 +275,7 @@ function Feed() {
       const title = displayTitle(item.movie, locale).primary;
       const spec = specFor(reactionRequest(reaction, id, item.sessionId));
       queue.enqueue(spec);
+      trackGoalOnce(GOALS.firstReaction, locale);
       if (reaction === "like" || reaction === "dislike") {
         profile.current.rated += 1;
         savePromptRef.current.request({

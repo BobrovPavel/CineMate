@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Onest, Unbounded } from "next/font/google";
+import { Analytics } from "@/components/Analytics";
 import { NewYearProvider } from "@/components/NewYearProvider";
 import { Nav } from "@/components/Nav";
 import { SnowLayer } from "@/components/SnowLayer";
@@ -8,7 +9,9 @@ import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
 import { LangPromptGate } from "@/components/LangPromptGate";
 import { isLang } from "@/lib/locale";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { localePath } from "@/lib/langPath";
 import { buildBaseMetadata } from "@/lib/siteMetadata";
 import { DEFAULT_THEME, themeInitScript } from "@/lib/theme";
 import "../globals.css";
@@ -76,6 +79,7 @@ export default async function RootLayout({ children, params }: Readonly<LayoutPr
             <div className="relative flex-1">{children}</div>
           </NewYearProvider>
         </LocaleProvider>
+        <Analytics />
         <footer className="relative border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-small text-ink-3 md:pb-6">
           <p className="mx-auto max-w-2xl">
             {t("footer.data")}{" "}
@@ -109,6 +113,11 @@ export default async function RootLayout({ children, params }: Readonly<LayoutPr
               IMDb
             </a>
             .
+          </p>
+          <p className="mx-auto mt-2 max-w-2xl">
+            <Link className="text-accent underline" href={localePath(lang, "/privacy")}>
+              {t("footer.privacy")}
+            </Link>
           </p>
           <a
             className="mx-auto mt-3 block max-w-2xl"
