@@ -81,6 +81,22 @@ class ShowcaseOut(BaseModel):
     movies_count: int
 
 
+class SimilarMovieOut(BaseModel):
+    movie_id: int
+    title: str
+    title_ru: str | None
+    year: int | None
+    poster_path: str | None
+    percent: int  # «понравился N % тех, кому понравился X»
+    viewers: int  # сколько зрителей поставили лайк и X, и этому фильму
+
+
+class SimilarOut(BaseModel):
+    movie_id: int
+    liked_by: int
+    items: list[SimilarMovieOut]
+
+
 class OnboardingCard(BaseModel):
     movie_id: int
     title: str

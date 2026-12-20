@@ -69,6 +69,7 @@ from cinemate.evaluation.runner import (
     new_users_line,
     parse_seeds,
 )
+from cinemate.evaluation.similar import evaluate_similar, format_similar_table
 from cinemate.evaluation.summary import describe_ratings, format_summary
 from cinemate.evaluation.tune import format_tune_table, tune
 from cinemate.indexnow import IndexNowError, submit_urls
@@ -426,6 +427,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="item_based row: shrinkage lambda (default: %(default)s)",
     )
     _add_source_args(ev)
+    sim = sub.add_parser(
+        "evaluate-similar",
+        help="held-out check of the 'liked X, liked these too' lists against plain popular",
+    )
+    sim.add_argument(
+        "--data-dir",
+        type=Path,
+        default=DEFAULT_DATA_DIR,
+        help="where MovieLens is stored or downloaded to (default: %(default)s)",
+    )
+    sim.add_argument("--movies", type=int, default=50, help="most liked movies to check")
+    sim.add_argument("--top-n", type=int, default=10, help="list length (default: %(default)s)")
+    sim.add_argument("--min-support", type=int, default=5, help="common likes needed")
+    sim.add_argument(
+        "--pop-exponent", type=float, default=0.25, help="popularity exponent (0 = none, 1 = lift)"
+    )
+    sim.add_argument("--seed", type=int, default=0, help="train/test split seed")
+    _add_source_args(sim)
     tu = sub.add_parser("tune", help="grid search over K, LAMBDA, MIN_OVERLAP and POP_PENALTY")
     tu.add_argument(
         "--data-dir",
@@ -1571,6 +1590,29 @@ def _run_evaluate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_evaluate_similar(args: argparse.Namespace) -> int:
+    if args.movies < 1 or args.top_n < 1 or args.min_support < 1 or args.pop_exponent < 0:
+        print("cinemate evaluate-similar: error: invalid numeric option", file=sys.stderr)
+        return 2
+    source = _load_source(args, "evaluate-similar")
+    if source is None:
+        return 2
+    ratings, binarizer = source
+    train, test = split_ratings(ratings, seed=args.seed)
+    result = evaluate_similar(
+        train,
+        test,
+        binarizer,
+        n_movies=args.movies,
+        top_n=args.top_n,
+        min_support=args.min_support,
+        pop_exponent=args.pop_exponent,
+        variants=[(f"similar(a={a})", a) for a in (0.0, 0.25, 0.75, 1.0)],
+    )
+    print(format_similar_table(result))
+    return 0
+
+
 def _run_tune(args: argparse.Namespace) -> int:
     try:
         grid = {
@@ -1661,6 +1703,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_evaluate(args)
     if args.command == "tune":
         return _run_tune(args)
+    if args.command == "evaluate-similar":
+        return _run_evaluate_similar(args)
     if args.command == "import-movielens":
         return _run_import(args)
     if args.command == "import-ratings-csv":
