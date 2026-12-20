@@ -145,7 +145,7 @@ export function SaveCard({
             {oauth.filter(isRedirectProvider).map((provider) => (
               <a
                 key={provider}
-                href={oauthStartUrl(provider)}
+                href={oauthStartUrl(provider, lang)}
                 className="press inline-flex h-11 items-center justify-center rounded-full border border-line-strong px-5 font-medium text-ink"
               >
                 {providerLabel(provider)}

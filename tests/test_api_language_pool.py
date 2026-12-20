@@ -98,3 +98,17 @@ def test_explicit_pool_choice_validates_and_needs_session(client):
     assert client.post("/api/pool", json={"pool": "world"}).status_code == 401
     client.post("/api/session")
     assert client.post("/api/pool", json={"pool": "mars"}).status_code == 422
+
+
+def test_oauth_back_goes_to_russian_profile_for_ru_start():
+    from cinemate.api.oauth_routes import OAUTH_LANG_COOKIE, _back
+
+    class R:
+        def __init__(self, cookies):
+            self.cookies = cookies
+
+    assert _back(R({}), None).headers["location"] == "/profile?oauth=ok"
+    assert (
+        _back(R({OAUTH_LANG_COOKIE: "ru"}), "failed").headers["location"]
+        == "/ru/profile?oauth_error=failed"
+    )

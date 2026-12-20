@@ -130,8 +130,10 @@ export function oauthProviders(listed: string[] | undefined): OAuthProvider[] {
 }
 
 /** Full-page address that sends the browser to the provider. */
-export function oauthStartUrl(provider: OAuthProvider): string {
-  return `/api/oauth/${provider}/start`;
+export function oauthStartUrl(provider: OAuthProvider, lang: Lang = "en"): string {
+  const base = `/api/oauth/${provider}/start`;
+  // the language the sign-in started on: the API returns to /ru/profile for ru
+  return lang === "en" ? base : `${base}?lang=${lang}`;
 }
 
 export type OAuthNotice = { kind: "ok" } | { kind: "error"; reason: "denied" | "failed" };

@@ -41,11 +41,13 @@ export async function generateMetadata(): Promise<Metadata> {
     LANGUAGES.map(({ code }) => [code, localePath(code, path)]),
   );
   languages["x-default"] = localePath(DEFAULT_LANG, path);
+  // Login links hold a secret in the path: it must not appear in the page head.
+  const secret = path.startsWith("/login/");
   return {
     metadataBase: siteUrl(),
     title: t("meta.title"),
     description: t("meta.description"),
-    alternates: { canonical: localePath(lang, path), languages },
+    ...(secret ? {} : { alternates: { canonical: localePath(lang, path), languages } }),
   };
 }
 
