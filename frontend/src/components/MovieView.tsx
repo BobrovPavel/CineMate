@@ -254,7 +254,7 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
       <div className="mx-auto w-full max-w-300 px-4 md:px-6 xl:px-8">
         <div
           className={cx(
-            "sticky top-16 z-10 -mx-4 flex h-11 items-center gap-2 border-b px-4 md:-mx-6 md:px-6 xl:-mx-8 xl:px-8",
+            "ny-bar sticky top-16 z-10 -mx-4 flex h-11 items-center gap-2 border-b px-4 md:-mx-6 md:px-6 xl:-mx-8 xl:px-8",
             titleShown ? "glass" : "border-transparent",
           )}
         >

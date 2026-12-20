@@ -188,3 +188,17 @@ describe("snowLayerMode", () => {
     },
   );
 });
+
+describe("sticky bars in the new-year look", () => {
+  const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
+  it("полоса прилипает ниже гирлянды и стекло на всю ширину окна", () => {
+    expect(css).toContain('[data-newyear="on"] .ny-bar {\n  top: calc(4rem + 28px);');
+    expect(css).toContain("left: calc(50% - 50vw)");
+  });
+  it("полосы помечены ny-bar", () => {
+    const search = readFileSync(join(__dirname, "../app/[lang]/search/page.tsx"), "utf8");
+    const movie = readFileSync(join(__dirname, "../components/MovieView.tsx"), "utf8");
+    expect(search).toContain("ny-bar");
+    expect(movie).toContain("ny-bar");
+  });
+});
