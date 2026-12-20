@@ -11,6 +11,7 @@ import {
   formatRuntime,
   formatSeasons,
   nextScrollLeft,
+  scrollLeftToReveal,
   pillLabels,
   type FactsSource,
 } from "./movie";
@@ -217,5 +218,26 @@ describe("fadeEdges", () => {
       left: false,
       right: false,
     });
+  });
+});
+
+describe("scrollLeftToReveal", () => {
+  const row = { scrollLeft: 100, clientWidth: 300, scrollWidth: 1000 };
+
+  it("keeps the position when the item is already visible", () => {
+    expect(scrollLeftToReveal(row, { left: 150, right: 250 }, 24)).toBe(100);
+  });
+
+  it("scrolls right just enough to show an item past the right edge", () => {
+    expect(scrollLeftToReveal(row, { left: 380, right: 480 }, 24)).toBe(204);
+  });
+
+  it("scrolls left just enough to show an item before the left edge", () => {
+    expect(scrollLeftToReveal(row, { left: 60, right: 140 }, 24)).toBe(36);
+  });
+
+  it("stays within the scrollable range", () => {
+    expect(scrollLeftToReveal(row, { left: 10, right: 50 }, 24)).toBe(0);
+    expect(scrollLeftToReveal(row, { left: 900, right: 990 }, 24)).toBe(700);
   });
 });

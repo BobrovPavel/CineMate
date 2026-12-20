@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { cx } from "@/lib/cx";
-import { fadeEdges } from "@/lib/movie";
+import { fadeEdges, scrollLeftToReveal } from "@/lib/movie";
 
 export type Segment<V extends string> = { value: V; label: string };
 
@@ -47,10 +47,15 @@ export function SegmentedControl<V extends string>({
 
   const activeIndex = segments.findIndex((s) => s.value === value);
   useEffect(() => {
-    refs.current[activeIndex]?.scrollIntoView?.({
-      block: "nearest",
-      inline: "nearest",
-    });
+    // Scroll only the row itself: scrollIntoView would also scroll the page.
+    const row = rowRef.current;
+    const button = refs.current[activeIndex];
+    if (!row || !button) return;
+    const rowBox = row.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    const left = box.left - rowBox.left + row.scrollLeft;
+    const next = scrollLeftToReveal(row, { left, right: left + box.width }, 24);
+    if (next !== row.scrollLeft) row.scrollLeft = next;
   }, [activeIndex]);
 
   const edge = 24;
