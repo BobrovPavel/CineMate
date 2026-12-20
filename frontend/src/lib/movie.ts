@@ -138,6 +138,22 @@ export function nextScrollLeft(s: ScrollState, direction: -1 | 1): number {
   return Math.max(0, Math.min(target, Math.max(0, s.scrollWidth - s.clientWidth)));
 }
 
+/**
+ * The scrollLeft that brings an item (left/right edges in the row's scroll coordinates) fully
+ * into view with `margin` to spare, moving as little as possible. Unchanged when already visible.
+ */
+export function scrollLeftToReveal(
+  row: { scrollLeft: number; clientWidth: number; scrollWidth: number },
+  item: { left: number; right: number },
+  margin = 0,
+): number {
+  let target = row.scrollLeft;
+  if (item.left - margin < target) target = item.left - margin;
+  else if (item.right + margin > target + row.clientWidth)
+    target = item.right + margin - row.clientWidth;
+  return Math.max(0, Math.min(target, Math.max(0, row.scrollWidth - row.clientWidth)));
+}
+
 /** Where "Back" goes: the browser history when there is any, else the feed. */
 export function backTarget(historyLength: number): "history" | "feed" {
   return historyLength > 1 ? "history" : "feed";
