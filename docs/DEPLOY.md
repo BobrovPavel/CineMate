@@ -614,6 +614,50 @@ workflow краснеет: GitHub присылает письмо.
 - **Временно выключить автовыкладку**: Actions → Deploy → меню `···` → Disable workflow
   (включение там же). Ручной запуск тоже не работает, пока workflow выключен.
 
+## 12. Поисковики: robots.txt, карта сайта, подтверждение прав, IndexNow
+
+Сайт сам отдаёт `/robots.txt` (личные страницы и `/api/` закрыты в обеих языковых версиях,
+для Яндекса есть `Clean-param`), `/sitemap.xml` (индекс карт; части лежат в `/sitemaps/1.xml`,
+`/sitemaps/2.xml`, … по 50 тысяч адресов, у каждого адреса обе версии с `hreflang`) и ключ
+IndexNow. Личные страницы (лента, профиль, поиск, вход, онбординг) отдают метатег
+`noindex, nofollow`; несуществующие адреса отвечают кодом 404.
+
+Переменные в `.env` на сервере (пустая переменная — функции нет), после правки:
+`$DC up -d frontend`:
+
+| Переменная | Что делает |
+|---|---|
+| `NEXT_PUBLIC_SITE_URL` | адрес сайта в карте и `robots.txt`; пусто — `https://mycinemate.com` |
+| `GOOGLE_SITE_VERIFICATION` | метатег `google-site-verification` (значение `content`) |
+| `YANDEX_VERIFICATION` | метатег `yandex-verification` (значение `content`) |
+| `BING_VERIFICATION` | метатег `msvalidate.01` (значение `content`) |
+| `INDEXNOW_KEY` | ключ IndexNow: 8–128 латинских букв, цифр и дефисов; файл ключа отдаётся по `/indexnow/<ключ>.txt` |
+
+Ключ IndexNow придумайте сами, например `openssl rand -hex 16`.
+
+**Как подтвердить права и отправить карту сайта** (один раз, после выкладки):
+
+1. **Google Search Console** → Добавить ресурс → «Префикс в URL» → `https://mycinemate.com` →
+   способ «Тег HTML»: скопируйте значение `content` в `GOOGLE_SITE_VERIFICATION`, выложите,
+   нажмите «Подтвердить». Затем «Файлы Sitemap» → `sitemap.xml` → Отправить.
+2. **Яндекс Вебмастер** → Добавить сайт → «Метатег»: значение `content` — в
+   `YANDEX_VERIFICATION`. Затем «Индексирование» → «Файлы Sitemap» → добавить
+   `https://mycinemate.com/sitemap.xml`. Проверьте «Инструменты» → «Анализ robots.txt» и
+   «Проверка ответа сервера».
+3. **Bing Webmaster Tools** → Add a site → «HTML Meta Tag»: значение `content` — в
+   `BING_VERIFICATION`. Затем Sitemaps → Submit `https://mycinemate.com/sitemap.xml`.
+
+**IndexNow** (Яндекс и Bing) — сообщить об изменённых адресах вручную:
+
+```bash
+$DC --profile tools run --rm app indexnow https://mycinemate.com/ https://mycinemate.com/ru
+```
+
+Ключ берётся из `INDEXNOW_KEY`, адреса должны быть на сайте из `NEXT_PUBLIC_SITE_URL`
+(или `--site-url`). Ошибка `403` — ключ не совпадает с файлом `/indexnow/<ключ>.txt`: проверьте,
+что фронтенд перезапущен после правки `.env`. Автоматические вызовы при изменении страниц
+добавляют задачи самих страниц.
+
 ## Не входит сюда
 
 прокси и туннели Cloudflare, выгрузка копий во внешнее хранилище,

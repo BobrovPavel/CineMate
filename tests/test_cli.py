@@ -542,3 +542,23 @@ def test_metrics_prints_the_likes_only_value_and_the_watchlist_share(tmp_path, c
     assert "good session rate: 1.0000 (1/1 sessions)" in out
     assert "likes only (before the watchlist): 0.0000 (0/1)" in out
     assert "watchlist share of reactions: 1.0000" in out
+
+
+def test_indexnow_requires_key(monkeypatch, capsys):
+    monkeypatch.delenv("INDEXNOW_KEY", raising=False)
+    assert main(["indexnow", "https://mycinemate.com/"]) == 2
+    assert "INDEXNOW_KEY" in capsys.readouterr().err
+
+
+def test_indexnow_sends(monkeypatch, capsys):
+    sent = {}
+
+    def fake(urls, key, site):
+        sent.update(urls=urls, key=key, site=site)
+        return len(urls)
+
+    monkeypatch.setenv("INDEXNOW_KEY", "abcdef0123456789")
+    monkeypatch.setattr("cinemate.cli.submit_urls", fake)
+    assert main(["indexnow", "https://mycinemate.com/"]) == 0
+    assert sent["urls"] == ["https://mycinemate.com/"]
+    assert "sent 1" in capsys.readouterr().out

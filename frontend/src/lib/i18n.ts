@@ -4,6 +4,9 @@ const ru = {
   "meta.title": "CineMate — что посмотреть сегодня",
   "meta.description":
     "Рекомендации фильмов по вашему вкусу: пара минут онбординга — и список с объяснением.",
+  "meta.homeTitle": "Что посмотреть сегодня",
+  "notFound.title": "Такой страницы нет.",
+  "notFound.home": "На главную",
 
   "nav.label": "Основная навигация",
   "nav.recommendations": "Для вас",
@@ -362,6 +365,9 @@ const en: Record<MessageKey, string> = {
   "meta.title": "CineMate — what to watch today",
   "meta.description":
     "Movie recommendations for your taste: a couple of minutes of onboarding, then a list with explanations.",
+  "meta.homeTitle": "What to watch today",
+  "notFound.title": "This page does not exist.",
+  "notFound.home": "Back to the home page",
 
   "nav.label": "Main navigation",
   "nav.recommendations": "For you",

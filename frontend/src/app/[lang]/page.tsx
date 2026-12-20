@@ -1,9 +1,18 @@
+import type { Metadata } from "next";
+
 import { HeroContent } from "@/components/home/HeroContent";
 import { HowItWorks } from "@/components/home/HowItWorks";
 import { PosterWall } from "@/components/home/PosterWall";
+import { translate } from "@/lib/i18n";
 import { fetchShowcaseOnServer } from "@/lib/serverApi";
 import { getServerLanguage } from "@/lib/serverLocale";
 import { wallPosters } from "@/lib/showcase";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = translate(await getServerLanguage());
+  // The page shares a segment with the layout, so the layout's title template does not apply here.
+  return { title: `${t("meta.homeTitle")} | CineMate`, description: t("meta.description") };
+}
 
 export default async function Home() {
   const [lang, showcase] = await Promise.all([

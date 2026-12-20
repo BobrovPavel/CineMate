@@ -1,0 +1,90 @@
+import { DEFAULT_LANG, localePath } from "./langPath";
+import { LANGUAGES } from "./locale";
+
+/** The protocol allows 50 000 addresses in one file. */
+export const MAX_URLS_PER_SITEMAP = 50_000;
+/** Every entry is one page, written once per language version. */
+export const ENTRIES_PER_PART = Math.floor(MAX_URLS_PER_SITEMAP / LANGUAGES.length);
+
+/** A page by its language-free path (`/`, `/movies/5`); the versions are added here. */
+export type SitemapEntry = { path: string; lastmod?: Date };
+export type SitemapSource = () => Promise<SitemapEntry[]> | SitemapEntry[];
+
+const STARTED_AT = new Date();
+
+/** The home page changes with a release: the start of this server process is the best date. */
+const homeSource: SitemapSource = () => [{ path: "/", lastmod: STARTED_AT }];
+
+/**
+ * Where the addresses come from. Movie and catalogue pages add their own source:
+ * `sitemapSources.push(async () => [...])` (a function returning `{ path, lastmod }` entries).
+ */
+export const sitemapSources: SitemapSource[] = [homeSource];
+
+export async function collectEntries(
+  sources: readonly SitemapSource[] = sitemapSources,
+): Promise<SitemapEntry[]> {
+  const seen = new Set<string>();
+  const entries: SitemapEntry[] = [];
+  for (const source of sources) {
+    for (const entry of await source()) {
+      if (seen.has(entry.path)) continue;
+      seen.add(entry.path);
+      entries.push(entry);
+    }
+  }
+  return entries;
+}
+
+export function splitParts<T>(items: readonly T[], size = ENTRIES_PER_PART): T[][] {
+  const parts: T[][] = [];
+  for (let i = 0; i < items.length; i += size) parts.push(items.slice(i, i + size));
+  return parts.length > 0 ? parts : [[]];
+}
+
+export function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function latest(entries: readonly SitemapEntry[]): Date | undefined {
+  const times = entries.flatMap((e) => (e.lastmod ? [e.lastmod.getTime()] : []));
+  return times.length > 0 ? new Date(Math.max(...times)) : undefined;
+}
+
+const lastmodTag = (date: Date | undefined) =>
+  date ? `<lastmod>${date.toISOString()}</lastmod>` : "";
+
+/** `/sitemap.xml`: the list of parts, each with the date of its newest page. */
+export function renderSitemapIndex(origin: string, parts: readonly SitemapEntry[][]): string {
+  const items = parts
+    .map(
+      (part, i) =>
+        `<sitemap><loc>${escapeXml(`${origin}/sitemaps/${i + 1}.xml`)}</loc>${lastmodTag(latest(part))}</sitemap>`,
+    )
+    .join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items}</sitemapindex>\n`;
+}
+
+/** One part: a `<url>` per page and language, each naming all versions (`hreflang`). */
+export function renderSitemapPart(origin: string, entries: readonly SitemapEntry[]): string {
+  const abs = (code: (typeof LANGUAGES)[number]["code"], path: string) =>
+    escapeXml(`${origin}${localePath(code, path)}`);
+  const urls = entries.flatMap((entry) =>
+    LANGUAGES.map(({ code }) => {
+      const links = [
+        ...LANGUAGES.map(
+          ({ code: other }) =>
+            `<xhtml:link rel="alternate" hreflang="${other}" href="${abs(other, entry.path)}"/>`,
+        ),
+        `<xhtml:link rel="alternate" hreflang="x-default" href="${abs(DEFAULT_LANG, entry.path)}"/>`,
+      ].join("");
+      return `<url><loc>${abs(code, entry.path)}</loc>${lastmodTag(entry.lastmod)}${links}</url>`;
+    }),
+  ).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>\n`;
+}
