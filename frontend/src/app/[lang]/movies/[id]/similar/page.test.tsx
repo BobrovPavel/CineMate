@@ -49,6 +49,11 @@ describe("similar page route", () => {
     vi.unstubAllGlobals();
   });
 
+  it("an API failure throws, so no empty page is cached", async () => {
+    fetchSimilarPage.mockResolvedValue({ status: "error" });
+    await expect(SimilarPage({ params: params("5-x") })).rejects.toThrow();
+  });
+
   it("the head of a missing page is noindex", async () => {
     fetchSimilarPage.mockResolvedValue({ status: "missing" });
     expect((await generateMetadata({ params: params("5-x") })).robots).toEqual({

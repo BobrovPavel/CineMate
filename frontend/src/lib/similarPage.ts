@@ -21,7 +21,7 @@ export type PublicSimilarItem = {
   similar_page: boolean;
 };
 
-/** `GET /api/public/movies/{id}/similar?lang=`: nothing personal. */
+/** `GET /api/public/movies/{id}/similar-page?lang=`: nothing personal. */
 export type PublicSimilarPage = {
   id: number;
   lang: Lang;

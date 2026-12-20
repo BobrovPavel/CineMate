@@ -41,13 +41,8 @@ export default async function SimilarPage({ params }: Props) {
   const result = await fetchSimilarPage(id, lang);
   // No data (or not among the pages): a real 404, never cached as a page.
   if (result.status === "missing") notFound();
-  if (result.status === "error") {
-    return (
-      <main className="mx-auto w-full max-w-300 px-4 py-10">
-        <p className="text-body text-ink-2">{translate(lang)("similar.loadError")}</p>
-      </main>
-    );
-  }
+  // The API is down: fail (not cached) instead of caching an empty page for an hour.
+  if (result.status === "error") throw new Error("similar page data unavailable");
   const target = similarCanonicalRedirect(lang, segment, id, result.page);
   if (target) permanentRedirect(target);
   return <SimilarPageView page={result.page} lang={lang} origin={siteUrl().origin} />;
