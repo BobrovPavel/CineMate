@@ -370,12 +370,14 @@ body {
   --ink: #ffffff;
   --ink-2: #f6f9fd;
   --ink-3: #f0f5fb;
+  --ny-bar-bg: rgb(13 26 48 / 0.8);
 }
 
 [data-newyear="on"][data-theme="light"] {
   --ink: #0b1626;
   --ink-2: #14233a;
   --ink-3: #1d2f4a;
+  --ny-bar-bg: rgb(227 238 248 / 0.8);
 }
 
 [data-newyear="on"][data-theme="dark"] body {
@@ -421,22 +423,17 @@ body {
   left: calc(50% - 50vw);
   right: calc(50% - 50vw);
   border-bottom: 1px solid var(--line);
-  background: var(--ny-bar-bg);
-  backdrop-filter: blur(20px) saturate(1.4);
-}
+  background: var(--surface);
 
-@media (prefers-reduced-transparency: reduce) {
-  [data-newyear="on"] .ny-bar.glass::before {
+  @supports (backdrop-filter: blur(1px)) {
+    background: var(--ny-bar-bg);
+    backdrop-filter: blur(20px) saturate(1.4);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface);
     backdrop-filter: none;
   }
-}
-
-[data-newyear="on"][data-theme="dark"] {
-  --ny-bar-bg: rgb(13 26 48 / 0.8);
-}
-
-[data-newyear="on"][data-theme="light"] {
-  --ny-bar-bg: rgb(227 238 248 / 0.8);
 }
 
 /* Snow: a fixed layer that never takes events; only transform is animated. */
