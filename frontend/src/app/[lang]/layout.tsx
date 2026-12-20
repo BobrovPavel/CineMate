@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Onest, Unbounded } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics } from "@/components/Analytics";
 import { NewYearProvider } from "@/components/NewYearProvider";
 import { Nav } from "@/components/Nav";
@@ -16,20 +16,70 @@ import { buildBaseMetadata } from "@/lib/siteMetadata";
 import { DEFAULT_THEME, themeInitScript } from "@/lib/theme";
 import "../globals.css";
 
-// Variable fonts: one file per subset covers every weight (explicit weight lists make the Google
-// loader fetch many static files, and it fails on some responses).
-const unbounded = Unbounded({
-  subsets: ["latin", "cyrillic"],
-  // Headings only: not preloaded, so the fonts do not compete with the CSS and scripts for the
-  // first bytes; the fallback is size-adjusted, so the swap does not shift the layout.
+// Variable fonts (one file per subset covers every weight), stored in `src/fonts/` so the build
+// never goes to the network. `next/font/local` sets `unicode-range` per instance, so each subset is
+// its own instance (values must be literals); globals.css joins them into `--font-unbounded` and `--font-onest`.
+// Headings only: not preloaded, so the fonts do not compete with the CSS and scripts for the
+// first bytes. No size-adjusted fallback: it has no unicode-range and would cover Cyrillic.
+const unboundedLatin = localFont({
+  src: "../../fonts/Unbounded-latin.woff2",
+  weight: "200 900",
+  style: "normal",
+  declarations: [
+    {
+      prop: "unicode-range",
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
   preload: false,
   display: "swap",
-  variable: "--font-unbounded",
+  adjustFontFallback: false,
+  variable: "--font-unbounded-latin",
 });
-const onest = Onest({
-  subsets: ["latin", "cyrillic"],
+const unboundedCyrillic = localFont({
+  src: "../../fonts/Unbounded-cyrillic.woff2",
+  weight: "200 900",
+  style: "normal",
+  declarations: [
+    {
+      prop: "unicode-range",
+      value: "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116",
+    },
+  ],
+  preload: false,
   display: "swap",
-  variable: "--font-onest",
+  adjustFontFallback: false,
+  variable: "--font-unbounded-cyrillic",
+});
+const onestLatin = localFont({
+  src: "../../fonts/Onest-latin.woff2",
+  weight: "100 900",
+  style: "normal",
+  declarations: [
+    {
+      prop: "unicode-range",
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
+  display: "swap",
+  adjustFontFallback: false,
+  variable: "--font-onest-latin",
+});
+const onestCyrillic = localFont({
+  src: "../../fonts/Onest-cyrillic.woff2",
+  weight: "100 900",
+  style: "normal",
+  declarations: [
+    {
+      prop: "unicode-range",
+      value: "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116",
+    },
+  ],
+  display: "swap",
+  adjustFontFallback: false,
+  variable: "--font-onest-cyrillic",
 });
 
 type LayoutProps = { children: React.ReactNode; params: Promise<{ lang: string }> };
@@ -65,7 +115,7 @@ export default async function RootLayout({ children, params }: Readonly<LayoutPr
       lang={lang}
       data-theme={DEFAULT_THEME}
       suppressHydrationWarning
-      className={`${unbounded.variable} ${onest.variable}`}
+      className={`${unboundedLatin.variable} ${unboundedCyrillic.variable} ${onestLatin.variable} ${onestCyrillic.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />

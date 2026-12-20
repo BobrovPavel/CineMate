@@ -1,3 +1,4 @@
+import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -288,9 +289,40 @@ def test_tmdb_error_commits_progress():
             return _details(title="A2")
 
     with pytest.raises(TmdbError):
-        enrich_movies(session, Failing({}))
+        enrich_movies(session, Failing({}), workers=1)
     session.rollback()
     assert _movie(session, "A2").tmdb_fetched_at is not None
+
+
+def test_tmdb_error_with_threads_saves_started_and_sends_no_new():
+    # Order is forced with events: A starts, then B fails, only then A finishes. At most
+    # 2 * workers = 4 requests are submitted ahead, so F must never be requested.
+    movies = [Movie(title=t, tmdb_type="movie", tmdb_id=i) for i, t in enumerate("ABCDEF", 1)]
+    session = _session(movies)
+    a_started = threading.Event()
+    b_failed = threading.Event()
+    requested = []
+
+    class Signalled(FakeClient):
+        def fetch_details(self, tmdb_type, tmdb_id, extended=False):
+            requested.append(tmdb_id)
+            if tmdb_id == 1:
+                a_started.set()
+                assert b_failed.wait(5)
+                return _details(title="A2")
+            if tmdb_id == 2:
+                assert a_started.wait(5)
+                try:
+                    raise TmdbError("HTTP 500")
+                finally:
+                    b_failed.set()
+            return _details(title=f"late{tmdb_id}")
+
+    with pytest.raises(TmdbError):
+        enrich_movies(session, Signalled({}), workers=2)
+    session.rollback()
+    assert _movie(session, "A2").tmdb_fetched_at is not None
+    assert 6 not in requested
 
 
 def test_commits_in_batches(monkeypatch):

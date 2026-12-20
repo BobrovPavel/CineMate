@@ -122,6 +122,8 @@
   --color-image-shade: var(--image-shade);
   --color-scrim: var(--scrim);
 
+  --font-unbounded: var(--font-unbounded-latin), var(--font-unbounded-cyrillic);
+  --font-onest: var(--font-onest-latin), var(--font-onest-cyrillic);
   --font-display: var(--font-unbounded), system-ui, sans-serif;
   --font-sans: var(--font-onest), system-ui, sans-serif;
 
