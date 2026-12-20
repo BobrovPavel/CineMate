@@ -129,7 +129,7 @@ nano .env
 - `TMDB_API_KEY`;
 - `DOMAIN` — например, `example.com` (без `https://` и без `www`);
 - `ACME_EMAIL` — почта для уведомлений Let's Encrypt;
-- `UMAMI_DB_PASSWORD` и `UMAMI_APP_SECRET` — аналитика (раздел 13); без них `$DC up` не стартует;
+- `UMAMI_DB_PASSWORD` и `UMAMI_APP_SECRET` — аналитика (раздел 13), необязательно: без них Umami выключен;
 - по желанию `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` — тогда в командах ниже
   `-f ...` не нужны. Дальше в инструкции — полный вариант:
 
@@ -510,7 +510,7 @@ workflow краснеет: GitHub присылает письмо.
 одновременно: следующая ждёт до 1000 секунд, `DEPLOY_LOCK_WAIT`), проверяет команду (тег: `sha-` и 12
 шестнадцатеричных символов или `main`, и необязательное второе слово ровно `force`; всё остальное —
 отказ) и что коммит есть в `origin/main`, **выкладывает только вперёд** (см. ниже), ставит рабочую копию ровно на этот коммит (`.env`, `data/`, `backups/` не
-трогаются), скачивает образы, при новых миграциях сначала делает резервную копию, затем
+трогаются), проверяет настройки compose (`config -q`), скачивает образы, при новых миграциях сначала делает резервную копию, затем
 `migrate`, затем `up -d`, при изменении `deploy/Caddyfile` или `deploy/crontab` пересоздаёт
 `caddy` (файл смонтирован отдельно, `reload` не увидел бы новый) или перезапускает `scheduler`. Потом ждёт до 3 минут: `api` в статусе healthy,
 `https://ДОМЕН/api/health` и `https://ДОМЕН/` отвечают 200. Не дождался — откат на прошлый
@@ -599,6 +599,12 @@ workflow краснеет: GitHub присылает письмо.
   добавлен без принудительной команды `command="...deploy.sh",...`; проверьте также, что
   `DEPLOY_USER` — тот пользователь, у которого лежит эта строка, и что в `DEPLOY_SSH_KEY`
   закрытый ключ целиком, с строками `BEGIN`/`END`.
+- **«compose config is invalid (missing variable in .env?): …»** — `docker compose` не принял
+  настройки ещё до скачивания образов; сайт не тронут. После двоеточия — первая строка ошибки
+  compose, обычно с именем переменной (`required variable … is missing a value`). Допишите её в
+  `.env` на сервере (образец — `.env.example`) и перезапустите выкладку. Проверить вручную:
+  `$DC --profile tools config -q`. «image pull failed» теперь значит только настоящую ошибку
+  скачивания.
 - **`denied` при скачивании образов** — пакеты в GHCR приватные. Сделайте их публичными
   (профиль/организация → Packages → пакет → Package settings → Change visibility) или выполните
   на сервере `docker login ghcr.io`.
@@ -666,6 +672,13 @@ $DC --profile tools run --rm app indexnow https://mycinemate.com/ https://mycine
 (`/cm-a.js` и `/cm-e`, их отдаёт Caddy), поэтому всё работает из России и реже режется блокировщиками
 рекламы. Панель — на `stats.<домен>`. Образ `ghcr.io/umami-software/umami:postgresql-latest`
 собран и для `linux/arm64`; у Umami своя база (контейнер `umami-db`, том `umami_pgdata`).
+
+**Umami необязателен.** Пока `UMAMI_DB_PASSWORD` и `UMAMI_APP_SECRET` не заданы (обе), Umami
+выключен: контейнеры `umami` и `umami-db` не запускаются, Caddy не запрашивает сертификат для
+`stats.<домен>`, на страницах нет скрипта. Выкладка и команды `$DC …` работают как обычно.
+Когда обе заданы, `deploy/deploy.sh` сам включает профиль compose `analytics`. Вручную:
+`$DC --profile analytics up -d` (или `COMPOSE_PROFILES=analytics` в `.env`). Блок
+`stats.<домен>` лежит в `deploy/Caddyfile.stats` и подключается, только когда Umami включён. Если секреты заданы, а ручной `$DC up -d` идёт без `--profile analytics` (или `COMPOSE_PROFILES=analytics`), Caddy получит блок `stats.<домен>`, а Umami не запустится — всегда указывайте профиль.
 
 **Первый запуск** (владелец):
 

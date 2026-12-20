@@ -223,16 +223,16 @@ def test_backup_encryption_failure_fails_without_upload(tmp_path):
     assert len(list(backups.glob("cinemate-*.dump"))) == 1
 
 
-def _prod_compose_config(*args: str) -> str:
+def _prod_compose_config(*args: str, umami: bool = True) -> str:
     env = {
-        **os.environ,
+        **{k: v for k, v in os.environ.items() if not k.startswith("UMAMI_")},
         "POSTGRES_PASSWORD": "secret",
         "DOMAIN": "example.com",
         "ACME_EMAIL": "admin@example.com",
-        "UMAMI_DB_PASSWORD": "umami-db-secret",
-        "UMAMI_APP_SECRET": "umami-app-secret",
-        **{k: v for k, v in os.environ.items() if k.startswith("UMAMI_")},
     }
+    if umami:
+        env.update(UMAMI_DB_PASSWORD="umami-db-secret", UMAMI_APP_SECRET="umami-app-secret")
+        env.update({k: v for k, v in os.environ.items() if k.startswith("UMAMI_")})
     result = subprocess.run(
         [
             "docker",
@@ -243,6 +243,7 @@ def _prod_compose_config(*args: str) -> str:
             "docker-compose.prod.yml",
             "--profile",
             "tools",
+            *(["--profile", "analytics"] if umami else []),
             "config",
             *args,
         ],
@@ -266,6 +267,23 @@ def test_prod_compose_config_is_valid():
     config = _prod_compose_config()
     assert "scheduler:" in config
     assert "target: scheduler" in config
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_umami_is_optional_in_compose_config():
+    off = json.loads(_prod_compose_config("--format", "json", umami=False))["services"]
+    assert "umami" not in off and "umami-db" not in off
+    assert not off["caddy"]["environment"]["STATS_ON"]
+    on = json.loads(_prod_compose_config("--format", "json"))["services"]
+    assert "umami" in on and "umami-db" in on
+    assert on["caddy"]["environment"]["STATS_ON"] == "on"
+
+
+def test_caddy_stats_block_is_imported_only_when_enabled():
+    caddyfile = (ROOT / "deploy" / "Caddyfile").read_text()
+    assert "stats.{$DOMAIN}" not in caddyfile
+    assert "import /etc/caddy/stats-{$STATS_ON}.caddy*" in caddyfile
+    assert "stats.{$DOMAIN}" in (ROOT / "deploy" / "Caddyfile.stats").read_text()
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
@@ -375,6 +393,9 @@ class DeployEnv:
             "#!/usr/bin/env bash\n"
             'echo "$CINEMATE_TAG docker $*" >> "$FAKE_LOG"\n'
             'case "$*" in\n'
+            '  *" config -q"*) [ -n "${FAKE_CONFIG_FAIL:-}" ] && '
+            '{ echo "error while interpolating services.umami.environment.APP_SECRET: gone" >&2; '
+            'echo "second line" >&2; exit 1; };;\n'
             '  *" pull"*) [ -n "${FAKE_PULL_FAIL:-}" ] && exit 1;;\n'
             '  *"exec -T scheduler"*) [ -n "${FAKE_BACKUP_FAIL:-}" ] && exit 1;;\n'
             '  *" ps -q api"*) echo apiid;;\n'
@@ -550,6 +571,31 @@ def test_failed_pull_leaves_the_site_alone(deploy_env):
     assert not any("migrate" in c or " up -d" in c or "backup.sh" in c for c in env.calls())
     assert env.head() == env.old
     assert (env.state / "current").read_text().split()[0] == env.old_tag
+
+
+def test_invalid_compose_config_is_reported_before_pull(deploy_env):
+    env = deploy_env(new_migration=True)
+    result = env.run(env.new_tag, FAKE_CONFIG_FAIL="1")
+    assert result.returncode != 0
+    assert "compose config is invalid" in result.stderr
+    assert "error while interpolating services.umami.environment.APP_SECRET" in result.stderr
+    assert "second line" not in result.stderr
+    assert "image pull failed" not in result.stderr
+    assert not any(" pull" in c or " up -d" in c for c in env.calls())
+    assert env.head() == env.old
+
+
+def test_analytics_profile_only_with_both_umami_variables(deploy_env, monkeypatch):
+    monkeypatch.delenv("UMAMI_DB_PASSWORD", raising=False)
+    monkeypatch.delenv("UMAMI_APP_SECRET", raising=False)
+    env = deploy_env(new_migration=False)
+    assert env.run(env.new_tag).returncode == 0
+    assert not any("--profile analytics" in c for c in env.calls())
+    (env.work / ".env").write_text("DOMAIN=example.com\nUMAMI_DB_PASSWORD=a\nUMAMI_APP_SECRET=b\n")
+    env.set_live(env.old)
+    env.log.unlink()
+    assert env.run(env.new_tag).returncode == 0
+    assert any("--profile analytics" in c and " up -d" in c for c in env.calls())
 
 
 def test_changed_caddyfile_recreates_caddy(deploy_env):
@@ -922,34 +968,15 @@ def test_umami_services_are_configured_for_the_caddy_paths(monkeypatch):
     caddyfile = (ROOT / "deploy" / "Caddyfile").read_text()
     assert f"/{env['TRACKER_SCRIPT_NAME']}" in caddyfile
     assert env["COLLECT_API_ENDPOINT"] in caddyfile
-    assert "stats.{$DOMAIN}" in caddyfile
+    assert "stats.{$DOMAIN}" in (ROOT / "deploy" / "Caddyfile.stats").read_text()
     analytics = (ROOT / "frontend" / "src" / "lib" / "analytics.ts").read_text()
     assert f'"/{env["TRACKER_SCRIPT_NAME"]}"' in analytics
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
-def test_umami_secrets_are_required_in_prod(monkeypatch):
-    monkeypatch.delenv("UMAMI_DB_PASSWORD", raising=False)
-    monkeypatch.delenv("UMAMI_APP_SECRET", raising=False)
-    result = subprocess.run(
-        [
-            "docker",
-            "compose",
-            "-f",
-            "docker-compose.yml",
-            "-f",
-            "docker-compose.prod.yml",
-            "config",
-        ],
-        cwd=ROOT,
-        env={**os.environ, "POSTGRES_PASSWORD": "x", "DOMAIN": "e.com", "ACME_EMAIL": "a@e.com"},
-        capture_output=True,
-        text=True,
-    )
-    if "not a docker command" in result.stderr:
-        pytest.skip("docker compose plugin is not installed")
-    assert result.returncode != 0
-    assert "UMAMI_" in result.stderr
+def test_prod_compose_config_is_valid_without_umami_variables():
+    # plain `config` (no profiles, no UMAMI_*) must pass: Umami is optional
+    _prod_compose_config(umami=False)
 
 
 def test_umami_variables_are_in_env_example():
@@ -964,5 +991,7 @@ def test_caddy_sends_umami_paths_to_umami_before_the_frontend():
     assert matcher and set(matcher.group(1).split()) == {"/cm-a.js", "/cm-e"}
     assert text.index("handle @umami") < text.index("reverse_proxy frontend:3000")
     assert "reverse_proxy umami:3000" in text.split("handle @umami", 1)[1].split("}", 1)[0]
-    # the panel has its own host
-    assert re.search(r"^stats\.\{\$DOMAIN\} \{", text, re.M)
+    # the panel has its own host, in a block that is imported only when Umami is on
+    assert re.search(
+        r"^stats\.\{\$DOMAIN\} \{", (ROOT / "deploy" / "Caddyfile.stats").read_text(), re.M
+    )
