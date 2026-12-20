@@ -5,16 +5,16 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ErrorState } from "@/components/ui/EmptyState";
-import { ApiError, loginWithEmailLink } from "@/lib/api";
-import { useT } from "@/lib/LocaleProvider";
+import { ApiError, loginWithLink } from "@/lib/api";
+import { useHref, useT } from "@/lib/LocaleProvider";
 import { tokenFromParam } from "@/lib/profile";
 
 type Status = "working" | "unknown" | "error";
 
-/** Opened from the letter: this device switches to the profile of the address. The link is
- * used by this page (a POST), not by opening the address, so mail scanners do not burn it. */
-export default function EmailLoginPage() {
+/** Opened from the personal link: this device switches to the saved profile. */
+export default function LoginPage() {
   const t = useT();
+  const toHref = useHref();
   const params = useParams<{ token: string }>();
   const token = tokenFromParam(params.token);
   const [status, setStatus] = useState<Status>(token ? "working" : "unknown");
@@ -23,9 +23,9 @@ export default function EmailLoginPage() {
   async function signIn(value: string) {
     setStatus("working");
     try {
-      await loginWithEmailLink(value);
+      await loginWithLink(value);
       // A full load so that every cached count and list is read again for the new profile.
-      window.location.replace("/profile");
+      window.location.replace(toHref("/profile"));
     } catch (e) {
       setStatus(e instanceof ApiError && e.status === 404 ? "unknown" : "error");
     }
@@ -52,7 +52,7 @@ export default function EmailLoginPage() {
           <h1 className="font-display text-h1 font-semibold text-ink">{t("login.unknownTitle")}</h1>
           <p className="text-ink-2">{t("login.unknownText")}</p>
           <Link
-            href="/"
+            href={toHref("/")}
             className="press inline-flex h-11 w-fit items-center rounded-full bg-accent-strong px-5 text-on-accent"
           >
             {t("login.home")}

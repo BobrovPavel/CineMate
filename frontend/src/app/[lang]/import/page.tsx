@@ -30,7 +30,7 @@ import {
   uploadErrorKey,
   type ImportErrorKey,
 } from "@/lib/importFlow";
-import { useT } from "@/lib/LocaleProvider";
+import { useHref, useT } from "@/lib/LocaleProvider";
 import type { SavePromptReason } from "@/lib/savePrompt";
 import { useSavePrompt } from "@/lib/useSavePrompt";
 
@@ -275,6 +275,7 @@ function SaveOffer({
   onLater: () => void;
 }) {
   const t = useT();
+  const toHref = useHref();
   const text = useSavePromptText(reason, rated);
   return (
     <aside className="mt-6 rounded-2xl bg-surface-2 p-4">
@@ -282,7 +283,7 @@ function SaveOffer({
       <p className="mt-1 text-small text-ink-2">{t("savePrompt.hint")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Link
-          href="/profile#save"
+          href={toHref("/profile#save")}
           onClick={onSave}
           className="press inline-flex h-9 items-center rounded-full bg-accent-strong px-4 text-small font-medium text-on-accent"
         >
@@ -308,6 +309,7 @@ function Done({
   onAgain: () => void;
 }) {
   const t = useT();
+  const toHref = useHref();
   const s = summarize(job);
   const shown = unmatchedPreview(job.unmatched);
   return (
@@ -369,7 +371,7 @@ function Done({
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Link
-          href="/recommendations"
+          href={toHref("/recommendations")}
           className="press inline-flex h-11 items-center justify-center rounded-full bg-accent-strong px-5 text-on-accent"
         >
           {t("import.toFeed")}

@@ -135,6 +135,12 @@ const ru = {
   "profile.emptySegment": "В этом списке пока ничего нет.",
   "profile.itemLabel": "{title}: {value}. Открыть страницу фильма",
   "profile.language": "Язык",
+  "profile.pool": "База рекомендаций",
+  "profile.pool.ru": "Русская",
+  "profile.pool.world": "Международная",
+  "profile.pool.hint":
+    "От базы зависят соседи по вкусу и подборка: при смене рекомендации изменятся.",
+  "profile.pool.error": "Не удалось сменить базу. Попробуйте ещё раз.",
   "profile.restartTitle": "Начать заново?",
   "profile.loadError":
     "Не удалось загрузить оценки. Проверьте соединение и попробуйте ещё раз.",
@@ -485,6 +491,12 @@ const en: Record<MessageKey, string> = {
   "profile.emptySegment": "Nothing in this list yet.",
   "profile.itemLabel": "{title}: {value}. Open the movie page",
   "profile.language": "Language",
+  "profile.pool": "Recommendation base",
+  "profile.pool.ru": "Russian",
+  "profile.pool.world": "International",
+  "profile.pool.hint":
+    "The base decides whose taste yours is compared with, so your picks will change.",
+  "profile.pool.error": "Could not change the base. Please try again.",
   "profile.restartTitle": "Start over?",
   "profile.loadError":
     "Could not load your ratings. Check your connection and try again.",

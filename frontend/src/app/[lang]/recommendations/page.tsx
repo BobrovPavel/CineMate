@@ -38,7 +38,7 @@ import {
 import { plural } from "@/lib/i18n";
 import { clearAnchor } from "@/lib/scrollAnchor";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -74,6 +74,7 @@ function Feed() {
   const router = useRouter();
   const locale = useLocale();
   const t = useT();
+  const toHref = useHref();
   const toast = useToast();
   const reducedMotion = useReducedMotion();
   const [status, setStatus] = useState<Status>("loading");
@@ -162,7 +163,7 @@ function Feed() {
         setMore("idle");
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
-          router.replace("/onboarding");
+          router.replace(toHref("/onboarding"));
           return;
         }
         if (e instanceof ApiError && e.status === 404 && !first) {
@@ -175,7 +176,7 @@ function Feed() {
       }
       if (restart) void fetchPage(true);
     },
-    [router],
+    [router, toHref],
   );
 
   const loadMore = useCallback(() => {

@@ -355,3 +355,10 @@ def test_smtp_failure_is_logged_without_secrets(monkeypatch, caplog):
         smtp_mailer(SETTINGS)(build_message(SETTINGS, "a@b.co", "https://x.test/l", "en"))
     assert "SMTPAuthenticationError 535" in caplog.text
     assert "secret-detail" not in caplog.text and "a@b.co" not in caplog.text
+
+
+def test_link_url_follows_language():
+    from cinemate.services.email_login import link_url
+
+    assert link_url(SETTINGS, "t", "en") == f"{SETTINGS.base_url}/login/email/t"
+    assert link_url(SETTINGS, "t", "ru") == f"{SETTINGS.base_url}/ru/login/email/t"

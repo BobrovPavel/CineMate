@@ -101,7 +101,7 @@ describe("browser-bar colours", () => {
   });
 
   it("takes the viewport theme-color from THEME_COLORS", () => {
-    const source = readFileSync(join(__dirname, "..", "app", "layout.tsx"), "utf8");
+    const source = readFileSync(join(__dirname, "..", "app", "[lang]", "layout.tsx"), "utf8");
     expect(source).toMatch(/themeColor: THEME_COLORS\[/);
   });
 
@@ -120,7 +120,7 @@ describe("dark island", () => {
   });
 
   it("marks the home hero as a dark island", () => {
-    const page = readFileSync(join(__dirname, "..", "app", "page.tsx"), "utf8");
+    const page = readFileSync(join(__dirname, "..", "app", "[lang]", "page.tsx"), "utf8");
     expect(page).toMatch(/data-theme="dark"/);
   });
 });

@@ -1,3 +1,5 @@
+import { localePath } from "./langPath";
+import type { Lang } from "./locale";
 import type { ProfileItem, WatchlistItem } from "./api";
 import { displayGenres } from "./titles";
 
@@ -68,8 +70,8 @@ export function initialSegment(items: ProfileItem[], watchlist: WatchlistItem[])
 export const SECRET_LINK = "secret_link";
 
 /** The personal link for a token; the token only ever lives in the path of this URL. */
-export function loginUrl(origin: string, token: string): string {
-  return `${origin.replace(/\/+$/, "")}/login/${encodeURIComponent(token)}`;
+export function loginUrl(origin: string, token: string, lang: Lang = "en"): string {
+  return `${origin.replace(/\/+$/, "")}${localePath(lang, `/login/${encodeURIComponent(token)}`)}`;
 }
 
 /** The token of a `/login/<token>` path segment, `null` if it cannot be a link token. */

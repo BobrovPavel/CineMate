@@ -102,8 +102,10 @@ def email_identifier(settings: EmailSettings, normalized: str) -> str:
     return _hmac(settings, "email", normalized)
 
 
-def link_url(settings: EmailSettings, token: str) -> str:
-    return f"{settings.base_url}/login/email/{token}"
+def link_url(settings: EmailSettings, token: str, lang: str = "en") -> str:
+    """The letter's link: English pages live at the root, Russian ones under ``/ru``."""
+    prefix = "/ru" if lang == "ru" else ""
+    return f"{settings.base_url}{prefix}/login/email/{token}"
 
 
 _TEXTS = {
@@ -230,7 +232,7 @@ def request_login_link(
         )
     )
     session.flush()
-    mailer(build_message(settings, email, link_url(settings, token), lang))
+    mailer(build_message(settings, email, link_url(settings, token, lang), lang))
     return True
 
 

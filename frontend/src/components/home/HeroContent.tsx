@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { useT } from "@/lib/LocaleProvider";
+import { useHref, useT } from "@/lib/LocaleProvider";
 import { isReturning, useRatedCount } from "@/lib/useRatedCount";
 
 const LINK_CLASS =
@@ -11,6 +11,7 @@ const LINK_CLASS =
 /** Title, lead and the main button; returning visitors (with ratings) go to their picks. */
 export function HeroContent() {
   const t = useT();
+  const toHref = useHref();
   const returning = isReturning(useRatedCount());
   return (
     <div className="relative mx-auto flex max-w-3xl flex-col items-center gap-6 px-4 text-center">
@@ -20,7 +21,7 @@ export function HeroContent() {
       <p className="max-w-xl text-body-lg text-ink-2">{t("home.lead")}</p>
       <div className="flex flex-col items-center gap-3">
         <Link
-          href={returning ? "/recommendations" : "/onboarding"}
+          href={toHref(returning ? "/recommendations" : "/onboarding")}
           className={LINK_CLASS}
         >
           {returning ? t("home.toFeed") : t("home.start")}

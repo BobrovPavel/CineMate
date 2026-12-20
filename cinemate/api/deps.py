@@ -10,11 +10,13 @@ from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import User
 from cinemate.services.feed_cache import FeedCache
 from cinemate.services.showcase import ShowcaseCache
-from cinemate.services.users import get_user_by_token, language_from_headers
+from cinemate.services.users import LANGUAGES, get_user_by_token, language_from_headers
 from cinemate.tmdb import TmdbClient
 
 SESSION_COOKIE = "cinemate_session"
 LANG_COOKIE = "cinemate_lang"
+# The frontend sends the language of the page here; it wins over the cookie and the browser.
+PAGE_LANG_HEADER = "x-page-lang"
 
 
 def get_db_session(request: Request) -> Iterator[Session]:
@@ -49,7 +51,11 @@ def session_token(request: Request) -> str | None:
 
 
 def language_from_request(request: Request) -> str:
-    """A code from ``LANGUAGES``: the ``cinemate_lang`` cookie, else ``Accept-Language``."""
+    """A code from ``LANGUAGES``: the ``X-Page-Lang`` header (the language of the page), else
+    the ``cinemate_lang`` cookie, else ``Accept-Language`` (for old clients)."""
+    page_lang = request.headers.get(PAGE_LANG_HEADER, "").strip().lower()
+    if page_lang in LANGUAGES:
+        return page_lang
     return language_from_headers(
         request.cookies.get(LANG_COOKIE), request.headers.get("accept-language")
     )

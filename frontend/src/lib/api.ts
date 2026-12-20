@@ -1,4 +1,9 @@
+import { langFromPathname } from "./langPath";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+
+/** Header with the language of the page: the API takes texts, TMDB language and the pool from it. */
+export const PAGE_LANG_HEADER = "X-Page-Lang";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -17,6 +22,9 @@ export async function apiFetch<T>(
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
+  }
+  if (typeof window !== "undefined" && !headers.has(PAGE_LANG_HEADER)) {
+    headers.set(PAGE_LANG_HEADER, langFromPathname(window.location.pathname));
   }
 
   const response = await fetch(`${API_URL}${path}`, {
@@ -205,6 +213,11 @@ export type Me = {
   /** The profile has a way in (see `Profile.saved`). */
   saved?: boolean;
 };
+
+/** The explicit choice of the recommendation base (profile settings). */
+export function postPool(pool: Me["pool"]): Promise<{ user_id: number; pool: Me["pool"] }> {
+  return apiFetch("/api/pool", { method: "POST", body: JSON.stringify({ pool }) });
+}
 
 export function fetchMe(): Promise<Me> {
   return apiFetch("/api/me");

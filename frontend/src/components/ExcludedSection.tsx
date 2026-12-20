@@ -24,7 +24,7 @@ import {
   type ExcludedAction,
   type ExcludedList,
 } from "@/lib/excluded";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { displayTitle } from "@/lib/titles";
 import { useDeferredAction } from "@/lib/useDeferredAction";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -32,6 +32,7 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 /** Profile section for one list: movies hidden, or watched without a rating (to bring back or rate). */
 export function ExcludedSection({ list }: { list: ExcludedList }) {
   const t = useT();
+  const toHref = useHref();
   const locale = useLocale();
   const toast = useToast();
   const deferred = useDeferredAction();
@@ -102,14 +103,14 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
           return (
             <li key={m.movie_id} className="flex min-w-0 flex-wrap items-center gap-3">
               <Link
-                href={`/movies/${m.movie_id}`}
+                href={toHref(`/movies/${m.movie_id}`)}
                 aria-label={t("excluded.itemLabel", { title: primary })}
                 className="block w-10 shrink-0"
               >
                 <Poster path={m.poster_path} title={primary} decorative width={40} />
               </Link>
               <div className="flex min-w-0 flex-1 flex-col">
-                <Link href={`/movies/${m.movie_id}`} className="font-semibold break-words text-ink">
+                <Link href={toHref(`/movies/${m.movie_id}`)} className="font-semibold break-words text-ink">
                   {primary}
                 </Link>
                 {m.year && <span className="text-small text-ink-2">{m.year}</span>}

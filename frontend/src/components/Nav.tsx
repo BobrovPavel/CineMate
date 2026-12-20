@@ -10,7 +10,8 @@ import { Logo } from "@/components/Logo";
 import { useNewYear } from "@/components/NewYearProvider";
 import { SnowSwitch } from "@/components/SnowSwitch";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
-import { useT } from "@/lib/LocaleProvider";
+import { useHref, useT } from "@/lib/LocaleProvider";
+import { splitLangPath } from "@/lib/langPath";
 import type { MessageKey } from "@/lib/i18n";
 import type { Theme } from "@/lib/theme";
 import { isReturning, useMe } from "@/lib/useRatedCount";
@@ -24,7 +25,8 @@ const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
 /** Onboarding is a focus mode (no navigation); the home page shows only logo and language
  *  until the visitor has ratings (DESIGN.md section 18.6). */
 export function Nav({ theme }: { theme: Theme }) {
-  const pathname = usePathname();
+  const { path: pathname } = splitLangPath(usePathname());
+  const toHref = useHref();
   const t = useT();
   const me = useMe();
   const { enabled: newYear } = useNewYear();
@@ -38,7 +40,7 @@ export function Nav({ theme }: { theme: Theme }) {
       <header className="glass sticky top-0 z-20 border-b">
         <div className="mx-auto flex h-16 max-w-300 items-center justify-between gap-4 px-4 md:px-6 xl:px-8">
           <Link
-            href="/"
+            href={toHref("/")}
             aria-label="CineMate"
             className="inline-flex min-h-11 items-center"
           >
@@ -57,7 +59,7 @@ export function Nav({ theme }: { theme: Theme }) {
                   return (
                     <li key={href}>
                       <Link
-                        href={href}
+                        href={toHref(href)}
                         aria-current={current ? "page" : undefined}
                         className={`inline-flex min-h-11 items-center rounded-full px-4 text-small font-medium transition-colors duration-150 hover:bg-hover ${
                           current ? "text-ink" : "text-ink-2"
@@ -91,7 +93,7 @@ export function Nav({ theme }: { theme: Theme }) {
               return (
                 <li key={href}>
                   <Link
-                    href={href}
+                    href={toHref(href)}
                     aria-current={current ? "page" : undefined}
                     className={`flex h-full flex-col items-center justify-center gap-0.5 text-caption font-medium ${
                       current ? "text-ink" : "text-ink-3"

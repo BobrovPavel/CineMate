@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/Button";
-import { useLocale, useT } from "@/lib/LocaleProvider";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { plural } from "@/lib/i18n";
 import type { SavePromptReason } from "@/lib/savePrompt";
 
@@ -30,6 +30,7 @@ export function SavePromptCard({
   onLater: () => void;
 }) {
   const t = useT();
+  const toHref = useHref();
   const text = useSavePromptText(reason, rated);
   return (
     <aside
@@ -41,7 +42,7 @@ export function SavePromptCard({
       <p className="mt-1 text-small text-ink-2">{t("savePrompt.hint")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Link
-          href="/profile#save"
+          href={toHref("/profile#save")}
           onClick={onSave}
           className="press inline-flex h-9 items-center justify-center rounded-full bg-accent-strong px-4 text-small font-medium text-on-accent"
         >
