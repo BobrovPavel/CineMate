@@ -1,5 +1,7 @@
 """Open (no session) data for the server-rendered movie page and the sitemap."""
 
+import math
+import time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -14,6 +16,10 @@ from cinemate.api.deps import (
 )
 from cinemate.api.routes import NO_GENRES, _credits, _genre_names, _titles
 from cinemate.api.schemas import (
+    CatalogFacetsOut,
+    CatalogGenreOut,
+    CatalogItemOut,
+    CatalogPageOut,
     PublicCinemate,
     PublicMovieOut,
     PublicNamesOut,
@@ -24,8 +30,17 @@ from cinemate.api.schemas import (
 )
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import Movie, MovieExternalId
+from cinemate.services.browse import (
+    MIN_INDEXABLE_MOVIES,
+    PAGE_SIZE,
+    CatalogFilter,
+    CatalogRow,
+    facets,
+    query_catalog,
+    valid_country,
+)
 from cinemate.services.public_movies import is_public, public_limit, public_movies
-from cinemate.services.ratings import cinemate_rating, movie_ratings
+from cinemate.services.ratings import card_ratings, cinemate_rating, movie_ratings
 from cinemate.services.similar import SimilarCache
 from cinemate.services.users import pool_for_language
 
@@ -150,3 +165,108 @@ def sitemap_movies(
         )
         for m in public_movies(session, min(public_limit(), limit))
     ]
+
+
+FACETS_TTL_SECONDS = 600
+HIGHLIGHTS = 3
+
+
+def _catalog_items(session: Session, rows: list[CatalogRow], language: str) -> list[CatalogItemOut]:
+    ratings = card_ratings(session, [r.movie for r in rows], language)
+    items = []
+    for row in rows:
+        movie = row.movie
+        title, _ = _titles(movie, language)
+        items.append(
+            CatalogItemOut(
+                id=movie.id,
+                type="tv" if movie.tmdb_type == "tv" else "movie",
+                title=title,
+                title_en=movie.title,
+                original_title=movie.original_title,
+                year=movie.year,
+                poster_path=movie.poster_path,
+                ratings=[
+                    RatingSourceOut(**vars(r))
+                    for r in ratings.get(movie.id, [])
+                    if r.source != "kinopoisk" or language == "ru"
+                ],
+                cinemate=(
+                    PublicCinemate(like_percent=row.like_percent, ratings_count=row.ratings_count)
+                    if row.like_percent is not None
+                    else None
+                ),
+            )
+        )
+    return items
+
+
+@router.get("/catalog", response_model=CatalogPageOut)
+def public_catalog(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+    lang: Literal["en", "ru"] | None = None,
+    genre: Annotated[int | None, Query(ge=1)] = None,
+    year: Annotated[int | None, Query(ge=1850, le=2200)] = None,
+    decade: Annotated[int | None, Query(ge=1850, le=2200)] = None,
+    country: Annotated[str | None, Query(max_length=2)] = None,
+    type: Annotated[Literal["movie", "tv"] | None, Query()] = None,
+    sort: Literal["liked", "popular", "new", "imdb"] = "liked",
+    page: Annotated[int, Query(ge=1, le=10000)] = 1,
+) -> CatalogPageOut:
+    """A page of a selection of the public set, sorted for the language version ``lang``.
+    ``404`` for a page past the end (page 1 of an empty selection is returned)."""
+    if country is not None:
+        country = country.upper()
+        if not valid_country(country):
+            raise HTTPException(status_code=422, detail="country must be an ISO 3166-1 code")
+    language = lang or language_from_request(request)
+    pool = pool_for_language(language)
+    flt = CatalogFilter(genre_id=genre, year=year, decade=decade, country=country, type=type)
+    result = query_catalog(session, flt, pool=pool, sort=sort, page=page)
+    pages = max(math.ceil(result.total / PAGE_SIZE), 1)
+    if page > pages:
+        raise HTTPException(status_code=404, detail="page not found")
+    top = query_catalog(session, flt, pool=pool, sort="liked", page=1, page_size=HIGHLIGHTS)
+    liked = [r for r in top.rows if r.like_percent is not None]
+    by = "cinemate" if liked else "popularity"
+    if not liked:
+        top = query_catalog(session, flt, pool=pool, sort="popular", page=1, page_size=HIGHLIGHTS)
+    return CatalogPageOut(
+        lang=language,  # type: ignore[arg-type]
+        total=result.total,
+        page=page,
+        pages=pages,
+        page_size=PAGE_SIZE,
+        sort=sort,
+        items=_catalog_items(session, result.rows, language),
+        highlights=_catalog_items(session, liked or top.rows, language),
+        highlights_by=by,  # type: ignore[arg-type]
+    )
+
+
+@router.get("/catalog/facets", response_model=CatalogFacetsOut)
+def public_catalog_facets(
+    request: Request, session: Annotated[Session, Depends(get_db_session)]
+) -> CatalogFacetsOut:
+    """Counts of the public set by genre, year and country, and the pairs with enough movies for
+    a page of their own (the filters, the address resolution and the sitemap). Cached briefly."""
+    limit = public_limit()
+    cached = getattr(request.app.state, "catalog_facets", None)
+    now = time.monotonic()
+    if cached and cached[0] == limit and now - cached[1] < FACETS_TTL_SECONDS:
+        return cached[2]
+    data = facets(session, limit)
+    out = CatalogFacetsOut(
+        min_indexable=MIN_INDEXABLE_MOVIES,
+        genres=[
+            CatalogGenreOut(id=g.id, name_en=g.name_en, name_ru=g.name_ru, count=n)
+            for g, n in data.genres
+        ],
+        years=data.years,
+        countries=data.countries,
+        genre_year=data.genre_year,
+        genre_country=data.genre_country,
+    )
+    request.app.state.catalog_facets = (limit, now, out)
+    return out

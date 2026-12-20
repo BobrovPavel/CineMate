@@ -1,3 +1,5 @@
+import type { CatalogFacets } from "./catalog";
+
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
 
 function apiBase(): string {
@@ -35,5 +37,15 @@ export async function fetchSitemapMovies(): Promise<SitemapMovie[]> {
     return response.ok ? ((await response.json()) as SitemapMovie[]) : [];
   } catch {
     return [];
+  }
+}
+
+/** Counts for the catalogue addresses of the sitemap; `null` on any failure. */
+export async function fetchSitemapFacets(): Promise<CatalogFacets | null> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/catalog/facets`, { cache: "no-store" });
+    return response.ok ? ((await response.json()) as CatalogFacets) : null;
+  } catch {
+    return null;
   }
 }

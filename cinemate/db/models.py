@@ -36,6 +36,9 @@ class Movie(Base):
         UniqueConstraint("external_ratings_id", name="uq_movies_external_ratings_id"),
         UniqueConstraint("tmdb_type", "tmdb_id", name="uq_movies_tmdb"),
         CheckConstraint("tmdb_type IN ('movie', 'tv')", name="ck_movies_tmdb_type"),
+        # the open catalogue: year slices and the popularity order of the public set
+        Index("ix_movies_year", "year"),
+        Index("ix_movies_tmdb_popularity", "tmdb_popularity"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
