@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  collectEntries,
+  ENTRIES_PER_PART,
+  escapeXml,
+  MAX_URLS_PER_SITEMAP,
+  renderSitemapIndex,
+  renderSitemapPart,
+  sitemapSources,
+  splitParts,
+} from "./sitemap";
+
+const ORIGIN = "https://site.test";
+const DATE = new Date("2026-12-01T00:00:00.000Z");
+
+describe("sitemap part", () => {
+  it("lists both versions of a page with hreflang", () => {
+    const xml = renderSitemapPart(ORIGIN, [{ path: "/movies/5", lastmod: DATE }]);
+    expect(xml).toContain("<loc>https://site.test/movies/5</loc>");
+    expect(xml).toContain("<loc>https://site.test/ru/movies/5</loc>");
+    expect(xml).toContain('hreflang="en" href="https://site.test/movies/5"');
+    expect(xml).toContain('hreflang="ru" href="https://site.test/ru/movies/5"');
+    expect(xml).toContain('hreflang="x-default" href="https://site.test/movies/5"');
+    expect(xml).toContain("<lastmod>2026-12-01T00:00:00.000Z</lastmod>");
+    expect(xml.match(/<url>/g)).toHaveLength(2);
+  });
+
+  it("starts with the XML declaration and the namespaces", () => {
+    const xml = renderSitemapPart(ORIGIN, [{ path: "/" }]);
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
+    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    expect(xml).toContain("<loc>https://site.test/ru</loc>");
+    expect(xml).not.toContain("<lastmod>");
+  });
+
+  it("escapes special characters", () => {
+    expect(escapeXml(`a&b<c>"d"'e'`)).toBe("a&amp;b&lt;c&gt;&quot;d&quot;&apos;e&apos;");
+  });
+});
+
+describe("splitting", () => {
+  it("keeps every part under 50 000 addresses", () => {
+    expect(ENTRIES_PER_PART * 2).toBeLessThanOrEqual(MAX_URLS_PER_SITEMAP);
+    const items = Array.from({ length: ENTRIES_PER_PART * 2 + 1 }, (_, i) => i);
+    const parts = splitParts(items);
+    expect(parts.map((p) => p.length)).toEqual([ENTRIES_PER_PART, ENTRIES_PER_PART, 1]);
+  });
+
+  it("has one empty part for no pages", () => {
+    expect(splitParts([])).toEqual([[]]);
+  });
+
+  it("the index links each part with its newest lastmod", () => {
+    const xml = renderSitemapIndex(ORIGIN, [
+      [{ path: "/a", lastmod: new Date("2026-01-01") }, { path: "/b", lastmod: DATE }],
+      [{ path: "/c" }],
+    ]);
+    expect(xml).toContain("<sitemapindex");
+    expect(xml).toContain(
+      "<sitemap><loc>https://site.test/sitemaps/1.xml</loc><lastmod>2026-12-01T00:00:00.000Z</lastmod></sitemap>",
+    );
+    expect(xml).toContain("<sitemap><loc>https://site.test/sitemaps/2.xml</loc></sitemap>");
+  });
+});
+
+describe("sources", () => {
+  it("the registry holds the home page for now", async () => {
+    expect((await collectEntries(sitemapSources)).map((e) => e.path)).toEqual(["/"]);
+  });
+
+  it("merges sources and drops repeated paths", async () => {
+    const entries = await collectEntries([
+      () => [{ path: "/" }, { path: "/a" }],
+      async () => [{ path: "/a" }, { path: "/b" }],
+    ]);
+    expect(entries.map((e) => e.path)).toEqual(["/", "/a", "/b"]);
+  });
+});

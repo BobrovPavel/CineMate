@@ -59,10 +59,19 @@ services:
     restart: unless-stopped
     # Only Caddy is reachable from outside; drop the published port 3000.
     ports: !reset []
+    environment:
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-}
+      GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
+      YANDEX_VERIFICATION: ${YANDEX_VERIFICATION:-}
+      BING_VERIFICATION: ${BING_VERIFICATION:-}
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-}
     logging: *default-logging
 
   app:
     image: ghcr.io/bobrovpavel/cinemate-app:${CINEMATE_TAG:-deployed}
+    environment:
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-}
     logging: *default-logging
 
   # Runs the background commands and backups on a schedule: deploy/crontab (UTC).

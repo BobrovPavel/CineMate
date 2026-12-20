@@ -71,6 +71,7 @@ from cinemate.evaluation.runner import (
 )
 from cinemate.evaluation.summary import describe_ratings, format_summary
 from cinemate.evaluation.tune import format_tune_table, tune
+from cinemate.indexnow import IndexNowError, submit_urls
 from cinemate.kinopoisk import DEFAULT_DELAY, MIN_DELAY, KinopoiskClient
 from cinemate.movielens import Rating, iter_ratings, parse_ratings
 from cinemate.ratings_csv import CSV_MIN_RATINGS, load_ratings
@@ -767,6 +768,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="also print metrics per A/B variant (REC_AB_VARIANTS): users, sessions, good "
         "session rate, like/dislike ratio, 'not interested' share, 7-day retention",
     )
+    ix = sub.add_parser(
+        "indexnow",
+        help="tell Yandex and Bing about changed addresses (IndexNow); key from env INDEXNOW_KEY",
+    )
+    ix.add_argument("urls", nargs="+", metavar="URL", help="full addresses on the site")
+    ix.add_argument(
+        "--site-url",
+        default=None,
+        help="site address; default env NEXT_PUBLIC_SITE_URL, else https://mycinemate.com",
+    )
     mg = sub.add_parser("migrate", help="apply database migrations (alembic upgrade head)")
     mg.add_argument("--database-url", default=None, help=_DATABASE_URL_HELP)
     mg.add_argument(
@@ -896,6 +907,21 @@ def _run_migrate(args: argparse.Namespace) -> int:
         return 2
     upgrade_head(engine)
     print("database schema is up to date")
+    return 0
+
+
+def _run_indexnow(args: argparse.Namespace) -> int:
+    key = os.environ.get("INDEXNOW_KEY", "").strip()
+    if not key:
+        print("indexnow: set INDEXNOW_KEY", file=sys.stderr)
+        return 2
+    site = (args.site_url or os.environ.get("NEXT_PUBLIC_SITE_URL") or "").strip()
+    try:
+        sent = submit_urls(args.urls, key, site or "https://mycinemate.com")
+    except IndexNowError as exc:
+        print(f"indexnow: {exc}", file=sys.stderr)
+        return 1
+    print(f"indexnow: sent {sent} address(es)")
     return 0
 
 
@@ -1647,6 +1673,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_import_imdb_ratings(args)
     if args.command == "fetch-wikidata-kinopoisk":
         return _run_fetch_wikidata(args)
+    if args.command == "indexnow":
+        return _run_indexnow(args)
     if args.command == "metrics":
         return _run_metrics(args)
     if args.command == "bench-recommendations":

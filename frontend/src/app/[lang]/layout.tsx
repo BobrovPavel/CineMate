@@ -3,15 +3,15 @@ import { Onest, Unbounded } from "next/font/google";
 import { NewYearProvider } from "@/components/NewYearProvider";
 import { Nav } from "@/components/Nav";
 import { SnowLayer } from "@/components/SnowLayer";
-import { THEME_COLORS, siteUrl } from "@/lib/brand";
+import { THEME_COLORS } from "@/lib/brand";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
 import { getServerLanguage, getServerPath } from "@/lib/serverLocale";
 import { LangPrompt } from "@/components/LangPrompt";
-import { DEFAULT_LANG, localePath } from "@/lib/langPath";
 import { PROMPT_COOKIE, shouldShowRussianPrompt } from "@/lib/langRouting";
 import { LANG_COOKIE, LANGUAGES } from "@/lib/locale";
 import { cookies, headers } from "next/headers";
+import { buildSiteMetadata } from "@/lib/siteMetadata";
 import { getServerTheme } from "@/lib/serverTheme";
 import "../globals.css";
 
@@ -34,21 +34,7 @@ export const dynamicParams = false;
 
 /** Every page names both versions and itself (`hreflang`, `x-default` is the English one). */
 export async function generateMetadata(): Promise<Metadata> {
-  const lang = await getServerLanguage();
-  const path = await getServerPath();
-  const t = translate(lang);
-  const languages: Record<string, string> = Object.fromEntries(
-    LANGUAGES.map(({ code }) => [code, localePath(code, path)]),
-  );
-  languages["x-default"] = localePath(DEFAULT_LANG, path);
-  // Login links hold a secret in the path: it must not appear in the page head.
-  const secret = path.startsWith("/login/");
-  return {
-    metadataBase: siteUrl(),
-    title: t("meta.title"),
-    description: t("meta.description"),
-    ...(secret ? {} : { alternates: { canonical: localePath(lang, path), languages } }),
-  };
+  return buildSiteMetadata(await getServerLanguage(), await getServerPath());
 }
 
 /** The theme comes from a cookie, not the system, so one theme-color matches the rendered page. */
