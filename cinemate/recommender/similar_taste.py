@@ -11,12 +11,18 @@
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.sparse import csc_matrix
 
 from cinemate.recommender.matrix import RatingsMatrix
 
 DEFAULT_MIN_SUPPORT = 5
 DEFAULT_POP_EXPONENT = 0.25
 DEFAULT_LIMIT = 20
+
+
+def likes_csc(data: RatingsMatrix) -> csc_matrix:
+    """Лайки (``+1``) матрицы как 0/1 в формате CSC."""
+    return (data.matrix > 0).astype(np.int32).tocsc()
 
 
 @dataclass(frozen=True)
@@ -39,23 +45,28 @@ def similar_by_taste(
     min_support: int = DEFAULT_MIN_SUPPORT,
     pop_exponent: float = DEFAULT_POP_EXPONENT,
     limit: int = DEFAULT_LIMIT,
+    likes: csc_matrix | None = None,
+    column_of: dict[int, int] | None = None,
 ) -> SimilarTaste:
     """До ``limit`` фильмов, которые нравятся тем, кому понравился ``movie_id``.
 
     Фильмы, у которых меньше ``min_support`` общих лайков, не попадают в список; сам фильм и
     другие части его коллекции (если в ``data.taste`` есть коллекции) исключены. Порядок: по
     сглаженному лифту, затем по поддержке, затем по id. Неизвестный фильм или нехватка данных
-    дают пустой список.
+    дают пустой список. ``likes`` (лайки как CSC) и ``column_of`` (id фильма -> столбец) можно
+    передать готовыми, чтобы не пересчитывать их на каждый вызов.
     """
     if min_support < 1:
         raise ValueError("min_support must be >= 1")
     if pop_exponent < 0:
         raise ValueError("pop_exponent must be >= 0")
-    try:
-        column = data.movie_ids.index(movie_id)
-    except ValueError:
+    if column_of is None:
+        column_of = {m: j for j, m in enumerate(data.movie_ids)}
+    column = column_of.get(movie_id)
+    if column is None:
         return SimilarTaste(movie_id, 0, [])
-    likes = (data.matrix > 0).astype(np.int32).tocsc()
+    if likes is None:
+        likes = likes_csc(data)
     fans = likes[:, column].nonzero()[0]
     liked_by = int(fans.size)
     if liked_by < min_support or limit <= 0:

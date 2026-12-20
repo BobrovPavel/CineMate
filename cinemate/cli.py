@@ -444,7 +444,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--pop-exponent", type=float, default=0.25, help="popularity exponent (0 = none, 1 = lift)"
     )
     sim.add_argument("--seed", type=int, default=0, help="train/test split seed")
-    sim.add_argument("--seeds", default=None, help=argparse.SUPPRESS)
     _add_source_args(sim)
     tu = sub.add_parser("tune", help="grid search over K, LAMBDA, MIN_OVERLAP and POP_PENALTY")
     tu.add_argument(

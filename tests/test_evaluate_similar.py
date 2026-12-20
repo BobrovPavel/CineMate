@@ -33,3 +33,13 @@ def test_similar_beats_popular_when_taste_matters():
     assert result.n_pairs > 0
     assert rows["similar(a=1)"].hit_rate > rows["popular"].hit_rate
     assert "popular" in format_similar_table(result)
+
+
+def test_default_exponent_runs_and_cli_validates(capsys):
+    from cinemate.cli import main
+
+    train, test = _ratings()
+    result = evaluate_similar(train, test, MovieLensBinarizer(), n_movies=3, min_support=2)
+    assert result.rows[0].name == "similar(a=0.25)"
+    assert main(["evaluate-similar", "--movies", "0"]) == 2
+    assert "invalid numeric option" in capsys.readouterr().err
