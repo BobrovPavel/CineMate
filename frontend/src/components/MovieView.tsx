@@ -3,7 +3,7 @@
 import { ArrowLeft, Bookmark, Film } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ClampedText } from "@/components/ClampedText";
 import { EXPLANATION_ICONS } from "@/components/MovieCard";
@@ -40,21 +40,26 @@ import { wantTooltip } from "@/lib/tooltip";
 import { displayGenres, displayTitle } from "@/lib/titles";
 import { cx } from "@/lib/cx";
 
-type Status = "loading" | "ready" | "error" | "notFound";
+type Status = "loading" | "ready" | "error" | "notFound" | "guest";
 
 /** Height of the global header (`h-16`) the page bar sticks under. */
 const HEADER_PX = 64;
 const CAST_LIMIT = 15;
 
-export function MovieView({ movieId }: { movieId: number }) {
+/**
+ * The movie page of a visitor with a session. `guest` is the server-rendered open page: it is what
+ * the first paint, crawlers and visitors without a session see (a `401` keeps it on the screen).
+ */
+export function MovieView({ movieId, guest }: { movieId: number; guest?: ReactNode }) {
   return (
     <ToastProvider>
-      <MovieScreen movieId={movieId} />
+      <MovieScreen movieId={movieId} guest={guest} />
     </ToastProvider>
   );
 }
 
-function MovieScreen({ movieId }: { movieId: number }) {
+function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode }) {
+  const hasGuest = guest !== undefined;
   const router = useRouter();
   const lang = useLocale();
   const t = useT();
@@ -83,7 +88,8 @@ function MovieScreen({ movieId }: { movieId: number }) {
       .catch((e: unknown) => {
         if (cancelled) return;
         if (e instanceof ApiError && e.status === 401) {
-          router.replace(toHref("/onboarding"));
+          if (hasGuest) setStatus("guest");
+          else router.replace(toHref("/onboarding"));
         } else {
           setStatus(e instanceof ApiError && e.status === 404 ? "notFound" : "error");
         }
@@ -91,7 +97,7 @@ function MovieScreen({ movieId }: { movieId: number }) {
     return () => {
       cancelled = true;
     };
-  }, [movieId, attempt, router, toHref]);
+  }, [movieId, attempt, router, toHref, hasGuest]);
 
   // The title appears in the bar once the h1 has scrolled up under it.
   useEffect(() => {
@@ -144,6 +150,8 @@ function MovieScreen({ movieId }: { movieId: number }) {
       {t("movie.back")}
     </Button>
   );
+
+  if (guest && (status === "loading" || status === "guest")) return <>{guest}</>;
 
   if (status === "loading") {
     return (

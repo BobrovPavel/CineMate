@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from cinemate.api.email_routes import router as email_router
 from cinemate.api.oauth_routes import router as oauth_router
 from cinemate.api.passkey_routes import router as passkey_router
+from cinemate.api.public_routes import router as public_router
 from cinemate.api.routes import router
 from cinemate.cli import resolve_database_url
 from cinemate.config import RecommenderSettings
@@ -207,6 +208,7 @@ def create_app(
         smtp_mailer(app.state.email_settings) if app.state.email_settings else None
     )
     app.state.passkey_settings = passkey_settings or PasskeySettings.from_env(os.environ)
+    app.include_router(public_router)
     app.include_router(router)
     app.include_router(oauth_router)
     app.include_router(email_router)

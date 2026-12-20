@@ -1,6 +1,6 @@
-import type { MovieDetail } from "./api";
 import { HOME_REVALIDATE_SECONDS, MOVIE_REVALIDATE_SECONDS } from "./publicCache";
 import type { Lang } from "./locale";
+import type { PublicMovie } from "./publicMovie";
 import type { Showcase } from "./showcase";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
@@ -15,22 +15,22 @@ function publicHeaders(lang: Lang): Headers {
   return new Headers({ "x-page-lang": lang });
 }
 
-export type MovieOnServer =
-  | { status: "ok"; movie: MovieDetail }
+export type PublicMovieOnServer =
+  | { status: "ok"; movie: PublicMovie }
   | { status: "missing" }
   | { status: "error" };
 
-/** The movie for the tab title and the 404 check, fetched with nothing of the visitor.
- *  A failure is not an answer about the movie: the page then renders and the browser retries. */
-export async function fetchMovieOnServer(id: number, lang: Lang): Promise<MovieOnServer> {
+/** The open data of a movie for the page, its head and the 404 check, fetched with nothing of the
+ *  visitor. A failure is not an answer about the movie. */
+export async function fetchPublicMovie(id: number, lang: Lang): Promise<PublicMovieOnServer> {
   try {
-    const response = await fetch(`${apiBase()}/api/movies/${id}`, {
+    const response = await fetch(`${apiBase()}/api/public/movies/${id}?lang=${lang}`, {
       headers: publicHeaders(lang),
       next: { revalidate: MOVIE_REVALIDATE_SECONDS },
     });
     if (response.status === 404) return { status: "missing" };
     if (!response.ok) return { status: "error" };
-    return { status: "ok", movie: (await response.json()) as MovieDetail };
+    return { status: "ok", movie: (await response.json()) as PublicMovie };
   } catch {
     return { status: "error" };
   }

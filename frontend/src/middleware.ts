@@ -8,6 +8,7 @@ import {
 } from "./lib/langPath";
 import { decideRoot, SESSION_COOKIE } from "./lib/langRouting";
 import { LANG_COOKIE } from "./lib/locale";
+import { cachedLookup, decideMovieRedirect, type NamesLookup } from "./lib/movieRedirect";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
 const POOL_TIMEOUT_MS = 1500;
@@ -23,6 +24,19 @@ async function fetchPool(request: NextRequest): Promise<string | null> {
   const me = (await response.json()) as { pool?: string };
   return me.pool ?? null;
 }
+
+/** Titles of a movie for its address slug; `null` for an unknown movie, a throw on any failure. */
+const fetchNames: NamesLookup = async (id) => {
+  const base = (process.env.API_INTERNAL_URL || DEFAULT_API_INTERNAL_URL).replace(/\/+$/, "");
+  const response = await fetch(`${base}/api/public/movies/${id}/names`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(POOL_TIMEOUT_MS),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`names ${response.status}`);
+  return (await response.json()) as { title: string; original_title: string | null };
+};
+const namesLookup = cachedLookup(fetchNames, 10 * 60 * 1000);
 
 function withHeaders(request: NextRequest, lang: string, path: string): Headers {
   const headers = new Headers(request.headers);
@@ -46,6 +60,14 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const url = request.nextUrl.clone();
     url.pathname = path;
     return NextResponse.redirect(url, 308);
+  }
+
+  // `/movies/<id>` and a wrong slug: one permanent redirect to the canonical address.
+  const movieTarget = await decideMovieRedirect(pathname, namesLookup);
+  if (movieTarget) {
+    const url = request.nextUrl.clone();
+    url.pathname = movieTarget;
+    return NextResponse.redirect(url, 301);
   }
 
   if (lang === "ru") {

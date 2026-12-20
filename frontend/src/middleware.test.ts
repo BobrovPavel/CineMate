@@ -88,7 +88,7 @@ describe("корень /", () => {
 });
 
 describe("/ru/… никогда не переадресуется (п. 3)", () => {
-  it.each(["/ru", "/ru/", "/ru/recommendations", "/ru/movies/5"])("%s", async (path) => {
+  it.each(["/ru", "/ru/", "/ru/recommendations", "/ru/movies/abc"])("%s", async (path) => {
     for (const cookies of [
       {},
       { cinemate_lang: "en" },
@@ -108,7 +108,7 @@ describe("внутренние страницы без префикса — ан
   it("с русскими cookie и пулом не переадресуются", async () => {
     mePool("ru");
     for (const cookies of [{ cinemate_lang: "ru" }, { cinemate_session: "t" }]) {
-      const response = await middleware(req("/movies/5", cookies));
+      const response = await middleware(req("/movies/abc", cookies));
       expect(response.status).toBe(200);
       expect(rewritten(response)).toBeNull();
     }
@@ -118,6 +118,43 @@ describe("внутренние страницы без префикса — ан
   it("не переписываются в middleware (иначе страницу нельзя кешировать)", async () => {
     const response = await middleware(req("/profile?list=want"));
     expect(rewritten(response)).toBeNull();
+  });
+});
+
+describe("адрес страницы фильма: /movies/<id>-<slug>", () => {
+  const names = (id: number) =>
+    Response.json({ id, public: true, title: "Interstellar", original_title: null });
+
+  it("/movies/<id> без slug → 301 на адрес со slug, язык и запрос сохраняются", async () => {
+    fetchMock.mockResolvedValue(names(101));
+    const en = await middleware(req("/movies/101?utm_source=x"));
+    expect(en.status).toBe(301);
+    expect(location(en)).toBe("http://site.test/movies/101-interstellar?utm_source=x");
+    const ru = await middleware(req("/ru/movies/101"));
+    expect(ru.status).toBe(301);
+    expect(location(ru)).toBe("http://site.test/ru/movies/101-interstellar");
+  });
+
+  it("неверный slug → 301 на правильный", async () => {
+    fetchMock.mockResolvedValue(names(102));
+    const response = await middleware(req("/movies/102-wrong"));
+    expect(response.status).toBe(301);
+    expect(location(response)).toBe("http://site.test/movies/102-interstellar");
+  });
+
+  it("верный адрес проходит как есть, без запроса пула", async () => {
+    fetchMock.mockResolvedValue(names(103));
+    const response = await middleware(req("/ru/movies/103-interstellar", { cinemate_session: "t" }));
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe("http://api.test/api/public/movies/103/names");
+  });
+
+  it("неизвестный фильм и сбой API не переадресуются (страница ответит 404)", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 404 }));
+    expect((await middleware(req("/movies/104"))).status).toBe(200);
+    fetchMock.mockRejectedValue(new Error("down"));
+    expect((await middleware(req("/movies/105"))).status).toBe(200);
   });
 });
 
