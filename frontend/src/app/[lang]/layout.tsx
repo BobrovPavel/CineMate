@@ -6,69 +6,74 @@ import { SnowLayer } from "@/components/SnowLayer";
 import { THEME_COLORS } from "@/lib/brand";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
-import { getServerLanguage, getServerPath } from "@/lib/serverLocale";
-import { LangPrompt } from "@/components/LangPrompt";
-import { PROMPT_COOKIE, shouldShowRussianPrompt } from "@/lib/langRouting";
-import { LANG_COOKIE, LANGUAGES } from "@/lib/locale";
-import { cookies, headers } from "next/headers";
-import { buildSiteMetadata } from "@/lib/siteMetadata";
-import { getServerTheme } from "@/lib/serverTheme";
+import { LangPromptGate } from "@/components/LangPromptGate";
+import { isLang } from "@/lib/locale";
+import { notFound } from "next/navigation";
+import { buildBaseMetadata } from "@/lib/siteMetadata";
+import { DEFAULT_THEME, themeInitScript } from "@/lib/theme";
 import "../globals.css";
 
+// Only the weights the interface uses: headings 600/700, text 400-600.
 const unbounded = Unbounded({
   subsets: ["latin", "cyrillic"],
+  weight: ["600", "700"],
+  // Headings only: not preloaded, so the fonts do not compete with the CSS and scripts for the
+  // first bytes; the fallback is size-adjusted, so the swap does not shift the layout.
+  preload: false,
   display: "swap",
   variable: "--font-unbounded",
 });
 const onest = Onest({
   subsets: ["latin", "cyrillic"],
+  weight: ["400", "500", "600"],
   display: "swap",
   variable: "--font-onest",
 });
 
+type LayoutProps = { children: React.ReactNode; params: Promise<{ lang: string }> };
+
+/** No page is built ahead (the API may not be up at build time): each public page is rendered on
+ *  its first request and then served from the cache (ISR). Unknown languages are a 404. */
 export function generateStaticParams() {
-  return LANGUAGES.map(({ code }) => ({ lang: code }));
+  return [];
 }
 
-export const dynamicParams = false;
+export const dynamicParams = true;
 
-/** Every page names both versions and itself (`hreflang`, `x-default` is the English one). */
-export async function generateMetadata(): Promise<Metadata> {
-  return buildSiteMetadata(await getServerLanguage(), await getServerPath());
+/** Same for every visitor of a language, so the cached HTML of any page can use it. Per-page
+ *  parts (`hreflang`, `noindex`) come from the pages themselves. */
+export async function generateMetadata({ params }: Pick<LayoutProps, "params">): Promise<Metadata> {
+  const { lang } = await params;
+  return buildBaseMetadata(isLang(lang) ? lang : "en");
 }
 
-/** The theme comes from a cookie, not the system, so one theme-color matches the rendered page. */
+/** One theme-color for the cached HTML; the inline script in <head> switches it for a light theme. */
 export async function generateViewport(): Promise<Viewport> {
-  return { themeColor: THEME_COLORS[await getServerTheme()] };
+  return { themeColor: THEME_COLORS[DEFAULT_THEME] };
 }
 
-export default async function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  const [lang, theme, cookieStore, headerStore] = await Promise.all([
-    getServerLanguage(),
-    getServerTheme(),
-    cookies(),
-    headers(),
-  ]);
+/** Nothing here reads cookies or headers: the HTML must be identical for every visitor so it can be
+ *  cached. The theme, the "Russian version" banner and everything personal are set in the browser. */
+export default async function RootLayout({ children, params }: Readonly<LayoutProps>) {
+  const { lang } = await params;
+  if (!isLang(lang)) notFound();
   const t = translate(lang);
-  // Visible from the first paint: the server knows the cookies and the browser language.
-  const russianPrompt = shouldShowRussianPrompt({
-    pageLang: lang,
-    acceptLanguage: headerStore.get("accept-language"),
-    cookieLang: cookieStore.get(LANG_COOKIE)?.value,
-    promptCookie: cookieStore.get(PROMPT_COOKIE)?.value,
-  });
   return (
-    <html lang={lang} data-theme={theme} className={`${unbounded.variable} ${onest.variable}`}>
+    <html
+      lang={lang}
+      data-theme={DEFAULT_THEME}
+      suppressHydrationWarning
+      className={`${unbounded.variable} ${onest.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />
+      </head>
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <LocaleProvider lang={lang}>
           <NewYearProvider>
             <SnowLayer />
-            {russianPrompt && <LangPrompt />}
-            <Nav theme={theme} />
+            <LangPromptGate />
+            <Nav />
             <div className="relative flex-1">{children}</div>
           </NewYearProvider>
         </LocaleProvider>
@@ -113,7 +118,14 @@ export default async function RootLayout({
             rel="noopener noreferrer"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/tmdb-logo.svg" alt="TMDB" className="h-3.5 w-auto" />
+            <img
+              src="/tmdb-logo.svg"
+              alt="TMDB"
+              width={73}
+              height={14}
+              loading="lazy"
+              className="h-3.5 w-auto"
+            />
           </a>
         </footer>
       </body>

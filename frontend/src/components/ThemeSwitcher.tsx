@@ -1,19 +1,30 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useT } from "@/lib/LocaleProvider";
-import { setTheme, toggleTheme, type Theme } from "@/lib/theme";
+import { DEFAULT_THEME, pickTheme, setTheme, toggleTheme, type Theme } from "@/lib/theme";
+
+const THEME_EVENT = "cinemate-theme";
+
+function subscribe(onChange: () => void): () => void {
+  window.addEventListener(THEME_EVENT, onChange);
+  return () => window.removeEventListener(THEME_EVENT, onChange);
+}
+
+function currentTheme(): Theme {
+  return pickTheme(document.documentElement.dataset.theme);
+}
 
 /**
- * One-click light/dark switch. The theme comes from the server (cookie), so the switch matches the
- * rendered page. The 44 px hit area is the button; the visible pill is smaller.
+ * One-click light/dark switch. The page HTML is the same for everyone (it is cached), so the theme
+ * is read from <html>, where the inline script in <head> put it before the first paint. The 44 px hit area is the button; the visible pill is smaller.
  */
-export function ThemeSwitcher({ initial }: { initial: Theme }) {
+export function ThemeSwitcher() {
   const t = useT();
-  const [theme, setCurrent] = useState<Theme>(initial);
+  const theme = useSyncExternalStore(subscribe, currentTheme, () => DEFAULT_THEME);
   const light = theme === "light";
   return (
     <Tooltip title={t("nav.theme")}>
@@ -26,7 +37,7 @@ export function ThemeSwitcher({ initial }: { initial: Theme }) {
           onClick={() => {
             const next = toggleTheme(theme);
             setTheme(next);
-            setCurrent(next);
+            window.dispatchEvent(new Event(THEME_EVENT));
           }}
           ref={trigger.ref}
           className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full"

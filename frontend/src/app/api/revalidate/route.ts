@@ -1,0 +1,39 @@
+import { timingSafeEqual } from "node:crypto";
+
+import { revalidatePath } from "next/cache";
+
+import { localePath } from "../../../lib/langPath";
+import { LANGUAGES } from "../../../lib/locale";
+import { pathsToRevalidate } from "../../../lib/publicCache";
+
+function tokenMatches(given: string | null, expected: string | undefined): boolean {
+  if (!expected || !given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Rebuild cached public pages right now, e.g. after a movie's data changed:
+ * `POST /api/revalidate` with header `x-revalidate-token` (env `REVALIDATE_TOKEN`) and an
+ * optional JSON body `{"movie_id": 5}`. Without the variable set the endpoint is closed.
+ */
+export async function POST(request: Request): Promise<Response> {
+  if (!tokenMatches(request.headers.get("x-revalidate-token"), process.env.REVALIDATE_TOKEN)) {
+    return Response.json({ detail: "Forbidden" }, { status: 403 });
+  }
+  let movieId: number | null = null;
+  try {
+    const body = (await request.json()) as { movie_id?: unknown };
+    if (Number.isInteger(body.movie_id) && (body.movie_id as number) > 0) {
+      movieId = body.movie_id as number;
+    }
+  } catch {
+    // No body: only the home page.
+  }
+  const paths = pathsToRevalidate(movieId).flatMap((path) =>
+    LANGUAGES.map(({ code }) => localePath(code, path)),
+  );
+  for (const path of paths) revalidatePath(path);
+  return Response.json({ revalidated: paths });
+}

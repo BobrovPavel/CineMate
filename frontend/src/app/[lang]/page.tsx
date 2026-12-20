@@ -5,20 +5,31 @@ import { HowItWorks } from "@/components/home/HowItWorks";
 import { PosterWall } from "@/components/home/PosterWall";
 import { translate } from "@/lib/i18n";
 import { fetchShowcaseOnServer } from "@/lib/serverApi";
-import { getServerLanguage } from "@/lib/serverLocale";
+import { isLang } from "@/lib/locale";
+import { buildAlternates } from "@/lib/siteMetadata";
 import { wallPosters } from "@/lib/showcase";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = translate(await getServerLanguage());
+type Props = { params: Promise<{ lang: string }> };
+
+/** The same HTML for every visitor of a language: rebuilt in the background at most this often. */
+export const revalidate = 600; // = HOME_REVALIDATE_SECONDS (route config must be a literal)
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { lang: raw } = await params;
+  const lang = isLang(raw) ? raw : "en";
+  const t = translate(lang);
   // The page shares a segment with the layout, so the layout's title template does not apply here.
-  return { title: `${t("meta.homeTitle")} | CineMate`, description: t("meta.description") };
+  return {
+    title: `${t("meta.homeTitle")} | CineMate`,
+    description: t("meta.description"),
+    alternates: buildAlternates(lang, "/"),
+  };
 }
 
-export default async function Home() {
-  const [lang, showcase] = await Promise.all([
-    getServerLanguage(),
-    fetchShowcaseOnServer(),
-  ]);
+export default async function Home({ params }: Props) {
+  const { lang: raw } = await params;
+  const lang = isLang(raw) ? raw : "en";
+  const showcase = await fetchShowcaseOnServer(lang);
   return (
     <main>
       <section className="relative isolate min-h-[calc(100svh-4rem)] overflow-hidden">

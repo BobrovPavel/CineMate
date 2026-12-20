@@ -13,7 +13,6 @@ import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useHref, useT } from "@/lib/LocaleProvider";
 import { splitLangPath } from "@/lib/langPath";
 import type { MessageKey } from "@/lib/i18n";
-import type { Theme } from "@/lib/theme";
 import { isReturning, useMe } from "@/lib/useRatedCount";
 
 const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
@@ -24,7 +23,7 @@ const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
 
 /** Onboarding is a focus mode (no navigation); the home page shows only logo and language
  *  until the visitor has ratings (DESIGN.md section 18.6). */
-export function Nav({ theme }: { theme: Theme }) {
+export function Nav() {
   const { path: pathname } = splitLangPath(usePathname());
   const toHref = useHref();
   const t = useT();
@@ -76,7 +75,7 @@ export function Nav({ theme }: { theme: Theme }) {
           )}
           <div className="flex shrink-0 items-center gap-1">
             <SnowSwitch />
-            <ThemeSwitcher initial={theme} />
+            <ThemeSwitcher />
             <LanguageSwitcher compact={newYear} />
           </div>
         </div>

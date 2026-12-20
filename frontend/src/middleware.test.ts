@@ -28,22 +28,23 @@ function mePool(pool: string) {
   fetchMock.mockResolvedValue(Response.json({ user_id: 1, pool, rated_count: 3 }));
 }
 
-/** The URL the app renders: the middleware sets it in this header on a rewrite. */
+/** The middleware never rewrites: English addresses are rewritten by next.config.ts, because a
+ *  page rewritten here is not cached. */
 const rewritten = (response: Response) => response.headers.get("x-middleware-rewrite");
 const location = (response: Response) => response.headers.get("location");
 
 describe("корень /", () => {
-  it("нет ни cookie, ни сессии → 200 (rewrite на английскую версию), API не трогаем", async () => {
+  it("нет ни cookie, ни сессии → 200 (без rewrite: его делает next.config), API не трогаем", async () => {
     const response = await middleware(req("/"));
     expect(response.status).toBe(200);
-    expect(rewritten(response)).toBe("http://site.test/en");
+    expect(rewritten(response)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("cinemate_lang=en → остаёмся на /, API не трогаем даже при сессии", async () => {
     const response = await middleware(req("/", { cinemate_lang: "en", cinemate_session: "t" }));
     expect(response.status).toBe(200);
-    expect(rewritten(response)).toBe("http://site.test/en");
+    expect(rewritten(response)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -69,7 +70,7 @@ describe("корень /", () => {
     mePool("world");
     const response = await middleware(req("/", { cinemate_session: "tok" }));
     expect(response.status).toBe(200);
-    expect(rewritten(response)).toBe("http://site.test/en");
+    expect(rewritten(response)).toBeNull();
   });
 
   it("API упал → 200, не ломаем главную", async () => {
@@ -109,14 +110,14 @@ describe("внутренние страницы без префикса — ан
     for (const cookies of [{ cinemate_lang: "ru" }, { cinemate_session: "t" }]) {
       const response = await middleware(req("/movies/5", cookies));
       expect(response.status).toBe(200);
-      expect(rewritten(response)).toBe("http://site.test/en/movies/5");
+      expect(rewritten(response)).toBeNull();
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("сохраняют строку запроса", async () => {
+  it("не переписываются в middleware (иначе страницу нельзя кешировать)", async () => {
     const response = await middleware(req("/profile?list=want"));
-    expect(rewritten(response)).toBe("http://site.test/en/profile?list=want");
+    expect(rewritten(response)).toBeNull();
   });
 });
 

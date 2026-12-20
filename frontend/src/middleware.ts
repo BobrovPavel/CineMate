@@ -33,11 +33,12 @@ function withHeaders(request: NextRequest, lang: string, path: string): Headers 
 
 /**
  * English lives at the root, Russian under `/ru`. Pages are routes of one `[lang]` segment, so
- * the English address is rewritten to `/en/...` inside the app (the visitor never sees it).
+ * the English address is rewritten to `/en/...` inside the app (`next.config.ts`; the visitor never
+ * sees it).
  * The only redirect is `/` → `/ru` (see `decideRoot`); `/ru/...` is never redirected.
  */
 export async function middleware(request: NextRequest): Promise<NextResponse> {
-  const { pathname, search } = request.nextUrl;
+  const { pathname } = request.nextUrl;
   const { lang, path } = splitLangPath(pathname);
 
   // The internal English prefix is not a public address.
@@ -67,10 +68,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  const url = request.nextUrl.clone();
-  url.pathname = `${INTERNAL_DEFAULT_PREFIX}${pathname === "/" ? "" : pathname}`;
-  url.search = search;
-  return NextResponse.rewrite(url, { request: { headers: withHeaders(request, "en", path) } });
+  // The English address is rewritten to `/en/...` by `next.config.ts`: a rewrite made here would
+  // keep the page out of the cache.
+  return NextResponse.next();
 }
 
 export const config = {

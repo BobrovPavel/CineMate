@@ -33,6 +33,18 @@ export function setTheme(theme: Theme): void {
   syncThemeColor(theme);
 }
 
+/** Inline script for <head>: applies the saved theme before the first paint. The HTML is the same
+ *  for every visitor (so it can be cached); the cookie is read here, in the browser. */
+export function themeInitScript(): string {
+  return (
+    `(function(){try{var m=document.cookie.match(/(?:^|; )${THEME_COOKIE}=(dark|light)/);` +
+    `var t=m?m[1]:"${DEFAULT_THEME}";document.documentElement.dataset.theme=t;` +
+    `if(t!=="${DEFAULT_THEME}"){var c=${JSON.stringify(THEME_COLORS)};` +
+    `document.querySelectorAll('meta[name="theme-color"]').forEach(function(e){` +
+    `e.content=c[t];e.removeAttribute("media")})}}catch(e){}})();`
+  );
+}
+
 /** Keep the browser-bar colour in step with a theme chosen by the switch. */
 export function syncThemeColor(theme: Theme): void {
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');

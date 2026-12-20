@@ -47,3 +47,11 @@ describe("switchLangPath", () => {
     expect(switchLangPath("/ru/profile", "ru")).toBe("/ru/profile");
   });
 });
+
+describe("DEFAULT_LANG", () => {
+  it("is the fallback language of the locale module", async () => {
+    const { FALLBACK_LANG } = await import("./locale");
+    const { DEFAULT_LANG } = await import("./langPath");
+    expect(DEFAULT_LANG).toBe(FALLBACK_LANG);
+  });
+});

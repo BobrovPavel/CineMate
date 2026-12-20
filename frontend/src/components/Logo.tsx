@@ -5,7 +5,8 @@ import { hatStyle } from "@/lib/newyear";
 
 /* Brand SVGs come from docs/brand/svg as is (copies in public/). Both theme versions are in the
  * markup and the right one is shown by CSS on [data-theme] (see .logo-* in globals.css), so a
- * theme switch changes the logo at once and there is no flash on load. */
+ * theme switch changes the logo at once and there is no flash on load. Both are `lazy`: a hidden
+ * (`display: none`) lazy image is not downloaded, so only the shown logo is loaded and preloaded. */
 
 /** The mark alone (two gradient circles with a play button), for places without the wordmark. */
 export function LogoMark({ height = 28, className = "" }: { height?: number; className?: string }) {
@@ -39,9 +40,9 @@ export function Logo({ height = 30 }: { height?: number }) {
   return (
     <span className="relative inline-flex shrink-0 items-center">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/cinemate-logo-dark.svg" className="logo-dark" {...common} />
+      <img src="/brand/cinemate-logo-dark.svg" className="logo-dark" loading="lazy" {...common} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/cinemate-logo-light.svg" className="logo-light" {...common} />
+      <img src="/brand/cinemate-logo-light.svg" className="logo-light" loading="lazy" {...common} />
       {enabled && (
         // Decorative, laid over the logo (no layout shift) and never takes clicks.
         // eslint-disable-next-line @next/next/no-img-element
