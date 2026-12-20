@@ -52,7 +52,7 @@ class CatalogPage:
 
 
 def valid_country(code: str) -> bool:
-    return bool(_COUNTRY.match(code))
+    return bool(_COUNTRY.fullmatch(code))
 
 
 def _public_ids(limit: int) -> Select:
