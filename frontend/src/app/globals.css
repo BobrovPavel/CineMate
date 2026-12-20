@@ -370,12 +370,14 @@ body {
   --ink: #ffffff;
   --ink-2: #f6f9fd;
   --ink-3: #f0f5fb;
+  --ny-bar-bg: rgb(13 26 48 / 0.8);
 }
 
 [data-newyear="on"][data-theme="light"] {
   --ink: #0b1626;
   --ink-2: #14233a;
   --ink-3: #1d2f4a;
+  --ny-bar-bg: rgb(227 238 248 / 0.8);
 }
 
 [data-newyear="on"][data-theme="dark"] body {
@@ -393,6 +395,45 @@ body {
 /* The footer text sits on a solid surface, not on the lowest (lightest) part of the gradient. */
 [data-newyear="on"] footer {
   background: var(--surface);
+}
+
+/* Sticky page bars (search field, movie title): in the new-year look the glass spans the whole
+   window instead of the content column, in the tone of the gradient, and the bar sticks below the
+   garland (header 4rem + garland 28px) so the bulbs never cover it. */
+[data-newyear="on"] body {
+  overflow-x: clip;
+}
+
+[data-newyear="on"] .ny-bar {
+  top: calc(4rem + 28px);
+}
+
+[data-newyear="on"] .ny-bar.glass {
+  background: transparent;
+  backdrop-filter: none;
+  border-color: transparent;
+}
+
+[data-newyear="on"] .ny-bar.glass::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 50vw);
+  right: calc(50% - 50vw);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+
+  @supports (backdrop-filter: blur(1px)) {
+    background: var(--ny-bar-bg);
+    backdrop-filter: blur(20px) saturate(1.4);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface);
+    backdrop-filter: none;
+  }
 }
 
 /* Snow: a fixed layer that never takes events; only transform is animated. */

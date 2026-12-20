@@ -188,3 +188,26 @@ describe("snowLayerMode", () => {
     },
   );
 });
+
+describe("sticky bars in the new-year look", () => {
+  const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
+  it("полоса прилипает ниже гирлянды и стекло на всю ширину окна", () => {
+    expect(css).toMatch(/\[data-newyear="on"\] \.ny-bar \{\s*top: calc\(4rem \+ 28px\);/);
+    expect(css).toContain("left: calc(50% - 50vw)");
+  });
+  it("при reduced-transparency и без backdrop-filter фон полосы непрозрачный", () => {
+    const block = css.split('.ny-bar.glass::before {')[1].split("/* Snow")[0];
+    expect(block).toMatch(/background: var\(--surface\);\s*\n\s*@supports/);
+    expect(block).toMatch(/prefers-reduced-transparency: reduce\) \{\s*background: var\(--surface\)/);
+    for (const theme of ["dark", "light"]) {
+      const vars = css.split(`[data-newyear="on"][data-theme="${theme}"] {`)[1].split("}")[0];
+      expect(vars).toContain("--ny-bar-bg");
+    }
+  });
+  it("полосы помечены ny-bar", () => {
+    const search = readFileSync(join(__dirname, "../app/[lang]/search/page.tsx"), "utf8");
+    const movie = readFileSync(join(__dirname, "../components/MovieView.tsx"), "utf8");
+    expect(search).toContain("ny-bar");
+    expect(movie).toContain("ny-bar");
+  });
+});

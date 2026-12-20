@@ -193,7 +193,7 @@ function Search() {
 
   return (
     <main className="mx-auto w-full max-w-200 px-4 pb-6 md:px-6">
-      <div className="glass sticky top-16 z-10 -mx-4 border-b px-4 py-3 md:-mx-6 md:px-6">
+      <div className="glass ny-bar sticky top-16 z-10 -mx-4 border-b px-4 py-3 md:-mx-6 md:px-6">
         <div
           ref={field}
           onKeyDown={(e) => {
