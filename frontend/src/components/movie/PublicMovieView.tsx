@@ -1,7 +1,11 @@
 import Link from "next/link";
 
+import { Breadcrumbs } from "@/components/links/Breadcrumbs";
+import { CollectionLinks } from "@/components/links/CollectionLinks";
 import { GuestActions } from "@/components/movie/GuestActions";
+import type { CatalogFacets } from "@/lib/catalog";
 import { translate } from "@/lib/i18n";
+import { movieBreadcrumbs, movieCollections } from "@/lib/internalLinks";
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
 import { countryNames, formatRuntime } from "@/lib/movie";
@@ -20,10 +24,14 @@ export function PublicMovieView({
   movie,
   lang,
   jsonLd,
+  breadcrumbLd,
+  facets = null,
 }: {
   movie: PublicMovie;
   lang: Lang;
   jsonLd?: Record<string, unknown>;
+  breadcrumbLd?: Record<string, unknown>;
+  facets?: CatalogFacets | null;
 }) {
   const t = translate(lang);
   const meta = [
@@ -39,14 +47,21 @@ export function PublicMovieView({
     [t("movie.country"), countries],
   ].filter((row): row is [string, string] => row[1] !== "");
 
+  const crumbs = movieBreadcrumbs(movie, facets, lang);
+  const collections = facets ? movieCollections(movie, facets, lang) : [];
   return (
     <main className="mx-auto w-full max-w-300 px-4 py-6 pb-24 md:px-6 md:py-8 xl:px-8">
-      {jsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
-        />
+      {[jsonLd, breadcrumbLd].map(
+        (data, i) =>
+          data && (
+            <script
+              key={i}
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{ __html: jsonLdScript(data) }}
+            />
+          ),
       )}
+      <Breadcrumbs crumbs={crumbs} lang={lang} />
       <article className="flex flex-col gap-8 md:flex-row md:gap-10">
         <div className="mx-auto w-60 shrink-0 md:mx-0 md:w-75">
           {movie.poster_path && (
@@ -152,6 +167,8 @@ export function PublicMovieView({
               )}
             </section>
           )}
+
+          <CollectionLinks title={t("links.movieCollections")} links={collections} lang={lang} />
 
           {movie.overview && (
             <section className="flex flex-col gap-1">

@@ -7,6 +7,7 @@ import { SnowLayer } from "@/components/SnowLayer";
 import { THEME_COLORS } from "@/lib/brand";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
+import { FooterLinks } from "@/components/links/FooterLinks";
 import { LangPromptGate } from "@/components/LangPromptGate";
 import { isLang } from "@/lib/locale";
 import Link from "next/link";
@@ -131,6 +132,7 @@ export default async function RootLayout({ children, params }: Readonly<LayoutPr
         </LocaleProvider>
         <Analytics />
         <footer className="relative border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-small text-ink-3 md:pb-6">
+          <FooterLinks lang={lang} />
           <p className="mx-auto max-w-2xl">
             {t("footer.data")}{" "}
             <a

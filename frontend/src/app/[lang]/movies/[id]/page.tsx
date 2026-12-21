@@ -4,11 +4,13 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { MovieView } from "../../../../components/MovieView";
 import { PublicMovieView } from "../../../../components/movie/PublicMovieView";
 import { siteUrl } from "../../../../lib/brand";
+import { breadcrumbJsonLd } from "../../../../lib/catalog";
+import { movieBreadcrumbs } from "../../../../lib/internalLinks";
 import { translate } from "../../../../lib/i18n";
 import { isLang } from "../../../../lib/locale";
 import { canonicalRedirect, parseMovieSegment } from "../../../../lib/movieSlug";
 import { movieJsonLd, movieMetadata } from "../../../../lib/publicMovie";
-import { fetchPublicMovie } from "../../../../lib/serverApi";
+import { fetchCatalogFacets, fetchPublicMovie } from "../../../../lib/serverApi";
 
 type Props = { params: Promise<{ lang: string; id: string }> };
 
@@ -47,11 +49,22 @@ export default async function MoviePage({ params }: Props) {
   // A wrong slug is normally redirected (301) by the middleware; this is the safety net.
   const target = canonicalRedirect(lang, segment, id, result.movie);
   if (target) permanentRedirect(target);
-  const jsonLd = movieJsonLd(result.movie, lang, siteUrl().origin);
+  const origin = siteUrl().origin;
+  const jsonLd = movieJsonLd(result.movie, lang, origin);
+  const facets = await fetchCatalogFacets();
+  const breadcrumbLd = breadcrumbJsonLd(movieBreadcrumbs(result.movie, facets, lang), lang, origin);
   return (
     <MovieView
       movieId={id}
-      guest={<PublicMovieView movie={result.movie} lang={lang} jsonLd={jsonLd} />}
+      guest={(
+        <PublicMovieView
+          movie={result.movie}
+          lang={lang}
+          jsonLd={jsonLd}
+          breadcrumbLd={breadcrumbLd}
+          facets={facets}
+        />
+      )}
     />
   );
 }

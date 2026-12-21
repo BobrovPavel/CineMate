@@ -1,7 +1,10 @@
 import Link from "next/link";
 
+import { CollectionLinks } from "@/components/links/CollectionLinks";
 import { Poster } from "@/components/ui/Poster";
 import { ABOUT_KEYS, faqItems, homeJsonLd } from "@/lib/homeSeo";
+import type { CatalogFacets } from "@/lib/catalog";
+import { popularCollections } from "@/lib/internalLinks";
 import { translate } from "@/lib/i18n";
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
@@ -17,10 +20,12 @@ export function HomeLanding({
   lang,
   showcase,
   origin,
+  facets = null,
 }: {
   lang: Lang;
   showcase: Showcase | null;
   origin: string;
+  facets?: CatalogFacets | null;
 }) {
   const t = translate(lang);
   const picks = (showcase?.posters ?? []).slice(0, PICKS_COUNT);
@@ -71,6 +76,14 @@ export function HomeLanding({
             ))}
           </ul>
         </section>
+      )}
+
+      {facets && (
+        <CollectionLinks
+          title={t("links.popular")}
+          links={popularCollections(facets, lang)}
+          lang={lang}
+        />
       )}
 
       <section aria-labelledby="home-faq" className="flex max-w-3xl flex-col gap-4">

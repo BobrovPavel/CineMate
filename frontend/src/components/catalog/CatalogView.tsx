@@ -1,6 +1,8 @@
 import Link from "next/link";
 
 import { CatalogFeed } from "@/components/catalog/CatalogFeed";
+import { Breadcrumbs } from "@/components/links/Breadcrumbs";
+import { CollectionLinks } from "@/components/links/CollectionLinks";
 import { CatalogFilters } from "@/components/catalog/CatalogFilters";
 import {
   breadcrumbJsonLd,
@@ -13,6 +15,7 @@ import {
   type CatalogPageData,
 } from "@/lib/catalog";
 import { catalogBreadcrumbs, catalogTexts, type CatalogRequest } from "@/lib/catalogPage";
+import { relatedCollections } from "@/lib/internalLinks";
 import { translate } from "@/lib/i18n";
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
@@ -103,22 +106,7 @@ export function CatalogView({
           dangerouslySetInnerHTML={{ __html: jsonLdScript(ld) }}
         />
       ))}
-      <nav aria-label="breadcrumb" className="mb-4">
-        <ol className="flex flex-wrap gap-2 text-small text-ink-2">
-          {crumbs.map((crumb, index) => (
-            <li key={crumb.path}>
-              {index < crumbs.length - 1 ? (
-                <Link href={localePath(lang, crumb.path)} className="underline">
-                  {crumb.name}
-                </Link>
-              ) : (
-                <span aria-current="page">{crumb.name}</span>
-              )}
-              {index < crumbs.length - 1 && " ›"}
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <Breadcrumbs crumbs={crumbs} lang={lang} />
       <header className="mb-6 flex flex-col gap-3">
         <h1 className="font-display text-h1 font-semibold break-words text-ink">{heading}</h1>
         <p className="text-body-lg text-ink-2">{intro}</p>
@@ -151,6 +139,14 @@ export function CatalogView({
       >
         {t("catalog.cta")}
       </Link>
+      {!request.filtered && request.seo.index && (
+        <CollectionLinks
+          title={t("links.seeAlso")}
+          links={relatedCollections(request.full, facets, lang)}
+          lang={lang}
+          className="mt-12"
+        />
+      )}
       <div className="mt-12">
         <Browse facets={facets} lang={lang} />
       </div>

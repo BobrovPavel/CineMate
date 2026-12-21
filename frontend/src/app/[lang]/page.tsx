@@ -6,7 +6,7 @@ import { HowItWorks } from "@/components/home/HowItWorks";
 import { PosterWall } from "@/components/home/PosterWall";
 import { siteUrl } from "@/lib/brand";
 import { homeMetadata } from "@/lib/homeSeo";
-import { fetchShowcaseOnServer } from "@/lib/serverApi";
+import { fetchCatalogFacets, fetchShowcaseOnServer } from "@/lib/serverApi";
 import { isLang } from "@/lib/locale";
 import { wallPosters } from "@/lib/showcase";
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Home({ params }: Props) {
   const { lang: raw } = await params;
   const lang = isLang(raw) ? raw : "en";
-  const showcase = await fetchShowcaseOnServer(lang);
+  const [showcase, facets] = await Promise.all([fetchShowcaseOnServer(lang), fetchCatalogFacets()]);
   return (
     <main>
       <section className="relative isolate min-h-[calc(100svh-4rem)] overflow-hidden">
@@ -53,7 +53,7 @@ export default async function Home({ params }: Props) {
         />
       </section>
       <HowItWorks lang={lang} showcase={showcase} />
-      <HomeLanding lang={lang} showcase={showcase} origin={siteUrl().origin} />
+      <HomeLanding lang={lang} showcase={showcase} origin={siteUrl().origin} facets={facets} />
     </main>
   );
 }
