@@ -6,6 +6,7 @@ import {
 } from "./publicCache";
 import type { Lang } from "./locale";
 import type { PublicMovie } from "./publicMovie";
+import type { PublicSimilarPage } from "./similarPage";
 import type { Showcase } from "./showcase";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
@@ -83,6 +84,26 @@ export async function fetchCatalogPage(query: string, lang: Lang): Promise<Catal
     if (response.status === 404) return { status: "missing" };
     if (!response.ok) return { status: "error" };
     return { status: "ok", data: (await response.json()) as CatalogPageData };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+export type SimilarPageOnServer =
+  | { status: "ok"; page: PublicSimilarPage }
+  | { status: "missing" }
+  | { status: "error" };
+
+/** The data of a «Movies like X» page; `missing` (404) when the movie has no such page. */
+export async function fetchSimilarPage(id: number, lang: Lang): Promise<SimilarPageOnServer> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/movies/${id}/similar-page?lang=${lang}`, {
+      headers: publicHeaders(lang),
+      next: { revalidate: MOVIE_REVALIDATE_SECONDS },
+    });
+    if (response.status === 404) return { status: "missing" };
+    if (!response.ok) return { status: "error" };
+    return { status: "ok", page: (await response.json()) as PublicSimilarPage };
   } catch {
     return { status: "error" };
   }
