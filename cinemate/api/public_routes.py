@@ -241,7 +241,7 @@ def sitemap_movies(
         PublicSitemapItem(
             id=m.id, title=m.title, original_title=m.original_title, lastmod=m.lastmod
         )
-        for m in public_set.sitemap(min(public_limit(), limit))
+        for m in public_set.sitemap(limit, public_limit())
     ]
 
 

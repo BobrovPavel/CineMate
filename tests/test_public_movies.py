@@ -200,7 +200,7 @@ def test_cached_is_public_matches_count_query():
                     limit,
                     movie.id,
                 )
-            assert [e.id for e in cache.sitemap(limit)] == [
+            assert [e.id for e in cache.sitemap(limit, limit)] == [
                 m.id for m in public_movies(session, limit)
             ]
 
@@ -222,7 +222,7 @@ def test_cache_serves_stale_snapshot_while_rebuilding():
         assert is_public(session, movie, 4, cache)  # expired: old answer, rebuild in background
         cache.thread.join(5)
         assert not is_public(session, movie, 4, cache)  # new movie pushed it out
-        assert cache.sitemap(1)[0].id == 20
+        assert cache.sitemap(1, 4)[0].id == 20
 
 
 def test_page_requests_do_not_scan_movies_or_repeat_rating(monkeypatch):
@@ -247,3 +247,31 @@ def test_page_requests_do_not_scan_movies_or_repeat_rating(monkeypatch):
     assert counts == []
     rating = [s for s in statements if "from ratings" in s and "join users" in s]
     assert len(rating) == 1
+
+
+def test_sitemap_limit_does_not_multiply_snapshots(monkeypatch):
+    with _client(monkeypatch, "3") as client:
+        for n in (1, 2, 3, 50):
+            client.get(f"/api/public/sitemap/movies?limit={n}")
+        assert list(client.app.state.public_set._snapshots) == [3]
+
+
+def test_failed_rebuild_keeps_snapshot_and_backs_off():
+    from cinemate.services.public_movies import PublicSetCache
+
+    app = _tie_app()
+    now = [0.0]
+    cache = PublicSetCache(app.state.session_factory, ttl=10, clock=lambda: now[0])
+    first = cache.sitemap(3, 3)
+    calls = []
+
+    def boom(limit):
+        calls.append(limit)
+        raise RuntimeError("db down")
+
+    cache._build = boom
+    now[0] = 11
+    assert cache.sitemap(3, 3) == first
+    cache.thread.join(5)
+    assert cache.sitemap(3, 3) == first  # backed off: no second attempt
+    assert calls == [3]

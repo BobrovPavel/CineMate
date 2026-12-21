@@ -5,17 +5,20 @@ poster and an overview and is among the ``PUBLIC_MOVIES_LIMIT`` most popular suc
 (TMDB popularity, then our like count). Other movies still open for users, but with ``noindex``.
 """
 
+import logging
 import os
 import threading
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from cinemate.db.models import Movie
+
+log = logging.getLogger(__name__)
 
 LIMIT_ENV = "PUBLIC_MOVIES_LIMIT"
 DEFAULT_LIMIT = 30000
@@ -152,22 +155,20 @@ class PublicSetCache:
                 .limit(1)
             ).first()
             rows = session.execute(
-                select(Movie.id, Movie.title, Movie.original_title)
+                select(
+                    Movie.id,
+                    Movie.title,
+                    Movie.original_title,
+                    Movie.details_fetched_at,
+                    Movie.tmdb_fetched_at,
+                )
                 .where(_eligible())
                 .order_by(*ORDER)
                 .limit(min(limit, SITEMAP_MAX))
             ).all()
-            lastmods = {
-                i: (details or fetched)
-                for i, details, fetched in session.execute(
-                    select(Movie.id, Movie.details_fetched_at, Movie.tmdb_fetched_at).where(
-                        Movie.id.in_([r[0] for r in rows])
-                    )
-                )
-            }
         return _Snapshot(
             threshold=_key(*last) if last else None,
-            sitemap=tuple(SitemapEntry(i, t, o, lastmods.get(i)) for i, t, o in rows),
+            sitemap=tuple(SitemapEntry(i, t, o, d or f) for i, t, o, d, f in rows),
             at=self._clock(),
         )
 
@@ -176,6 +177,12 @@ class PublicSetCache:
             snap = self._build(limit)
             with self._lock:
                 self._snapshots[limit] = snap
+        except Exception:
+            log.exception("public set rebuild failed; keeping the old snapshot")
+            with self._lock:  # back off for one ttl instead of retrying on every request
+                old = self._snapshots.get(limit)
+                if old is not None:
+                    self._snapshots[limit] = replace(old, at=self._clock())
         finally:
             with self._lock:
                 self._refreshing.discard(limit)
@@ -209,7 +216,9 @@ class PublicSetCache:
             return True
         return _key(movie.tmdb_popularity, movie.popularity_score, movie.id) <= threshold
 
-    def sitemap(self, limit: int) -> list[SitemapEntry]:
-        if limit <= 0:
+    def sitemap(self, limit: int, set_limit: int) -> list[SitemapEntry]:
+        """The first ``limit`` entries of the public set of size ``set_limit``. Only the set
+        size (from the environment) keys the cache, never the request's ``limit``."""
+        if limit <= 0 or set_limit <= 0:
             return []
-        return list(self._snapshot(limit).sitemap[:limit])
+        return list(self._snapshot(set_limit).sitemap[:limit])
