@@ -448,6 +448,10 @@ const ru = {
   "catalog.browse.countries": "По странам",
   "catalog.likedBy": "Нравится {percent}%",
   "catalog.cta": "Подберём фильмы под ваш вкус",
+  "links.movieCollections": "Подборки с этим фильмом",
+  "links.seeAlso": "Смотрите также",
+  "links.popular": "Популярные подборки",
+  "links.catalog": "Каталог",
 } as const;
 
 export type MessageKey = keyof typeof ru;
@@ -897,6 +901,10 @@ const en: Record<MessageKey, string> = {
   "catalog.browse.countries": "By country",
   "catalog.likedBy": "{percent}% like it",
   "catalog.cta": "Find movies for your taste",
+  "links.movieCollections": "Collections with this movie",
+  "links.seeAlso": "See also",
+  "links.popular": "Popular collections",
+  "links.catalog": "Catalog",
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { ru, en };

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { fetchPublicMovie } = vi.hoisted(() => ({ fetchPublicMovie: vi.fn() }));
-vi.mock("../../../../lib/serverApi", () => ({ fetchPublicMovie }));
+vi.mock("../../../../lib/serverApi", () => ({
+  fetchPublicMovie,
+  fetchCatalogFacets: async () => null,
+}));
 vi.mock("../../../../components/MovieView", () => ({ MovieView: () => null }));
 vi.mock("../../../../components/movie/PublicMovieView", () => ({ PublicMovieView: () => null }));
 
