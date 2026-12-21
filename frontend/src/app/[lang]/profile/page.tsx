@@ -18,10 +18,12 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 import {
   ApiError,
+  fetchMe,
   fetchProfile,
   fetchWatchlist,
   logout,
   resetSession,
+  type Me,
   type ProfileItem,
   type WatchlistItem,
 } from "@/lib/api";
@@ -43,6 +45,7 @@ import {
   type OAuthProvider,
   type ProfileSegment,
 } from "@/lib/profile";
+import { showLanguageAndPoolSettings } from "@/lib/profileSettings";
 import { useSavePrompt } from "@/lib/useSavePrompt";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
 import { displayTitle } from "@/lib/titles";
@@ -68,6 +71,7 @@ function Profile() {
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
   const [saved, setSaved] = useState(false);
   const [oauth, setOauth] = useState<OAuthProvider[]>([]);
+  const [pool, setPool] = useState<Me["pool"] | null>(null);
   const [segment, setSegment] = useState<ProfileSegment>("all");
   const [confirming, setConfirming] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -96,6 +100,19 @@ function Profile() {
       setStatus("error");
     }
   }, [router, toHref]);
+
+  // The pool decides whether the language and base rows are shown; unknown: they stay hidden.
+  useEffect(() => {
+    let alive = true;
+    fetchMe()
+      .then((me) => {
+        if (alive) setPool(me.pool);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // "/profile#save" (from the offer in the feed): the content loads later than the hash.
   useEffect(() => {
@@ -359,18 +376,22 @@ function Profile() {
           </section>
 
           <section className="mt-10 flex flex-col gap-4 border-t border-line pt-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-title font-semibold text-ink">{t("profile.language")}</h2>
-              <SegmentedControl
-                label={t("nav.language")}
-                segments={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))}
-                value={lang}
-                onChange={(code) => {
-                  if (code !== lang) setLanguage(code);
-                }}
-              />
-            </div>
-            <PoolSettings />
+            {showLanguageAndPoolSettings(pool, lang) && pool !== null && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-title font-semibold text-ink">{t("profile.language")}</h2>
+                  <SegmentedControl
+                    label={t("nav.language")}
+                    segments={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))}
+                    value={lang}
+                    onChange={(code) => {
+                      if (code !== lang) setLanguage(code);
+                    }}
+                  />
+                </div>
+                <PoolSettings pool={pool} onChange={setPool} />
+              </>
+            )}
             <div>
               <Button variant="danger" onClick={openRestart}>
                 {t("profile.restart")}
