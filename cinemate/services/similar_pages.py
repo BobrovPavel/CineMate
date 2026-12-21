@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import POOLS, Movie
-from cinemate.services.public_movies import is_public, public_limit, public_movies
+from cinemate.services.public_movies import PublicSetCache, is_public, public_limit, public_movies
 from cinemate.services.similar import SimilarCache
 
 LIMIT_ENV = "SIMILAR_PAGES_LIMIT"
@@ -51,11 +51,15 @@ def _enough_data(store: MatrixStore, cache: SimilarCache, movie_id: int, min_ite
 
 
 def has_similar_page(
-    session: Session, store: MatrixStore, cache: SimilarCache, movie: Movie
+    session: Session,
+    store: MatrixStore,
+    cache: SimilarCache,
+    movie: Movie,
+    public_set: PublicSetCache | None = None,
 ) -> bool:
     """Whether ``movie`` has a «Movies like X» page."""
     limit = min(similar_pages_limit(), public_limit())
-    return is_public(session, movie, limit) and _enough_data(
+    return is_public(session, movie, limit, public_set) and _enough_data(
         store, cache, movie.id, similar_min_items()
     )
 

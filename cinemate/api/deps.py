@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import User
 from cinemate.services.feed_cache import FeedCache
+from cinemate.services.public_movies import PublicSetCache
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.similar import SimilarCache
 from cinemate.services.users import LANGUAGES, get_user_by_token, language_from_headers
@@ -84,3 +85,8 @@ def get_tmdb_client(request: Request) -> TmdbClient:
 def get_similar_cache(request: Request) -> SimilarCache:
     """Return the application-wide :class:`SimilarCache`."""
     return request.app.state.similar_cache
+
+
+def get_public_set(request: Request) -> PublicSetCache:
+    """Return the application-wide :class:`PublicSetCache`."""
+    return request.app.state.public_set

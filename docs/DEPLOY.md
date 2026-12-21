@@ -327,6 +327,18 @@ CINEMATE_TAG=sha-0123456789ab $DC up -d
 Теги смотрите на странице пакета на GitHub (Packages → cinemate-app → Tags) или во вкладке
 Actions (job `publish` у нужного коммита).
 
+**Проверка после выкладки: индекс оценок.** Страница фильма считает оценки по `ratings.movie_id`;
+без индекса `ix_ratings_movie_id` это полный перебор 6 млн строк. Убедитесь, что индекс есть и
+используется (в плане должен быть `Index Scan` или `Bitmap Index Scan using ix_ratings_movie_id`,
+без `Seq Scan on ratings`). Если индекс создавали вручную и команда прервалась, остаётся
+нерабочий (`INVALID`) индекс: проверьте
+`SELECT indisvalid FROM pg_index WHERE indexrelid = 'ix_ratings_movie_id'::regclass;` — должно быть
+`t`, иначе `DROP INDEX ix_ratings_movie_id;` и снова `migrate`.
+
+```bash
+$DC exec db psql -U cinemate -d cinemate -c "EXPLAIN ANALYZE SELECT count(*) FROM ratings WHERE movie_id = 603;"
+```
+
 **Запасной путь — сборка на сервере** (если GHCR или Actions недоступны):
 
 ```bash

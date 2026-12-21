@@ -24,6 +24,7 @@ from cinemate.services.email_login import EmailSettings, Mailer, smtp_mailer
 from cinemate.services.feed_cache import FeedCache
 from cinemate.services.oauth import HttpJson, OAuthSettings, urllib_http_json
 from cinemate.services.passkeys import PasskeySettings
+from cinemate.services.public_movies import PublicSetCache
 from cinemate.services.search import (
     LOCAL_CATALOG_MIN_SIZE,
     SearchCache,
@@ -195,6 +196,7 @@ def create_app(
     app.state.similar_cache = SimilarCache(
         settings.similar_min_support, settings.similar_pop_exponent
     )
+    app.state.public_set = PublicSetCache(session_factory)
     app.state.search_cache = SearchCache()
     app.state.search_selector = SearchSelector(
         source, session_factory, threshold=search_local_threshold

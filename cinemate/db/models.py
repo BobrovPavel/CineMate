@@ -312,6 +312,7 @@ class Rating(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "movie_id", name="uq_ratings_user_movie"),
         CheckConstraint("value IN (1, -1)", name="ck_ratings_value"),
+        Index("ix_ratings_movie_id", "movie_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
