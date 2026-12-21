@@ -162,3 +162,88 @@ def test_names_endpoint(monkeypatch):
             "original_title": "Interstellar",
         }
         assert client.get("/api/public/movies/999/names").status_code == 404
+
+
+def _tie_app():
+    """Equal popularity and likes at the border, plus ineligible movies in between."""
+    app = create_app("sqlite:///:memory:", warm_matrices=False)
+    with app.state.session_factory() as session:
+        session.add_all(
+            [
+                _movie(1, 10.0, popularity_score=5.0),
+                _movie(2, 10.0, popularity_score=5.0),
+                _movie(3, 10.0, popularity_score=5.0),
+                _movie(4, 10.0, popularity_score=2.0),
+                _movie(5, 10.0),  # likes NULL == 0
+                _movie(6, None),  # popularity NULL == 0
+                _movie(7, 0.0),
+                _movie(8, 99.0, poster_path=""),
+                _movie(9, 1.0, overview=None),
+            ]
+        )
+        session.commit()
+    return app
+
+
+def test_cached_is_public_matches_count_query():
+    from cinemate.services.public_movies import PublicSetCache
+
+    app = _tie_app()
+    cache = PublicSetCache(app.state.session_factory)
+    with app.state.session_factory() as session:
+        movies = list(session.query(Movie))
+        for limit in (0, 1, 2, 3, 4, 5, 6, 7, 8, 100):
+            for movie in movies:
+                assert is_public(session, movie, limit, cache) == is_public(
+                    session, movie, limit
+                ), (
+                    limit,
+                    movie.id,
+                )
+            assert [e.id for e in cache.sitemap(limit)] == [
+                m.id for m in public_movies(session, limit)
+            ]
+
+
+def test_cache_serves_stale_snapshot_while_rebuilding():
+    from cinemate.services.public_movies import PublicSetCache
+
+    app = _tie_app()
+    now = [0.0]
+    cache = PublicSetCache(app.state.session_factory, ttl=10, clock=lambda: now[0])
+    with app.state.session_factory() as session:
+        movie = session.get(Movie, 4)
+        assert is_public(session, movie, 4, cache)  # builds the snapshot
+        session.add(_movie(20, 500.0))
+        session.commit()
+        now[0] = 5
+        assert is_public(session, movie, 4, cache)  # still the fresh old snapshot
+        now[0] = 11
+        assert is_public(session, movie, 4, cache)  # expired: old answer, rebuild in background
+        cache.thread.join(5)
+        assert not is_public(session, movie, 4, cache)  # new movie pushed it out
+        assert cache.sitemap(1)[0].id == 20
+
+
+def test_page_requests_do_not_scan_movies_or_repeat_rating(monkeypatch):
+    from sqlalchemy import event
+
+    with _client(monkeypatch) as client:
+        engine = client.app.state.engine
+        client.get("/api/public/movies/1?lang=ru")  # warm the cache
+        statements = []
+
+        def record(conn, cursor, statement, *args):
+            statements.append(" ".join(statement.lower().split()))
+
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            assert client.get("/api/public/movies/1?lang=ru").json()["public"] is True
+            assert client.get("/api/public/movies/1/names").json()["public"] is True
+            assert client.get("/api/public/sitemap/movies").status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+    counts = [s for s in statements if "count(*)" in s and "from movies" in s]
+    assert counts == []
+    rating = [s for s in statements if "from ratings" in s and "join users" in s]
+    assert len(rating) == 1

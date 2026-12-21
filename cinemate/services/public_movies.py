@@ -6,10 +6,14 @@ poster and an overview and is among the ``PUBLIC_MOVIES_LIMIT`` most popular suc
 """
 
 import os
-from collections.abc import Mapping
+import threading
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from cinemate.db.models import Movie
 
@@ -49,15 +53,24 @@ def _eligible():
     )
 
 
-def is_public(session: Session, movie: Movie, limit: int) -> bool:
-    """Whether ``movie`` belongs to the public set of size ``limit``."""
-    if limit <= 0 or not (
+def _movie_eligible(movie: Movie) -> bool:
+    return bool(
         movie.tmdb_id is not None
         and movie.tmdb_type
         and movie.poster_path
         and movie.overview
         and movie.overview.strip()
-    ):
+    )
+
+
+def is_public(
+    session: Session, movie: Movie, limit: int, cache: "PublicSetCache | None" = None
+) -> bool:
+    """Whether ``movie`` belongs to the public set of size ``limit``. With ``cache`` no query
+    scans the table; without it the exact count query is used."""
+    if cache is not None:
+        return cache.is_public(movie, limit)
+    if limit <= 0 or not _movie_eligible(movie):
         return False
     pop = movie.tmdb_popularity or 0.0
     likes = movie.popularity_score or 0.0
@@ -81,3 +94,122 @@ def public_movies(session: Session, limit: int) -> list[Movie]:
     if limit <= 0:
         return []
     return list(session.scalars(select(Movie).where(_eligible()).order_by(*ORDER).limit(limit)))
+
+
+PUBLIC_SET_TTL_SECONDS = 3600
+SITEMAP_MAX = 50000
+
+
+@dataclass(frozen=True)
+class SitemapEntry:
+    id: int
+    title: str
+    original_title: str | None
+    lastmod: datetime | None
+
+
+@dataclass(frozen=True)
+class _Snapshot:
+    # sort key (-popularity, -likes, id) of the last movie of the set; None: everything eligible
+    threshold: tuple[float, float, int] | None
+    sitemap: tuple[SitemapEntry, ...]
+    at: float
+
+
+def _key(pop: float | None, likes: float | None, movie_id: int) -> tuple[float, float, int]:
+    return (-(pop or 0.0), -(likes or 0.0), movie_id)
+
+
+class PublicSetCache:
+    """The public set without a table scan per request.
+
+    Per ``limit`` it keeps the sort key of the last public movie (the threshold) and the sitemap
+    list, both rebuilt at most once per ``ttl`` seconds. A request that finds an expired snapshot
+    uses it and starts one background rebuild; only the very first request waits.
+    """
+
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        ttl: float = PUBLIC_SET_TTL_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._factory = session_factory
+        self._ttl = ttl
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._snapshots: dict[int, _Snapshot] = {}
+        self._refreshing: set[int] = set()
+        self.thread: threading.Thread | None = None  # the last background rebuild
+
+    def _build(self, limit: int) -> _Snapshot:
+        with self._factory() as session:
+            last = session.execute(
+                select(Movie.tmdb_popularity, Movie.popularity_score, Movie.id)
+                .where(_eligible())
+                .order_by(*ORDER)
+                .offset(limit - 1)
+                .limit(1)
+            ).first()
+            rows = session.execute(
+                select(Movie.id, Movie.title, Movie.original_title)
+                .where(_eligible())
+                .order_by(*ORDER)
+                .limit(min(limit, SITEMAP_MAX))
+            ).all()
+            lastmods = {
+                i: (details or fetched)
+                for i, details, fetched in session.execute(
+                    select(Movie.id, Movie.details_fetched_at, Movie.tmdb_fetched_at).where(
+                        Movie.id.in_([r[0] for r in rows])
+                    )
+                )
+            }
+        return _Snapshot(
+            threshold=_key(*last) if last else None,
+            sitemap=tuple(SitemapEntry(i, t, o, lastmods.get(i)) for i, t, o in rows),
+            at=self._clock(),
+        )
+
+    def _refresh(self, limit: int) -> None:
+        try:
+            snap = self._build(limit)
+            with self._lock:
+                self._snapshots[limit] = snap
+        finally:
+            with self._lock:
+                self._refreshing.discard(limit)
+
+    def _snapshot(self, limit: int) -> _Snapshot:
+        with self._lock:
+            snap = self._snapshots.get(limit)
+            if snap is not None and self._clock() - snap.at < self._ttl:
+                return snap
+            if snap is not None:
+                if limit not in self._refreshing:
+                    self._refreshing.add(limit)
+                    self.thread = threading.Thread(target=self._refresh, args=(limit,), daemon=True)
+                    self.thread.start()
+                return snap
+        fresh = self._build(limit)
+        with self._lock:
+            self._snapshots[limit] = fresh
+        return fresh
+
+    def invalidate(self) -> None:
+        """Drop everything; the next request rebuilds (after a catalog sync in this process)."""
+        with self._lock:
+            self._snapshots.clear()
+
+    def is_public(self, movie: Movie, limit: int) -> bool:
+        if limit <= 0 or not _movie_eligible(movie):
+            return False
+        threshold = self._snapshot(limit).threshold
+        if threshold is None:
+            return True
+        return _key(movie.tmdb_popularity, movie.popularity_score, movie.id) <= threshold
+
+    def sitemap(self, limit: int) -> list[SitemapEntry]:
+        if limit <= 0:
+            return []
+        return list(self._snapshot(limit).sitemap[:limit])

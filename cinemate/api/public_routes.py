@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from cinemate.api.deps import (
     get_db_session,
     get_matrix_store,
+    get_public_set,
     get_similar_cache,
     language_from_request,
 )
@@ -41,7 +42,12 @@ from cinemate.services.browse import (
     query_catalog,
     valid_country,
 )
-from cinemate.services.public_movies import is_public, public_limit, public_movies
+from cinemate.services.public_movies import (
+    SITEMAP_MAX,
+    PublicSetCache,
+    is_public,
+    public_limit,
+)
 from cinemate.services.ratings import card_ratings, cinemate_rating, movie_ratings
 from cinemate.services.similar import SimilarCache
 from cinemate.services.similar_pages import (
@@ -55,7 +61,6 @@ from cinemate.services.users import pool_for_language
 router = APIRouter(prefix="/api/public")
 
 PUBLIC_CAST = 10
-SITEMAP_MAX = 50000
 
 
 @router.get("/movies/{movie_id}", response_model=PublicMovieOut)
@@ -65,6 +70,7 @@ def public_movie(
     session: Annotated[Session, Depends(get_db_session)],
     store: Annotated[MatrixStore, Depends(get_matrix_store)],
     cache: Annotated[SimilarCache, Depends(get_similar_cache)],
+    public_set: Annotated[PublicSetCache, Depends(get_public_set)],
     lang: Literal["en", "ru"] | None = None,
 ) -> PublicMovieOut:
     """Movie data for the open page, from the point of view of the language version ``lang``
@@ -78,12 +84,12 @@ def public_movie(
     genres = _genre_names(session, [movie.id]).get(movie.id, NO_GENRES)
     primary, second = _titles(movie, language)
     credits = _credits(session, movie.id)
+    own = cinemate_rating(session, movie.id, pool)
     ratings = [
         RatingSourceOut(**vars(r))
-        for r in movie_ratings(session, movie, pool, language)
+        for r in movie_ratings(session, movie, pool, language, own=own)
         if r.source != "kinopoisk" or language == "ru"
     ]
-    own = cinemate_rating(session, movie.id, pool)
     similar = cache.get(store, pool, movie.id)
     by_id = {
         m.id: m
@@ -98,7 +104,7 @@ def public_movie(
     )
     return PublicMovieOut(
         id=movie.id,
-        public=is_public(session, movie, public_limit()),
+        public=is_public(session, movie, public_limit(), public_set),
         lang=language,  # type: ignore[arg-type]
         type="tv" if movie.tmdb_type == "tv" else "movie",
         title=primary,
@@ -124,7 +130,7 @@ def public_movie(
         ),
         wikidata_id=wikidata,
         updated_at=movie.details_fetched_at or movie.tmdb_fetched_at,
-        similar_page=has_similar_page(session, store, cache, movie),
+        similar_page=has_similar_page(session, store, cache, movie, public_set),
         similar_liked_by=similar.liked_by,
         similar=[
             SimilarMovieOut(
@@ -149,13 +155,14 @@ def public_similar_page(
     session: Annotated[Session, Depends(get_db_session)],
     store: Annotated[MatrixStore, Depends(get_matrix_store)],
     cache: Annotated[SimilarCache, Depends(get_similar_cache)],
+    public_set: Annotated[PublicSetCache, Depends(get_public_set)],
     lang: Literal["en", "ru"] | None = None,
 ) -> PublicSimilarPageOut:
     """Data of the «Movies like X» page: 10–20 movies liked by the viewers who liked X, with the
     share of them. ``404`` when the movie has no such page (unknown, outside the set of pages or
     with too little data). The Kinopoisk rating is returned only for ``ru``."""
     movie = session.get(Movie, movie_id)
-    if movie is None or not has_similar_page(session, store, cache, movie):
+    if movie is None or not has_similar_page(session, store, cache, movie, public_set):
         raise HTTPException(status_code=404, detail="page not found")
     language = lang or language_from_request(request)
     similar = cache.get(store, pool_for_language(language), movie.id)
@@ -186,7 +193,7 @@ def public_similar_page(
                     for r in ratings.get(other.id, [])
                     if r.source != "kinopoisk" or language == "ru"
                 ],
-                similar_page=has_similar_page(session, store, cache, other),
+                similar_page=has_similar_page(session, store, cache, other, public_set),
             )
         )
     if len(items) < similar_min_items():
@@ -206,7 +213,9 @@ def public_similar_page(
 
 @router.get("/movies/{movie_id}/names", response_model=PublicNamesOut)
 def public_movie_names(
-    movie_id: int, session: Annotated[Session, Depends(get_db_session)]
+    movie_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    public_set: Annotated[PublicSetCache, Depends(get_public_set)],
 ) -> PublicNamesOut:
     """The titles the address slug is built from and whether the page is public (cheap: used by
     the redirect to the right address and by the IndexNow ping). ``404`` for an unknown id."""
@@ -215,7 +224,7 @@ def public_movie_names(
         raise HTTPException(status_code=404, detail="movie not found")
     return PublicNamesOut(
         id=movie.id,
-        public=is_public(session, movie, public_limit()),
+        public=is_public(session, movie, public_limit(), public_set),
         title=movie.title,
         original_title=movie.original_title,
     )
@@ -223,18 +232,16 @@ def public_movie_names(
 
 @router.get("/sitemap/movies", response_model=list[PublicSitemapItem])
 def sitemap_movies(
-    session: Annotated[Session, Depends(get_db_session)],
+    public_set: Annotated[PublicSetCache, Depends(get_public_set)],
     limit: Annotated[int, Query(ge=1, le=SITEMAP_MAX)] = SITEMAP_MAX,
 ) -> list[PublicSitemapItem]:
-    """The public set (most popular first) for the sitemap: ids and titles to build addresses."""
+    """The public set (most popular first) for the sitemap: ids and titles to build addresses.
+    Served from the public-set cache (refreshed hourly)."""
     return [
         PublicSitemapItem(
-            id=m.id,
-            title=m.title,
-            original_title=m.original_title,
-            lastmod=m.details_fetched_at or m.tmdb_fetched_at,
+            id=m.id, title=m.title, original_title=m.original_title, lastmod=m.lastmod
         )
-        for m in public_movies(session, min(public_limit(), limit))
+        for m in public_set.sitemap(min(public_limit(), limit))
     ]
 
 

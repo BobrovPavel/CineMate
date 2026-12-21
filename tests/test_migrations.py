@@ -628,3 +628,17 @@ def test_migration_0025_allows_hide_and_downgrade_drops_hide_rows(db_url):
     assert [tuple(r) for r in rows] == [("1", "show")]
     with pytest.raises(IntegrityError):
         _run(engine, insert, key="3", mode="hide")
+
+
+def test_migration_0027_ratings_movie_index_also_when_it_exists(db_url):
+    engine = make_engine(db_url)
+    command.upgrade(alembic_config(engine), "0026")
+    # the owner may have created it by hand before the migration
+    _run(engine, "CREATE INDEX IF NOT EXISTS ix_ratings_movie_id ON ratings (movie_id)")
+    assert main(["migrate", "--database-url", db_url]) == 0
+    indexes = {i["name"] for i in inspect(engine).get_indexes("ratings")}
+    assert "ix_ratings_movie_id" in indexes
+    command.downgrade(alembic_config(engine), "0026")
+    assert "ix_ratings_movie_id" not in {i["name"] for i in inspect(engine).get_indexes("ratings")}
+    assert main(["migrate", "--database-url", db_url]) == 0
+    assert "ix_ratings_movie_id" in {i["name"] for i in inspect(engine).get_indexes("ratings")}

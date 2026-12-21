@@ -40,6 +40,9 @@ def show_kinopoisk_rating(language: str) -> bool:
     return mode == "all" or (mode == "ru" and language == "ru")
 
 
+_UNSET: object = object()
+
+
 def cinemate_rating(session: Session, movie_id: int, pool: str) -> tuple[float, int] | None:
     """Share of likes (percent) and the number of ratings among the users of ``pool``;
     ``None`` below ``CINEMATE_MIN_RATINGS`` ratings."""
@@ -54,9 +57,15 @@ def cinemate_rating(session: Session, movie_id: int, pool: str) -> tuple[float, 
     return round(100 * likes / total, 1), total
 
 
-def movie_ratings(session: Session, movie: Movie, pool: str, language: str) -> list[RatingOut]:
+def movie_ratings(
+    session: Session,
+    movie: Movie,
+    pool: str,
+    language: str,
+    own: tuple[float, int] | None | object = _UNSET,
+) -> list[RatingOut]:
     """Ratings that exist for ``movie``, in the order Kinopoisk (if shown), IMDb,
-    TMDB, CineMate."""
+    TMDB, CineMate. ``own`` is an already computed :func:`cinemate_rating` (saves the query)."""
     cards: dict[str, RatingOut] = {}
     if movie.tmdb_vote_count and movie.tmdb_vote_average is not None and movie.tmdb_type:
         cards["tmdb"] = RatingOut(
@@ -80,7 +89,8 @@ def movie_ratings(session: Session, movie: Movie, pool: str, language: str) -> l
         )
         url = f"https://www.imdb.com/title/{imdb_id}/" if imdb_id else None
         cards["imdb"] = RatingOut("imdb", "IMDb", imdb.value, "10", imdb.votes, url)
-    own = cinemate_rating(session, movie.id, pool)
+    if own is _UNSET:
+        own = cinemate_rating(session, movie.id, pool)
     if own is not None:
         cards["cinemate"] = RatingOut("cinemate", "CineMate", own[0], "%", own[1], None)
     kinopoisk = stored.get("kinopoisk")
