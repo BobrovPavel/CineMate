@@ -181,3 +181,23 @@ describe("popularCollections", () => {
     expect(isIndexableSelection({ genre: 18 }, thin)).toBe(false);
   });
 });
+
+describe("relatedCollections minimum", () => {
+  it("pads a sparse page with the biggest collections without duplicates", () => {
+    const rich: CatalogFacets = {
+      ...facets,
+      genres: Array.from({ length: 10 }, (_, i) => ({
+        id: i + 1,
+        name_en: `Genre ${i + 1}`,
+        name_ru: `жанр ${i + 1}`,
+        count: 100 - i,
+      })),
+      genre_year: [],
+      genre_country: [],
+    };
+    const found = paths(relatedCollections({ country: "KR" }, rich, "en"));
+    expect(found.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(found).size).toBe(found.length);
+    expect(found).not.toContain("/movies/country/south-korea");
+  });
+});

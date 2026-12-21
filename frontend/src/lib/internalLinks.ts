@@ -178,9 +178,17 @@ export function relatedCollections(
     return popularCollections(facets, lang, limit);
   }
   const self = catalogPath(sel, facets);
-  return indexableLinks(sels, facets, lang)
-    .filter((link) => link.path !== self)
-    .slice(0, limit);
+  const links = indexableLinks(sels, facets, lang).filter(
+    (link) => link.path !== self,
+  );
+  if (links.length < RELATED_MIN) {
+    // Sparse data: pad with the biggest collections so the block is not nearly empty.
+    const have = new Set(links.map((l) => l.path));
+    for (const link of popularCollections(facets, lang, POPULAR_MAX)) {
+      if (link.path !== self && !have.has(link.path)) links.push(link);
+    }
+  }
+  return links.slice(0, limit);
 }
 
 /** For the home page and the footer: the biggest collections, genres first. */
