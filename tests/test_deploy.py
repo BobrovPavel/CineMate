@@ -995,3 +995,36 @@ def test_caddy_sends_umami_paths_to_umami_before_the_frontend():
     assert re.search(
         r"^stats\.\{\$DOMAIN\} \{", (ROOT / "deploy" / "Caddyfile.stats").read_text(), re.M
     )
+
+
+def test_scheduler_installs_pinned_age_from_release_not_apt():
+    # Debian's apt age (1.1.x) cannot encrypt to post-quantum keys (age1pq1...).
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert "postgresql-client-16 age" not in dockerfile
+    assert "ARG AGE_VERSION=v1.4" in dockerfile
+    for arch in ("AMD64", "ARM64"):
+        assert re.search(rf"ARG AGE_SHA256_{arch}=[0-9a-f]{{64}}\n", dockerfile)
+    assert "sha256sum -c" in dockerfile
+    assert 'age-keygen" -pq' in dockerfile  # build-time round trip with a post-quantum key
+
+
+@pytest.mark.skipif(
+    shutil.which("age") is None or shutil.which("age-keygen") is None, reason="age is not installed"
+)
+def test_age_round_trip_with_post_quantum_key(tmp_path):
+    key = tmp_path / "pq.key"
+    keygen = subprocess.run(["age-keygen", "-pq", "-o", str(key)], capture_output=True, text=True)
+    if keygen.returncode != 0:
+        pytest.skip("age-keygen has no -pq (age < 1.3)")
+    recipient = subprocess.run(
+        ["age-keygen", "-y", str(key)], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    assert recipient.startswith("age1pq1")
+    assert "AGE-SECRET-KEY-PQ-1" in key.read_text()
+    plain = tmp_path / "x.dump"
+    plain.write_bytes(b"PGDMP-test")
+    enc = tmp_path / "x.dump.age"
+    subprocess.run(["age", "-r", recipient, "-o", str(enc), str(plain)], check=True)
+    out = tmp_path / "back.dump"
+    subprocess.run(["age", "-d", "-i", str(key), "-o", str(out), str(enc)], check=True)
+    assert out.read_bytes() == b"PGDMP-test"
