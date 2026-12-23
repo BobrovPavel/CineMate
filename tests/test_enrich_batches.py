@@ -433,3 +433,13 @@ def test_public_coverage_counts():
     assert (cov.total, cov.credits, cov.keywords, cov.certification) == (3, 2, 2, 2)
     assert cov.collection == 0
     assert public_coverage(session, 0).total == 0
+
+
+def test_extended_public_pages_by_popularity_with_ties_and_null(monkeypatch):
+    monkeypatch.setattr("cinemate.db.enrich.BATCH_SIZE", 2)
+    pops = {1: 5.0, 2: 9.0, 3: 5.0, 4: None, 5: 7.0, 6: 5.0}
+    session = _session([_public(i, p) for i, p in pops.items()])
+    client = ExtendedClient()
+    stats = enrich_movies(session, client, extended=True, public_limit=10, workers=1)
+    assert [i for _, i in client.requested] == [2, 5, 1, 3, 6, 4]
+    assert stats.enriched == 6

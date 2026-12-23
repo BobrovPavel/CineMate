@@ -118,6 +118,8 @@ def _passes(
         missing = Movie.details_fetched_at.is_(None)
         stale = Movie.details_fetched_at < cutoff
         catalog_stale = Movie.details_fetched_at < catalog_cutoff
+        # the public set is re-evaluated per page and may shift during a run (popularity and
+        # overview are rewritten); harmless: counts are an upper bound, an empty page ends a pass
         return [
             # never fetched: the most popular first (TMDB popularity, then id)
             _Pass((rated | public) & missing, -func.coalesce(Movie.tmdb_popularity, 0.0)),
