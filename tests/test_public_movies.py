@@ -314,3 +314,13 @@ def test_sitemap_pages_cover_set_over_50000(monkeypatch):
 
 def test_default_limit_is_60000():
     assert DEFAULT_LIMIT == 60000
+
+
+def test_cache_sitemap_offset_window():
+    app = _tie_app()
+    from cinemate.services.public_movies import PublicSetCache
+
+    cache = PublicSetCache(app.state.session_factory)
+    full = [e.id for e in cache.sitemap(100, 100)]
+    assert [e.id for e in cache.sitemap(2, 100, 1)] == full[1:3]
+    assert cache.sitemap(5, 100, len(full)) == []

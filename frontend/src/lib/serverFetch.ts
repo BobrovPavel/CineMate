@@ -33,7 +33,7 @@ export type SitemapMovie = {
 /** One API response carries at most this many movies; the set is read in pages of this size. */
 export const SITEMAP_PAGE = 50_000;
 
-/** The public set of movies for the sitemap, read page by page; what was read on any failure. */
+/** The public set of movies for the sitemap, read page by page; an empty list on any failure (a partial sitemap is worse than none). */
 export async function fetchSitemapMovies(): Promise<SitemapMovie[]> {
   const movies: SitemapMovie[] = [];
   try {

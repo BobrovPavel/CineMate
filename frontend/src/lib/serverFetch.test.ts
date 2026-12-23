@@ -29,4 +29,15 @@ describe("fetchSitemapMovies", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
     expect(await fetchSitemapMovies()).toEqual([]);
   });
+
+  it("returns an empty list when the second page fails", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        ++calls === 1 ? { ok: true, json: async () => page(0, SITEMAP_PAGE) } : { ok: false },
+      ),
+    );
+    expect(await fetchSitemapMovies()).toEqual([]);
+  });
 });
