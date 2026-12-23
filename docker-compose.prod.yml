@@ -135,6 +135,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://cinemate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cinemate
       TMDB_API_KEY: ${TMDB_API_KEY:-}
+      PUBLIC_MOVIES_LIMIT: ${PUBLIC_MOVIES_LIMIT:-}
       # Kinopoisk rating collection: off unless KINOPOISK_SYNC=on (docs/DEPLOY.md, section 10)
       KINOPOISK_SYNC: ${KINOPOISK_SYNC:-}
       KINOPOISK_DELAY: ${KINOPOISK_DELAY:-}
