@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import User
+from cinemate.services.browse import CatalogCache
 from cinemate.services.feed_cache import FeedCache
 from cinemate.services.public_movies import PublicSetCache
 from cinemate.services.showcase import ShowcaseCache
@@ -90,3 +91,8 @@ def get_similar_cache(request: Request) -> SimilarCache:
 def get_public_set(request: Request) -> PublicSetCache:
     """Return the application-wide :class:`PublicSetCache`."""
     return request.app.state.public_set
+
+
+def get_catalog_cache(request: Request) -> CatalogCache:
+    """Return the application-wide :class:`CatalogCache`."""
+    return request.app.state.catalog_cache
