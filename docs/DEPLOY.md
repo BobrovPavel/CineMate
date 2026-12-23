@@ -374,6 +374,7 @@ $DC logs --tail 100 caddy
 | ежедневно 02:00         | резервная копия БД (`deploy/backup.sh`)                         |
 | ежедневно 03:00         | `cinemate sync-catalog --changes --workers 8 --rps 30`          |
 | воскресенье 04:00       | `cinemate enrich-movies --workers 8 --rps 30`                   |
+| пн–сб 04:00             | `cinemate enrich-movies --extended --workers 8 --rps 30`        |
 | воскресенье 05:00       | `cinemate import-imdb-ratings`, затем `cinemate sync-kinopoisk-ratings` |
 | пн–сб 06:00             | `cinemate sync-kinopoisk-ratings --resume-only`                 |
 
@@ -400,9 +401,24 @@ $DC logs scheduler | grep "backup OK"     # итоговые строки коп
 $DC exec scheduler flock -n /tmp/backup.lock bash /app/deploy/backup.sh
 $DC exec scheduler flock -n /tmp/sync-catalog.lock cinemate sync-catalog --changes --workers 8 --rps 30
 $DC exec scheduler flock -n /tmp/enrich-movies.lock cinemate enrich-movies --workers 8 --rps 30
+$DC exec scheduler flock -n /tmp/enrich-movies.lock cinemate enrich-movies --extended --workers 8 --rps 30
 $DC exec scheduler flock -n /tmp/import-imdb-ratings.lock cinemate import-imdb-ratings
 $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-ratings --resume-only
 ```
+
+**Состав, ключевые слова, возрастной рейтинг и франшиза.** `enrich-movies --extended` берёт
+фильмы с оценками и все фильмы открытого набора (`PUBLIC_MOVIES_LIMIT`, по умолчанию 30000), даже
+без оценок: сначала те, у кого этих данных ещё нет, от популярных к менее популярным, затем
+устаревшие (с оценками — через 30 дней, остальные — через 150). По расписанию команда идёт пн–сб
+под тем же замком, что воскресный `enrich-movies`, поэтому они не пересекаются и не запрашивают
+один фильм дважды. Первый прогон после выкладки — вручную, не дожидаясь ночи:
+```bash
+$DC exec scheduler flock -n /tmp/enrich-movies.lock cinemate enrich-movies --extended --workers 8 --rps 30
+```
+Один запрос на фильм: при 30 запросах в секунду 30 тысяч фильмов — примерно 20–30 минут (с
+учётом записи в БД до часа). Прерванный прогон (Ctrl+C, ошибка TMDB) при повторном запуске идёт
+дальше с места остановки. В конце команда печатает покрытие открытого набора:
+`public set coverage: N movies, with credits: …, keywords: …, age rating: …, franchise: …`.
 
 **Рейтинги Кинопоиска.** Еженедельный прогон идёт в воскресенье сразу после IMDb, в той же
 строке `crontab`, а ежедневный запуск с `--resume-only` (пн–сб 06:00) доделывает прогон,

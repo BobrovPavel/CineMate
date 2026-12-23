@@ -29,6 +29,7 @@ from cinemate.db.enrich import (
     DEFAULT_STALE_DAYS,
     MAX_STALE_DAYS,
     enrich_movies,
+    public_coverage,
 )
 from cinemate.db.external_ratings import (
     DEFAULT_IMDB_DIR,
@@ -86,6 +87,7 @@ from cinemate.services.metrics import (
     save_prompt_stats,
     want_share,
 )
+from cinemate.services.public_movies import public_limit
 from cinemate.tmdb import (
     BULK_CONSECUTIVE_429,
     DEFAULT_RPS,
@@ -691,7 +693,8 @@ def build_parser() -> argparse.ArgumentParser:
     en.add_argument(
         "--extended",
         action="store_true",
-        help="fetch credits, keywords, age rating, budget and revenue for rated movies",
+        help="fetch credits, keywords, age rating, budget and revenue for rated movies and for "
+        "the public set (PUBLIC_MOVIES_LIMIT), then print its coverage",
     )
     en.add_argument(
         "--stale-days",
@@ -1237,6 +1240,11 @@ def _run_enrich(args: argparse.Namespace) -> int:
     engine = _open_engine(args)
     if engine is None:
         return 2
+    try:
+        set_limit = public_limit() if args.extended else 0
+    except ValueError as exc:
+        print(f"cinemate enrich-movies: error: {exc}", file=sys.stderr)
+        return 2
     with Session(engine) as session:
         try:
             stats = enrich_movies(
@@ -1249,6 +1257,7 @@ def _run_enrich(args: argparse.Namespace) -> int:
                 catalog_stale_days=args.catalog_stale_days,
                 workers=args.workers,
                 extended=args.extended,
+                public_limit=set_limit,
                 report=lambda line: print(line, flush=True),
             )
         except ValueError as exc:
@@ -1261,6 +1270,14 @@ def _run_enrich(args: argparse.Namespace) -> int:
         f"movies enriched: {stats.enriched}, not found: {stats.not_found}, "
         f"skipped (no TMDB pair): {stats.skipped}, failed: {stats.failed}"
     )
+    if args.extended:
+        with Session(engine) as session:
+            cov = public_coverage(session, set_limit)
+        print(
+            f"public set coverage: {cov.total} movies, with credits: {cov.credits}, "
+            f"keywords: {cov.keywords}, age rating: {cov.certification}, "
+            f"franchise: {cov.collection}"
+        )
     return 0
 
 

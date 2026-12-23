@@ -51,10 +51,12 @@ def test_crontab_schedule():
         "0 3 * * *"
     )
     assert schedule[("cinemate", "enrich-movies", "--workers", "8", "--rps", "30")] == "0 4 * * 0"
+    extended = ("cinemate", "enrich-movies", "--extended", "--workers", "8", "--rps", "30")
+    assert schedule[extended] == "0 4 * * 1-6"
     assert schedule[("cinemate", "import-imdb-ratings")] == "0 5 * * 0"
     assert schedule[("cinemate", "sync-kinopoisk-ratings")] == "0 5 * * 0"
     assert schedule[("cinemate", "sync-kinopoisk-ratings", "--resume-only")] == "0 6 * * 1-6"
-    assert len(schedule) == 6
+    assert len(schedule) == 7
 
 
 def test_kinopoisk_runs_after_imdb_in_one_line_and_share_one_lock():
@@ -1028,3 +1030,8 @@ def test_age_round_trip_with_post_quantum_key(tmp_path):
     out = tmp_path / "back.dump"
     subprocess.run(["age", "-d", "-i", str(key), "-o", str(out), str(enc)], check=True)
     assert out.read_bytes() == b"PGDMP-test"
+
+
+def test_extended_enrich_shares_the_lock_of_the_sunday_enrich():
+    locks = {c[2] for _w, c in _jobs() if "enrich-movies" in c}
+    assert locks == {"/tmp/enrich-movies.lock"}
