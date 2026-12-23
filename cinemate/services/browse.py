@@ -268,6 +268,8 @@ def query_catalog(
     }
     rows = []
     for e in chosen:
+        if e.id not in movies:  # deleted since the snapshot was taken
+            continue
         got = likes.get(e.id)
         rows.append(
             CatalogRow(
