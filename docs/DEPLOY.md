@@ -473,8 +473,11 @@ $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-
 2. R2 → Manage API tokens → Create API token, права **Object Read & Write**, только на этот
    бакет. Сохраните Access Key ID и Secret Access Key.
 3. Адрес S3: `https://<ID аккаунта>.r2.cloudflarestorage.com` (ID виден в R2 → Overview).
-4. Ключ шифрования создайте **на своём компьютере** (не на сервере): `age-keygen -o cinemate-backup.key`.
-   Строка `# public key: age1...` в выводе — открытый ключ. Файл `cinemate-backup.key` — закрытый:
+4. Ключ шифрования создайте **на своём компьютере** (не на сервере) командой `age-keygen -o cinemate-backup.key`
+   из age **1.3 или новее** (`age --version`; Windows: `winget install FiloSottile.age`). Ключ по умолчанию
+   постквантовый: открытый ключ — очень длинная строка `age1pq1...` (около 2000 символов), закрытый
+   начинается с `AGE-SECRET-KEY-PQ-1...`. Открытый ключ напечатан в выводе (`Public key: ...`), а позже
+   его можно получить из файла: `age-keygen -y cinemate-backup.key`. Файл `cinemate-backup.key` — закрытый:
    храните его в менеджере паролей и ещё в одном месте вне сервера. Потеряете ключ, копии не
    открыть; попадёт ключ к другому, он прочитает все копии.
 5. В `.env` на сервере:
@@ -483,8 +486,11 @@ $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-
    BACKUP_S3_BUCKET=cinemate-backups
    BACKUP_S3_ACCESS_KEY_ID=...
    BACKUP_S3_SECRET_ACCESS_KEY=...
-   BACKUP_AGE_RECIPIENT=age1...
+   BACKUP_AGE_RECIPIENT=age1pq1...
    ```
+   Открытый ключ вставляется в `BACKUP_AGE_RECIPIENT` **целиком, одной строкой**, без переносов и
+   кавычек внутри. Старые ключи `age1...` (X25519) тоже работают: age 1.4 лишь предупреждает, что они
+   устарели. Образ планировщика содержит age 1.4 (официальный релиз, проверка sha256 при сборке).
 6. Пересоздайте планировщик (образ — выложенная версия, сборка не нужна), затем запустите копию вручную и проверьте:
    ```bash
    $DC up -d scheduler
@@ -493,8 +499,8 @@ $DC exec scheduler flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-
    ```
    В бакете должен появиться `cinemate-ГГГГММДД.dump.age`.
 
-*Скачать, расшифровать и восстановить копию вручную* (на своём компьютере, нужны `age` и
-клиент PostgreSQL; закрытый ключ `cinemate-backup.key` лежит у вас):
+*Скачать, расшифровать и восстановить копию вручную* (на своём компьютере, нужны `age` **1.3+**
+и клиент PostgreSQL; закрытый ключ `cinemate-backup.key` лежит у вас):
 ```bash
 # 1. скачать файл из бакета (через панель Cloudflare или aws-cli)
 export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_DEFAULT_REGION=auto
