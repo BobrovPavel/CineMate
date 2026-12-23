@@ -54,6 +54,12 @@ from cinemate.db.migrations import (
 )
 from cinemate.db.models import KinopoiskSyncRun
 from cinemate.db.ratings_import import import_ratings_csv
+from cinemate.db.russian_names import (
+    DEFAULT_RETRY_DAYS,
+    fill_collection_names,
+    fill_people_names,
+    names_coverage,
+)
 from cinemate.db.session import create_all, make_engine
 from cinemate.db.sync_catalog import DEFAULT_EXPORT_DIR, CatalogSyncError, sync_catalog
 from cinemate.db.sync_changes import ChangesPeriodTooLong, sync_changes
@@ -712,6 +718,23 @@ def build_parser() -> argparse.ArgumentParser:
         f"many days ago (1..{MAX_STALE_DAYS}, default {DEFAULT_CATALOG_STALE_DAYS})",
     )
     _add_tmdb_load_args(en)
+    rn = sub.add_parser(
+        "fill-russian-names",
+        help="fill Russian names of people (Wikidata) and franchises (TMDB); repeat runs "
+        "take only what is missing",
+    )
+    rn.add_argument("--database-url", default=None, help=_DATABASE_URL_HELP)
+    rn.add_argument(
+        "--only", choices=("people", "collections"), default=None, help="one kind of names only"
+    )
+    rn.add_argument("--limit", type=_positive_int, default=None, help="at most N per kind")
+    rn.add_argument(
+        "--retry-days",
+        type=_positive_int,
+        default=DEFAULT_RETRY_DAYS,
+        help="look again for a missing name after this many days (default %(default)s)",
+    )
+    _add_tmdb_load_args(rn)
     sc = sub.add_parser(
         "sync-catalog", help="load the TMDB catalog into the database from the daily ID exports"
     )
@@ -1281,6 +1304,47 @@ def _run_enrich(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_fill_russian_names(args: argparse.Namespace) -> int:
+    command = "fill-russian-names"
+    api_key = os.environ.get("TMDB_API_KEY")
+    if args.only != "people" and not api_key:
+        print(f"cinemate {command}: error: TMDB_API_KEY is not set", file=sys.stderr)
+        return 2
+    engine = _open_engine(args)
+    if engine is None:
+        return 2
+    report = lambda line: print(line, flush=True)  # noqa: E731
+    try:
+        with Session(engine) as session:
+            if args.only != "collections":
+                stats = fill_people_names(
+                    session, limit=args.limit, retry_days=args.retry_days, report=report
+                )
+                print(f"people looked up: {stats.checked}, named: {stats.filled}")
+            if args.only != "people":
+                stats = fill_collection_names(
+                    session,
+                    _bulk_client(args, api_key),
+                    limit=args.limit,
+                    retry_days=args.retry_days,
+                    workers=args.workers,
+                    report=report,
+                )
+                print(
+                    f"collections looked up: {stats.checked}, named: {stats.filled}, "
+                    f"failed: {stats.failed}"
+                )
+            cov = names_coverage(session)
+    except (WikidataError, TmdbError) as exc:
+        print(f"cinemate {command}: error: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"coverage: people {cov.people_ru}/{cov.people}, "
+        f"collections {cov.collections_ru}/{cov.collections}"
+    )
+    return 0
+
+
 def _print_progress(read: int) -> None:
     print(f"ratings read: {read}", flush=True)
 
@@ -1742,6 +1806,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_bench(args)
     if args.command == "enrich-movies":
         return _run_enrich(args)
+    if args.command == "fill-russian-names":
+        return _run_fill_russian_names(args)
     if args.command == "sync-catalog":
         return _run_sync_catalog(args)
     if args.command == "migrate":

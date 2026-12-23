@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session
 
 from cinemate.db.models import Keyword, Movie, MovieCredit, MovieKeyword, Person
 from cinemate.db.text import fit
-from cinemate.tmdb import DEFAULT_CERTIFICATION_COUNTRY, TmdbClient, TmdbDetails, TmdbError
+from cinemate.tmdb import (
+    DEFAULT_CERTIFICATION_COUNTRY,
+    TmdbClient,
+    TmdbDetails,
+    TmdbError,
+    certification_country_for,
+)
 
 DEFAULT_STALE_DAYS = 30
 
@@ -23,6 +29,19 @@ def is_stale(movie: Movie, stale_days: int = DEFAULT_STALE_DAYS) -> bool:
     if fetched.tzinfo is None:
         fetched = fetched.replace(tzinfo=UTC)
     return fetched < datetime.now(UTC) - timedelta(days=stale_days)
+
+
+def certification_for(movie: Movie, language: str | None) -> str | None:
+    """Age rating shown to a user of ``language``: Russian for ``ru``, else American.
+
+    Falls back to the American rating when the page's own country has none (and to the single
+    rating stored before the two were kept apart, if its country is the wanted one).
+    """
+    country = certification_country_for(language)
+    legacy = movie.certification if movie.certification_country == country else None
+    if country == "RU":
+        return movie.certification_ru or legacy or movie.certification_us or None
+    return movie.certification_us or legacy or None
 
 
 def apply_extended(session: Session, movie: Movie, details: TmdbDetails) -> None:
@@ -49,6 +68,13 @@ def apply_extended(session: Session, movie: Movie, details: TmdbDetails) -> None
         country, certification = details.certification
         movie.certification_country = fit(Movie.certification_country, country)
         movie.certification = fit(Movie.certification, certification)
+
+    for field, value in (
+        ("certification_us", details.certification_us),
+        ("certification_ru", details.certification_ru),
+    ):
+        if value:
+            setattr(movie, field, fit(getattr(Movie, field), value))
 
     people = {c.person_id: c for c in details.credits}
     for person_id, credit in people.items():

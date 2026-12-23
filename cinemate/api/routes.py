@@ -60,7 +60,7 @@ from cinemate.api.schemas import (
     WriteOut,
 )
 from cinemate.db.catalog import import_from_tmdb
-from cinemate.db.details import ensure_extended
+from cinemate.db.details import certification_for, ensure_extended
 from cinemate.db.features import genre_names_by_movie
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import (
@@ -972,7 +972,7 @@ def movie_detail(
         number_of_seasons=movie.number_of_seasons or None,
         number_of_episodes=movie.number_of_episodes or None,
         tagline=movie.tagline or None,
-        certification=movie.certification or None,
+        certification=certification_for(movie, language),
         keywords=list(keywords),
         studios=list(studios),
         countries=list(movie.countries or []),
