@@ -20,6 +20,7 @@ from cinemate.db.matrix_store import DEFAULT_MAX_AGE_SECONDS, DEFAULT_REBUILD_SE
 from cinemate.db.migrations import ensure_schema
 from cinemate.db.models import POOLS
 from cinemate.db.session import make_engine
+from cinemate.services.browse import CatalogCache
 from cinemate.services.email_login import EmailSettings, Mailer, smtp_mailer
 from cinemate.services.feed_cache import FeedCache
 from cinemate.services.oauth import HttpJson, OAuthSettings, urllib_http_json
@@ -169,6 +170,10 @@ def create_app(
             threading.Thread(
                 target=app.state.matrix_store.warm, args=(POOLS,), daemon=True, name="matrix-warm"
             ).start()
+            if engine.dialect.name == "postgresql":  # not on the shared in-memory SQLite
+                threading.Thread(
+                    target=app.state.catalog_cache.warm, daemon=True, name="catalog-warm"
+                ).start()
         yield
 
     app = FastAPI(title="CineMate", lifespan=lifespan)
@@ -197,6 +202,7 @@ def create_app(
         settings.similar_min_support, settings.similar_pop_exponent
     )
     app.state.public_set = PublicSetCache(session_factory)
+    app.state.catalog_cache = CatalogCache(session_factory)
     app.state.search_cache = SearchCache()
     app.state.search_selector = SearchSelector(
         source, session_factory, threshold=search_local_threshold

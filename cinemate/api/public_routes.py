@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cinemate.api.deps import (
+    get_catalog_cache,
     get_db_session,
     get_matrix_store,
     get_public_set,
@@ -36,6 +37,7 @@ from cinemate.db.models import Movie, MovieExternalId
 from cinemate.services.browse import (
     MIN_INDEXABLE_MOVIES,
     PAGE_SIZE,
+    CatalogCache,
     CatalogFilter,
     CatalogRow,
     facets,
@@ -313,6 +315,7 @@ def _catalog_items(session: Session, rows: list[CatalogRow], language: str) -> l
 def public_catalog(
     request: Request,
     session: Annotated[Session, Depends(get_db_session)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
     lang: Literal["en", "ru"] | None = None,
     genre: Annotated[int | None, Query(ge=1)] = None,
     year: Annotated[int | None, Query(ge=1850, le=2200)] = None,
@@ -331,15 +334,19 @@ def public_catalog(
     language = lang or language_from_request(request)
     pool = pool_for_language(language)
     flt = CatalogFilter(genre_id=genre, year=year, decade=decade, country=country, type=type)
-    result = query_catalog(session, flt, pool=pool, sort=sort, page=page)
+    result = query_catalog(session, flt, pool=pool, sort=sort, page=page, cache=catalog)
     pages = max(math.ceil(result.total / PAGE_SIZE), 1)
     if page > pages:
         raise HTTPException(status_code=404, detail="page not found")
-    top = query_catalog(session, flt, pool=pool, sort="liked", page=1, page_size=HIGHLIGHTS)
+    top = query_catalog(
+        session, flt, pool=pool, sort="liked", page=1, page_size=HIGHLIGHTS, cache=catalog
+    )
     liked = [r for r in top.rows if r.like_percent is not None]
     by = "cinemate" if liked else "popularity"
     if not liked:
-        top = query_catalog(session, flt, pool=pool, sort="popular", page=1, page_size=HIGHLIGHTS)
+        top = query_catalog(
+            session, flt, pool=pool, sort="popular", page=1, page_size=HIGHLIGHTS, cache=catalog
+        )
     return CatalogPageOut(
         lang=language,  # type: ignore[arg-type]
         total=result.total,
@@ -355,7 +362,9 @@ def public_catalog(
 
 @router.get("/catalog/facets", response_model=CatalogFacetsOut)
 def public_catalog_facets(
-    request: Request, session: Annotated[Session, Depends(get_db_session)]
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
 ) -> CatalogFacetsOut:
     """Counts of the public set by genre, year and country, and the pairs with enough movies for
     a page of their own (the filters, the address resolution and the sitemap). Cached briefly."""
@@ -364,7 +373,7 @@ def public_catalog_facets(
     now = time.monotonic()
     if cached and cached[0] == limit and now - cached[1] < FACETS_TTL_SECONDS:
         return cached[2]
-    data = facets(session, limit)
+    data = facets(session, limit, cache=catalog)
     out = CatalogFacetsOut(
         min_indexable=MIN_INDEXABLE_MOVIES,
         genres=[
