@@ -432,6 +432,36 @@ class PublicSitemapItem(BaseModel):
     lastmod: datetime | None
 
 
+class PublicPersonMovie(BaseModel):
+    """A film of a person's page; ``role`` is the character (acting) or ``director``/``creator``."""
+
+    id: int
+    type: Literal["movie", "tv"]
+    title: str
+    title_en: str
+    original_title: str | None
+    year: int | None
+    poster_path: str | None
+    role: str | None
+    cinemate: PublicCinemate | None
+
+
+class PublicPersonOut(BaseModel):
+    id: int
+    public: bool
+    lang: Literal["en", "ru"]
+    name: str
+    second_name: str | None
+    profile_path: str | None
+    actor: list[PublicPersonMovie]
+    director: list[PublicPersonMovie]
+
+
+class PublicPersonSitemapItem(BaseModel):
+    id: int
+    name: str
+
+
 class PublicNamesOut(BaseModel):
     id: int
     public: bool
