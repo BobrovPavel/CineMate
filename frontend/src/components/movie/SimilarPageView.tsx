@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { translate } from "@/lib/i18n";
 import { localePath } from "@/lib/langPath";
@@ -61,13 +61,13 @@ export function SimilarPageView({
             n: page.items.length,
           })}
         </p>
-        <Link
+        <AppLink prefetchOnHover
           href={localePath(lang, moviePath(page.id, names))}
           className="text-small font-medium text-accent-strong"
         >
           {page.title}
           {page.year ? ` (${page.year})` : ""}
-        </Link>
+        </AppLink>
       </header>
 
       <ol className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -75,7 +75,7 @@ export function SimilarPageView({
           const own = { title: item.title_en, original_title: item.original_title };
           return (
             <li key={item.id} className="flex flex-col gap-2">
-              <Link href={localePath(lang, moviePath(item.id, own))} className="flex flex-col gap-2">
+              <AppLink prefetchOnHover href={localePath(lang, moviePath(item.id, own))} className="flex flex-col gap-2">
                 {item.poster_path && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -91,7 +91,7 @@ export function SimilarPageView({
                   {item.title}
                   {item.year ? ` (${item.year})` : ""}
                 </span>
-              </Link>
+              </AppLink>
               <p className="text-caption text-ink-2">
                 {t("similar.percent", { percent: item.percent, title: page.title })}
               </p>
@@ -101,12 +101,12 @@ export function SimilarPageView({
                 </p>
               )}
               {item.similar_page && (
-                <Link
+                <AppLink
                   href={localePath(lang, similarPath(item.id, own))}
                   className="text-caption font-medium text-accent-strong"
                 >
                   {t("similar.itemLink")}
-                </Link>
+                </AppLink>
               )}
             </li>
           );
@@ -115,12 +115,12 @@ export function SimilarPageView({
 
       <section className="mt-10 flex flex-col items-start gap-2">
         <h2 className="text-h2 font-semibold">{t("similar.ctaTitle")}</h2>
-        <Link
+        <AppLink
           href={localePath(lang, "/onboarding")}
           className="press inline-flex h-13 w-fit items-center rounded-full bg-accent-strong px-6 text-body font-medium text-on-accent"
         >
           {t("similar.cta")}
-        </Link>
+        </AppLink>
         <p className="text-caption text-ink-2">{t("similar.ctaNote")}</p>
       </section>
     </main>

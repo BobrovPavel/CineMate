@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, FileUp, ShieldCheck } from "lucide-react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useSavePromptText } from "@/components/SavePromptCard";
@@ -282,13 +282,13 @@ function SaveOffer({
       <p className="font-medium text-ink">{text}</p>
       <p className="mt-1 text-small text-ink-2">{t("savePrompt.hint")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Link
+        <AppLink
           href={toHref("/profile#save")}
           onClick={onSave}
           className="press inline-flex h-9 items-center rounded-full bg-accent-strong px-4 text-small font-medium text-on-accent"
         >
           {t("savePrompt.action")}
-        </Link>
+        </AppLink>
         <Button variant="ghost" size="sm" onClick={onLater}>
           {t("savePrompt.later")}
         </Button>
@@ -370,12 +370,12 @@ function Done({
       )}
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Link
+        <AppLink
           href={toHref("/recommendations")}
           className="press inline-flex h-11 items-center justify-center rounded-full bg-accent-strong px-5 text-on-accent"
         >
           {t("import.toFeed")}
-        </Link>
+        </AppLink>
         <Button variant="ghost" onClick={onAgain}>
           {t("import.again")}
         </Button>

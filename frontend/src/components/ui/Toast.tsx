@@ -1,7 +1,7 @@
 "use client";
 
 import { useHref } from "@/lib/LocaleProvider";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -111,7 +111,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return (
       <>
         {before}
-        <Link
+        <AppLink
           href={toHref(link.href)}
           onClick={(event) => {
             if (!isPlainClick(event.nativeEvent)) return;
@@ -122,7 +122,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           className="relative text-accent underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-['']"
         >
           {text}
-        </Link>
+        </AppLink>
         {after}
       </>
     );

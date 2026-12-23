@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { CatalogFeed } from "@/components/catalog/CatalogFeed";
 import { Breadcrumbs } from "@/components/links/Breadcrumbs";
@@ -29,9 +29,9 @@ function Browse({ facets, lang }: { facets: CatalogFacets; lang: Lang }) {
   const min = facets.min_indexable;
   const link = (key: string, label: string, path: string) => (
     <li key={key}>
-      <Link href={localePath(lang, path)} className="text-small text-ink underline">
+      <AppLink href={localePath(lang, path)} className="text-small text-ink underline">
         {label}
-      </Link>
+      </AppLink>
     </li>
   );
   const genres = facets.genres.filter((g) => g.count >= min);
@@ -133,12 +133,12 @@ export function CatalogView({
       ) : (
         <p className="text-body text-ink-2">{t("catalog.empty")}</p>
       )}
-      <Link
+      <AppLink
         href={localePath(lang, "/onboarding")}
         className="press mt-10 inline-flex h-13 w-fit items-center rounded-full bg-accent-strong px-6 text-body font-medium text-on-accent"
       >
         {t("catalog.cta")}
-      </Link>
+      </AppLink>
       {!request.filtered && request.seo.index && (
         <CollectionLinks
           title={t("links.seeAlso")}

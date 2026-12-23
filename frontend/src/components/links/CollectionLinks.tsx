@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import type { CollectionLink } from "@/lib/internalLinks";
 import { localePath } from "@/lib/langPath";
@@ -23,9 +23,9 @@ export function CollectionLinks({
       <ul className="flex flex-wrap gap-x-4 gap-y-2">
         {links.map((link) => (
           <li key={link.path}>
-            <Link href={localePath(lang, link.path)} className="text-small text-ink underline">
+            <AppLink href={localePath(lang, link.path)} className="text-small text-ink underline">
               {link.label}
-            </Link>
+            </AppLink>
           </li>
         ))}
       </ul>

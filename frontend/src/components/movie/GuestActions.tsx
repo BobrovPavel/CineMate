@@ -1,7 +1,7 @@
 "use client";
 
 import { Bookmark, ThumbsDown, ThumbsUp } from "lucide-react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
@@ -75,12 +75,12 @@ export function GuestActions({ movieId }: { movieId: number }) {
       {status === "saved" && (
         <p role="status" className="flex flex-wrap items-center gap-3 text-small text-ink-2">
           {t("movie.guestSaved")}
-          <Link
+          <AppLink
             href={toHref("/onboarding")}
             className="press inline-flex h-9 items-center rounded-full bg-accent-strong px-4 text-on-accent"
           >
             {t("movie.guestContinue")}
-          </Link>
+          </AppLink>
         </p>
       )}
       {status === "error" && (

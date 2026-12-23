@@ -10,7 +10,7 @@ import { LocaleProvider } from "@/lib/LocaleProvider";
 import { FooterLinks } from "@/components/links/FooterLinks";
 import { LangPromptGate } from "@/components/LangPromptGate";
 import { isLang } from "@/lib/locale";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { notFound } from "next/navigation";
 import { localePath } from "@/lib/langPath";
 import { buildBaseMetadata } from "@/lib/siteMetadata";
@@ -167,9 +167,9 @@ export default async function RootLayout({ children, params }: Readonly<LayoutPr
             .
           </p>
           <p className="mx-auto mt-2 max-w-2xl">
-            <Link className="text-accent underline" href={localePath(lang, "/privacy")}>
+            <AppLink className="text-accent underline" href={localePath(lang, "/privacy")}>
               {t("footer.privacy")}
-            </Link>
+            </AppLink>
           </p>
           <a
             className="mx-auto mt-3 block max-w-2xl"

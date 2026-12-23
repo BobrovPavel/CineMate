@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { Breadcrumbs } from "@/components/links/Breadcrumbs";
 import { CollectionLinks } from "@/components/links/CollectionLinks";
@@ -107,12 +107,12 @@ export function PublicMovieView({
 
           <GuestActions movieId={movie.id} />
 
-          <Link
+          <AppLink
             href={localePath(lang, "/onboarding")}
             className="press inline-flex h-13 w-fit items-center rounded-full bg-accent-strong px-6 text-body font-medium text-on-accent"
           >
             {t("movie.cta")}
-          </Link>
+          </AppLink>
           <p className="-mt-4 text-caption text-ink-2">{t("movie.ctaNote")}</p>
 
           {movie.similar.length > 0 && (
@@ -124,7 +124,7 @@ export function PublicMovieView({
                   const name = lang === "ru" && s.title_ru ? s.title_ru : s.title;
                   return (
                     <li key={s.movie_id}>
-                      <Link
+                      <AppLink prefetchOnHover
                         href={localePath(lang, moviePath(s.movie_id, s))}
                         className="flex flex-col gap-2"
                       >
@@ -146,13 +146,13 @@ export function PublicMovieView({
                         <span className="text-caption text-ink-2">
                           {t("movie.similarPercent", { percent: s.percent })}
                         </span>
-                      </Link>
+                      </AppLink>
                     </li>
                   );
                 })}
               </ul>
               {movie.similar_page && (
-                <Link
+                <AppLink
                   href={localePath(
                     lang,
                     similarPath(movie.id, {
@@ -163,7 +163,7 @@ export function PublicMovieView({
                   className="text-small font-medium text-accent-strong"
                 >
                   {t("similar.allLink")}
-                </Link>
+                </AppLink>
               )}
             </section>
           )}

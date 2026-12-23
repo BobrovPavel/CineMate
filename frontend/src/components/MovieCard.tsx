@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import type { ReactNode } from "react";
 
 import { Explanation } from "@/components/ui/Explanation";
@@ -109,7 +109,7 @@ export function MovieCard({
             horizontal ? "w-24" : vertical ? "w-full" : "w-24 md:w-full",
           )}
         >
-          <Link href={href} tabIndex={-1} aria-hidden="true" className="group block">
+          <AppLink prefetchOnHover href={href} tabIndex={-1} aria-hidden="true" className="group block">
             <Poster
               path={posterPath}
               title={title}
@@ -120,7 +120,7 @@ export function MovieCard({
               maxWidth={horizontal ? 96 : 360}
               className="[@media(hover:hover)]:transition-transform [@media(hover:hover)]:group-hover:scale-[1.02]"
             />
-          </Link>
+          </AppLink>
           {onWant && (
             <BookmarkButton title={title} pressed={wanted} disabled={disabled} onClick={onWant} />
           )}
@@ -128,9 +128,9 @@ export function MovieCard({
         <div className={cx("flex min-w-0 flex-1 flex-col gap-2", aligned && "sg:contents")}>
           <div className={cx("min-w-0", aligned && "sg:row-start-2 sg:mt-3")}>
             <h2 className="line-clamp-2 text-title font-semibold break-words text-ink">
-              <Link href={href} title={title}>
+              <AppLink prefetchOnHover href={href} title={title}>
                 {title}
-              </Link>
+              </AppLink>
             </h2>
             {secondaryTitle && (
               <p

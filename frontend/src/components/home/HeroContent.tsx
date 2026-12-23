@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { useHref, useT } from "@/lib/LocaleProvider";
 import { isReturning, useRatedCount } from "@/lib/useRatedCount";
@@ -20,12 +20,12 @@ export function HeroContent() {
       </h1>
       <p className="max-w-xl text-body-lg text-ink-2">{t("home.lead")}</p>
       <div className="flex flex-col items-center gap-3">
-        <Link
+        <AppLink
           href={toHref(returning ? "/recommendations" : "/onboarding")}
           className={LINK_CLASS}
         >
           {returning ? t("home.toFeed") : t("home.start")}
-        </Link>
+        </AppLink>
         {!returning && (
           <p className="text-small text-ink-3">{t("home.note")}</p>
         )}

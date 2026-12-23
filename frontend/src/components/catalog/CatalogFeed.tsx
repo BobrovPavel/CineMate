@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CatalogCard } from "@/components/catalog/CatalogCard";
@@ -78,12 +78,12 @@ export function CatalogFeed({ initial, apiParams, path, filterQuery }: Props) {
       {saved && (
         <p role="status" className="flex flex-wrap items-center gap-3 text-small text-ink-2">
           {t("movie.guestSaved")}
-          <Link
+          <AppLink
             href={localePath(lang, "/onboarding")}
             className="press inline-flex h-9 items-center rounded-full bg-accent-strong px-4 text-on-accent"
           >
             {t("movie.guestContinue")}
-          </Link>
+          </AppLink>
         </p>
       )}
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
@@ -107,15 +107,15 @@ export function CatalogFeed({ initial, apiParams, path, filterQuery }: Props) {
         className="flex flex-wrap items-center gap-4 text-small"
       >
         {initial.page > 1 && (
-          <Link href={hrefFor(initial.page - 1)} rel="prev" className="text-accent underline">
+          <AppLink href={hrefFor(initial.page - 1)} rel="prev" className="text-accent underline">
             {t("catalog.prev")}
-          </Link>
+          </AppLink>
         )}
         <span className="text-ink-2">{t("catalog.pageOf", { page: last, pages: initial.pages })}</span>
         {last < initial.pages && (
-          <Link href={hrefFor(last + 1)} rel="next" className="text-accent underline">
+          <AppLink href={hrefFor(last + 1)} rel="next" className="text-accent underline">
             {t("catalog.next")}
-          </Link>
+          </AppLink>
         )}
       </nav>
     </div>

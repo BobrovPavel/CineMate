@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
@@ -19,9 +19,9 @@ export function Breadcrumbs({
         {crumbs.map((crumb, index) => (
           <li key={crumb.path}>
             {index < crumbs.length - 1 ? (
-              <Link href={localePath(lang, crumb.path)} className="underline">
+              <AppLink href={localePath(lang, crumb.path)} className="underline">
                 {crumb.name}
-              </Link>
+              </AppLink>
             ) : (
               <span aria-current="page">{crumb.name}</span>
             )}
