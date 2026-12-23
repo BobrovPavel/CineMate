@@ -6,15 +6,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, false, func, or_, select
 from sqlalchemy.exc import DataError, IntegrityError
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.orm import Session
 
 from cinemate.db.catalog import CatalogConflict, link
 from cinemate.db.details import apply_extended
 from cinemate.db.features import apply_features
-from cinemate.db.models import Movie, Rating
+from cinemate.db.models import Movie, MovieCredit, MovieKeyword, Rating
 from cinemate.db.text import fit
+from cinemate.services.public_movies import public_ids
 from cinemate.tmdb import DEFAULT_WORKERS, TmdbClient, TmdbDetails, fetch_many
 
 DEFAULT_STALE_DAYS = 30
@@ -99,7 +100,7 @@ class _Pass:
     """One selection of movies: ``where`` and the sort key (before ``Movie.id``)."""
 
     where: ColumnElement[bool]
-    key: InstrumentedAttribute | None = None
+    key: ColumnElement | None = None
     group: str | None = None  # name of the pass shown in the progress lines
 
 
@@ -109,13 +110,23 @@ def _passes(
     extended: bool,
     missing_features: bool,
     refresh_titles: bool,
+    public_limit: int = 0,
 ) -> list[_Pass]:
     rated = select(Rating.id).where(Rating.movie_id == Movie.id).exists()
     if extended:
+        public = Movie.id.in_(public_ids(public_limit)) if public_limit > 0 else false()
+        missing = Movie.details_fetched_at.is_(None)
         stale = Movie.details_fetched_at < cutoff
+        catalog_stale = Movie.details_fetched_at < catalog_cutoff
+        # the public set is re-evaluated per page and may shift during a run (popularity and
+        # overview are rewritten); harmless: counts are an upper bound, an empty page ends a pass
         return [
-            _Pass(rated & Movie.details_fetched_at.is_(None)),
-            _Pass(rated & stale, Movie.details_fetched_at),
+            # never fetched: the most popular first (TMDB popularity, then id)
+            _Pass((rated | public) & missing, -func.coalesce(Movie.tmdb_popularity, 0.0)),
+            _Pass(
+                (rated & stale) | (public & ~rated & catalog_stale),
+                Movie.details_fetched_at,
+            ),
         ]
     if missing_features:
         todo = Movie.tmdb_vote_count.is_(None)
@@ -173,6 +184,7 @@ def enrich_movies(
     missing_features: bool = False,
     workers: int = DEFAULT_WORKERS,
     extended: bool = False,
+    public_limit: int = 0,
     report: Callable[[str], None] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> EnrichStats:
@@ -191,8 +203,12 @@ def enrich_movies(
     count) are requested, whatever their age: first those with ratings in any pool, then the rest.
     With ``extended`` only movies with ratings in any pool whose extended data (credits,
     keywords, age rating, budget...) is missing or stale are requested, with ``extended=True``;
-    it excludes ``refresh_titles`` and ``missing_features``. Without it, movies that already have
-    extended data are refreshed with it when it is stale; the others get the basic data only.
+    with ``public_limit`` > 0 the movies of the public set of that size (see
+    ``cinemate.services.public_movies``) are included even without ratings: those without
+    extended data first, the most popular first, then the stale ones (rated by ``stale_days``,
+    the rest by ``catalog_stale_days``). It excludes ``refresh_titles`` and
+    ``missing_features``. Without it, movies that already have extended data are refreshed with
+    it when it is stale; the others get the basic data only.
     A 404 leaves the movie untouched (``not_found``). ``skipped`` counts movies without a TMDB
     pair. ``limit`` caps the number of movies requested.
 
@@ -216,7 +232,9 @@ def enrich_movies(
 
     cutoff = datetime.now(UTC) - timedelta(days=stale_days)
     catalog_cutoff = datetime.now(UTC) - timedelta(days=catalog_stale_days)
-    passes = _passes(cutoff, catalog_cutoff, extended, missing_features, refresh_titles)
+    passes = _passes(
+        cutoff, catalog_cutoff, extended, missing_features, refresh_titles, public_limit
+    )
     budget = limit
     counts: list[int] = []
     for selection in passes:
@@ -296,3 +314,38 @@ def enrich_movies(
     if processed() % PROGRESS_EVERY != 0:
         progress()
     return EnrichStats(enriched, not_found, skipped, failures.count)
+
+
+@dataclass(frozen=True)
+class PublicCoverage:
+    """How many movies of the public set have extended data."""
+
+    total: int
+    credits: int
+    keywords: int
+    certification: int
+    collection: int
+
+
+def public_coverage(session: Session, public_limit: int) -> PublicCoverage:
+    """Coverage of the public set of size ``public_limit`` by credits, keywords, age rating and
+    franchise (collection)."""
+    if public_limit <= 0:
+        return PublicCoverage(0, 0, 0, 0, 0)
+    in_set = Movie.id.in_(public_ids(public_limit))
+
+    def count(*conditions: ColumnElement[bool]) -> int:
+        query = select(func.count()).select_from(Movie).where(in_set, *conditions)
+        return session.scalar(query) or 0
+
+    return PublicCoverage(
+        total=count(),
+        credits=count(
+            select(MovieCredit.movie_id).where(MovieCredit.movie_id == Movie.id).exists()
+        ),
+        keywords=count(
+            select(MovieKeyword.movie_id).where(MovieKeyword.movie_id == Movie.id).exists()
+        ),
+        certification=count(Movie.certification.is_not(None)),
+        collection=count(Movie.collection_id.is_not(None)),
+    )

@@ -337,8 +337,31 @@ def test_enrich_extended_cli(tmp_path, monkeypatch, capsys):
         "cinemate.cli._bulk_client", lambda args, key: FakeClient({("movie", 10): MOVIE})
     )
     assert main(["enrich-movies", "--database-url", url, "--extended"]) == 0
-    assert "movies enriched: 1" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "movies enriched: 1" in out
+    assert "public set coverage: 0 movies" in out
     assert main(["enrich-movies", "--database-url", url, "--extended", "--missing-features"]) == 2
+
+
+def test_enrich_extended_cli_prints_public_coverage(tmp_path, monkeypatch, capsys):
+    url = f"sqlite:///{tmp_path / 'c.db'}"
+    engine = make_engine(url)
+    create_all(engine)
+    with Session(engine) as session:
+        movie = _movie(session, 10)
+        movie.poster_path, movie.overview = "/p.jpg", "text"
+        session.commit()
+    monkeypatch.setenv("TMDB_API_KEY", "k")
+    monkeypatch.setenv("PUBLIC_MOVIES_LIMIT", "5")
+    monkeypatch.setattr(
+        "cinemate.cli._bulk_client", lambda args, key: FakeClient({("movie", 10): MOVIE})
+    )
+    assert main(["enrich-movies", "--database-url", url, "--extended"]) == 0
+    out = capsys.readouterr().out
+    assert "movies enriched: 1" in out
+    assert "public set coverage: 1 movies, with credits: " in out
+    monkeypatch.setenv("PUBLIC_MOVIES_LIMIT", "x")
+    assert main(["enrich-movies", "--database-url", url, "--extended"]) == 2
 
 
 def _card_client(client_impl):

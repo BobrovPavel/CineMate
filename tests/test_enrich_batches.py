@@ -8,7 +8,7 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
 from cinemate.api.app import create_app
-from cinemate.db.enrich import MAX_FAILURE_LINES, EnrichStats, enrich_movies
+from cinemate.db.enrich import MAX_FAILURE_LINES, EnrichStats, enrich_movies, public_coverage
 from cinemate.db.models import (
     Collection,
     Company,
@@ -350,3 +350,96 @@ def test_movie_card_survives_write_error(monkeypatch):
         response = client.get("/api/movies/1")
     assert response.status_code == 200
     assert response.json()["title"] == "Kept"
+
+
+def _public(i, pop, **kw):
+    return _m(i, poster_path="/p.jpg", overview="text", tmdb_popularity=pop, **kw)
+
+
+def _ext_details(i, extended=True):
+    return _details(
+        "movie",
+        i,
+        extended=extended,
+        credits=[TmdbCredit(100 + i, f"P{i}", None, "cast", "X", 0)],
+        keywords=[(i, f"k{i}")],
+        certification=("US", "PG"),
+    )
+
+
+class ExtendedClient(FakeClient):
+    def fetch_details(self, tmdb_type, tmdb_id, extended=False, **kwargs):
+        self.requested.append((tmdb_type, tmdb_id))
+        return _ext_details(tmdb_id, extended)
+
+
+def test_extended_covers_public_set_without_ratings():
+    session = _session(
+        [_public(1, 5.0), _public(2, 50.0), _public(3, 1.0), _m(4, tmdb_popularity=99.0)]
+    )
+    client = ExtendedClient()
+    stats = enrich_movies(session, client, extended=True, public_limit=2, workers=1)
+    assert [i for _, i in client.requested] == [2, 1]  # most popular first; 3 and 4 are outside
+    assert stats.enriched == 2
+    movie = session.scalar(select(Movie).where(Movie.tmdb_id == 2))
+    assert movie.details_fetched_at is not None and movie.certification == "PG"
+    assert session.scalar(select(MovieCredit).where(MovieCredit.movie_id == movie.id)) is not None
+    assert session.scalar(select(Keyword).where(Keyword.id == 2)) is not None
+    outside = session.scalar(select(Movie).where(Movie.tmdb_id == 3))
+    assert outside.details_fetched_at is None
+
+
+def test_extended_public_rerun_skips_fresh_and_stale_by_catalog_term():
+    session = _session([_public(1, 5.0), _public(2, 4.0)])
+    first = ExtendedClient()
+    enrich_movies(session, first, extended=True, public_limit=5, workers=1)
+    assert len(first.requested) == 2
+    again = ExtendedClient()
+    stats = enrich_movies(session, again, extended=True, public_limit=5, workers=1)
+    assert again.requested == [] and stats.enriched == 0
+    # 60 days old: stale for a rated movie (30), but fresh for the catalog (150)
+    session.execute(Movie.__table__.update().values(details_fetched_at=NOW - timedelta(days=60)))
+    session.commit()
+    assert enrich_movies(session, again, extended=True, public_limit=5, workers=1).enriched == 0
+    session.execute(Movie.__table__.update().values(details_fetched_at=NOW - timedelta(days=200)))
+    session.commit()
+    assert enrich_movies(session, again, extended=True, public_limit=5, workers=1).enriched == 2
+
+
+def test_extended_without_public_limit_ignores_unrated():
+    session = _session([_public(1, 5.0)])
+    client = ExtendedClient()
+    enrich_movies(session, client, extended=True, workers=1)
+    assert client.requested == []
+
+
+def test_extended_public_run_resumes_after_interrupt():
+    session = _session([_public(1, 9.0), _public(2, 8.0), _public(3, 7.0)])
+    with pytest.raises(TmdbError):
+        enrich_movies(
+            session, FakeClient(fail_on=3, known=None), extended=True, public_limit=5, workers=1
+        )
+    done = session.scalars(select(Movie.tmdb_id).where(Movie.details_fetched_at.is_not(None)))
+    assert set(done) == {1, 2}  # written before the error and committed
+    client = ExtendedClient()
+    enrich_movies(session, client, extended=True, public_limit=5, workers=1)
+    assert [i for _, i in client.requested] == [3]  # goes on from where it stopped
+
+
+def test_public_coverage_counts():
+    session = _session([_public(1, 5.0), _public(2, 4.0), _public(3, 3.0)])
+    enrich_movies(session, ExtendedClient(), extended=True, public_limit=2, workers=1)
+    cov = public_coverage(session, 3)
+    assert (cov.total, cov.credits, cov.keywords, cov.certification) == (3, 2, 2, 2)
+    assert cov.collection == 0
+    assert public_coverage(session, 0).total == 0
+
+
+def test_extended_public_pages_by_popularity_with_ties_and_null(monkeypatch):
+    monkeypatch.setattr("cinemate.db.enrich.BATCH_SIZE", 2)
+    pops = {1: 5.0, 2: 9.0, 3: 5.0, 4: None, 5: 7.0, 6: 5.0}
+    session = _session([_public(i, p) for i, p in pops.items()])
+    client = ExtendedClient()
+    stats = enrich_movies(session, client, extended=True, public_limit=10, workers=1)
+    assert [i for _, i in client.requested] == [2, 5, 1, 3, 6, 4]
+    assert stats.enriched == 6

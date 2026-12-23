@@ -56,6 +56,13 @@ def _eligible():
     )
 
 
+def public_ids(limit: int):
+    """Subquery of the ids of the public set of size ``limit`` (for ``Movie.id.in_(...)``)."""
+    return (
+        select(Movie.id).where(_eligible()).order_by(*ORDER).limit(max(limit, 0)).scalar_subquery()
+    )
+
+
 def _movie_eligible(movie: Movie) -> bool:
     return bool(
         movie.tmdb_id is not None
