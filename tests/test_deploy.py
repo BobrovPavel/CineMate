@@ -53,10 +53,12 @@ def test_crontab_schedule():
     assert schedule[("cinemate", "enrich-movies", "--workers", "8", "--rps", "30")] == "0 4 * * 0"
     extended = ("cinemate", "enrich-movies", "--extended", "--workers", "8", "--rps", "30")
     assert schedule[extended] == "0 4 * * 1-6"
+    names = ("cinemate", "fill-russian-names", "--workers", "8", "--rps", "30")
+    assert schedule[names] == "0 4 * * 1-6"
     assert schedule[("cinemate", "import-imdb-ratings")] == "0 5 * * 0"
     assert schedule[("cinemate", "sync-kinopoisk-ratings")] == "0 5 * * 0"
     assert schedule[("cinemate", "sync-kinopoisk-ratings", "--resume-only")] == "0 6 * * 1-6"
-    assert len(schedule) == 7
+    assert len(schedule) == 8
 
 
 def test_kinopoisk_runs_after_imdb_in_one_line_and_share_one_lock():

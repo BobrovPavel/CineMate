@@ -68,6 +68,9 @@ class Movie(Base):
     tmdb_vote_count: Mapped[int | None] = mapped_column(Integer)
     certification: Mapped[str | None] = mapped_column(String(16))  # age rating, e.g. "PG-13"
     certification_country: Mapped[str | None] = mapped_column(String(2))  # ISO 3166-1
+    # age rating per country, both from one TMDB answer; NULL = TMDB has none for that country
+    certification_us: Mapped[str | None] = mapped_column(String(16))
+    certification_ru: Mapped[str | None] = mapped_column(String(16))  # e.g. "12+"
     budget: Mapped[int | None] = mapped_column(Integer)
     revenue: Mapped[int | None] = mapped_column(BigInteger)
     tagline: Mapped[str | None] = mapped_column(String(512))
@@ -102,6 +105,9 @@ class Collection(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     name: Mapped[str] = mapped_column(String(256))
+    # Russian name from TMDB (Cyrillic only); NULL = none. ``name_ru_checked_at`` = last lookup
+    name_ru: Mapped[str | None] = mapped_column(String(256))
+    name_ru_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Company(Base):
@@ -130,6 +136,9 @@ class Person(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     name: Mapped[str] = mapped_column(String(256))
     profile_path: Mapped[str | None] = mapped_column(String(512))
+    # Russian name from Wikidata (Cyrillic only); NULL = none. ``name_ru_checked_at`` = last lookup
+    name_ru: Mapped[str | None] = mapped_column(String(256))
+    name_ru_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class MovieCredit(Base):

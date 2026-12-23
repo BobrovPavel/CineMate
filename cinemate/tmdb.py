@@ -119,6 +119,8 @@ class TmdbDetails:
     credits: list[TmdbCredit] = field(default_factory=list)
     keywords: list[tuple[int, str]] = field(default_factory=list)  # id, name
     certification: tuple[str, str] | None = None  # (country, rating)
+    certification_us: str | None = None
+    certification_ru: str | None = None
 
 
 def _parse_retry_after(value: str | None) -> float:
@@ -473,11 +475,14 @@ class TmdbClient:
 
     @classmethod
     def _extended(cls, data: dict, tv: bool, country: str) -> dict:
+        ratings = cls._certifications(data, tv)
         return {
             "extended": True,
             "credits": cls._credits(data, tv),
             "keywords": cls._keywords(data.get("keywords"), tv),
             "certification": cls._certification(data, tv, country),
+            "certification_us": ratings.get("US"),
+            "certification_ru": ratings.get("RU"),
         }
 
     @staticmethod
@@ -491,8 +496,8 @@ class TmdbClient:
         ]
 
     @staticmethod
-    def _certification(data: dict, tv: bool, country: str) -> tuple[str, str] | None:
-        """``(country, rating)``: the first non-empty rating of ``country``, else of US."""
+    def _certifications(data: dict, tv: bool) -> dict[str, str]:
+        """Country code -> the first non-empty age rating of that country."""
         block = data.get("content_ratings" if tv else "release_dates")
         results = block.get("results") if isinstance(block, dict) else None
         found: dict[str, str] = {}
@@ -510,6 +515,12 @@ class TmdbClient:
             rating = next((v for v in values if isinstance(v, str) and v.strip()), None)
             if rating:
                 found.setdefault(entry["iso_3166_1"], rating.strip())
+        return found
+
+    @classmethod
+    def _certification(cls, data: dict, tv: bool, country: str) -> tuple[str, str] | None:
+        """``(country, rating)``: the first non-empty rating of ``country``, else of US."""
+        found = cls._certifications(data, tv)
         for code in (country, DEFAULT_CERTIFICATION_COUNTRY):
             if code in found:
                 return code, found[code]
@@ -601,6 +612,16 @@ class TmdbClient:
                         continue
                     seen.add(tmdb_id)
                     yield tmdb_id
+
+    def fetch_collection_name_ru(self, collection_id: int) -> str | None:
+        """The collection name in Russian (``/collection/{id}?language=ru-RU``).
+
+        TMDB answers with the original name when it has no translation, so the caller must
+        check the script. ``None`` if the collection is unknown or the name is empty.
+        """
+        data = self._get_json(f"/collection/{int(collection_id)}", language="ru-RU")
+        name = data.get("name") if isinstance(data, dict) else None
+        return name.strip() if isinstance(name, str) and name.strip() else None
 
     @staticmethod
     def _collection(raw: object) -> tuple[int, str] | None:

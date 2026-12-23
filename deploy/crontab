@@ -9,8 +9,9 @@
 0 4 * * 0 flock -n /tmp/enrich-movies.lock cinemate enrich-movies --workers 8 --rps 30
 # Monday-Saturday 04:00 - credits, keywords, age rating and franchise for rated movies and the
 # public set (PUBLIC_MOVIES_LIMIT). Same lock as the Sunday run, which refreshes stale extended
-# data itself, so the two never overlap and never request the same movie twice.
-0 4 * * 1-6 flock -n /tmp/enrich-movies.lock cinemate enrich-movies --extended --workers 8 --rps 30
+# data itself, so the two never overlap and never request the same movie twice. Russian names of
+# the people and franchises of those movies follow in the same line (only the missing ones).
+0 4 * * 1-6 flock -n /tmp/enrich-movies.lock cinemate enrich-movies --extended --workers 8 --rps 30; flock -n /tmp/fill-russian-names.lock cinemate fill-russian-names --workers 8 --rps 30
 # Sundays 05:00 - IMDb ratings, then Kinopoisk ratings in the same line (two long commands
 # must not write to the database at once; an IMDb error does not cancel the Kinopoisk run).
 # Off unless KINOPOISK_SYNC=on (docs/DEPLOY.md, section 10).

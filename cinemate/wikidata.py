@@ -201,3 +201,41 @@ def load_mapping(path: Path | str) -> dict[int, WikidataEntry]:
                 tmdb_type if has_pair else None, int(tmdb_id) if has_pair else None, imdb
             )
     return entries
+
+
+NAMES_BATCH = 200
+_NAMES_QUERY = """\
+SELECT ?tmdb ?label WHERE {{
+  VALUES ?tmdb {{ {values} }}
+  ?item wdt:P4985 ?tmdb .
+  ?item rdfs:label ?label .
+  FILTER(LANG(?label) = "ru")
+}}"""
+
+
+def fetch_russian_names(
+    tmdb_person_ids: Iterable[int],
+    http_get: HttpGet = urllib_get,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[int, str]:
+    """Russian labels of people by TMDB person id (Wikidata property P4985), one request.
+
+    Pass at most ``NAMES_BATCH`` ids. People with no Russian label are absent from the result;
+    when several items claim one id, the id is left out as ambiguous. Whether the label is
+    really a Russian name is the caller's check.
+    """
+    ids = sorted({int(i) for i in tmdb_person_ids})
+    if not ids:
+        return {}
+    if len(ids) > NAMES_BATCH:
+        raise ValueError(f"at most {NAMES_BATCH} ids per request")
+    query = _NAMES_QUERY.format(values=" ".join(f'"{i}"' for i in ids))
+    url = f"{SPARQL_URL}?{urllib.parse.urlencode({'query': query, 'format': 'json'})}"
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/sparql-results+json"}
+    labels: dict[int, set[str]] = defaultdict(set)
+    for b in _request(url, headers, http_get, sleep):
+        tmdb = _digits(b, "tmdb")
+        label = (b.get("label") or {}).get("value")
+        if tmdb is not None and isinstance(label, str) and label.strip():
+            labels[tmdb].add(label.strip())
+    return {tmdb: next(iter(v)) for tmdb, v in labels.items() if len(v) == 1}

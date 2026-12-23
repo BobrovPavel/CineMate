@@ -374,7 +374,7 @@ $DC logs --tail 100 caddy
 | ежедневно 02:00         | резервная копия БД (`deploy/backup.sh`)                         |
 | ежедневно 03:00         | `cinemate sync-catalog --changes --workers 8 --rps 30`          |
 | воскресенье 04:00       | `cinemate enrich-movies --workers 8 --rps 30`                   |
-| пн–сб 04:00             | `cinemate enrich-movies --extended --workers 8 --rps 30`        |
+| пн–сб 04:00             | `cinemate enrich-movies --extended --workers 8 --rps 30`, затем `cinemate fill-russian-names --workers 8 --rps 30` |
 | воскресенье 05:00       | `cinemate import-imdb-ratings`, затем `cinemate sync-kinopoisk-ratings` |
 | пн–сб 06:00             | `cinemate sync-kinopoisk-ratings --resume-only`                 |
 
@@ -419,6 +419,23 @@ $DC exec scheduler flock -n /tmp/enrich-movies.lock cinemate enrich-movies --ext
 учётом записи в БД до часа). Прерванный прогон (Ctrl+C, ошибка TMDB) при повторном запуске идёт
 дальше с места остановки. В конце команда печатает покрытие открытого набора:
 `public set coverage: N movies, with credits: …, keywords: …, age rating: …, franchise: …`.
+
+**Русские имена и российский возрастной рейтинг.** После миграции `0028` у людей (`people`) и
+франшиз (`collections`) есть `name_ru`, а у фильма — отдельные `certification_us` и
+`certification_ru`; ранее сохранённый рейтинг миграция переносит в колонку своей страны. Имена
+людей берутся из Wikidata (подпись `ru` по свойству P4985, TMDB person id; по 200 человек за
+запрос, TMDB не нагружается), названия франшиз — из TMDB (`/collection/{id}?language=ru-RU`).
+Сохраняются только имена кириллицей; нет перевода — не ошибка, поле остаётся пустым, а повторный
+поиск этого имени идёт не раньше чем через `--retry-days` (90). Рейтинги обеих стран приходят в
+том же ответе TMDB, что и состав (`enrich-movies --extended`), лишних запросов нет; у фильмов,
+обновлённых до выкладки, российский появится при очередном обновлении (раз в 30 дней). Первое
+заполнение — вручную, после `enrich-movies --extended`:
+```bash
+$DC exec scheduler flock -n /tmp/fill-russian-names.lock cinemate fill-russian-names --workers 8 --rps 30
+```
+Повторный запуск берёт только недостающее; `--only people|collections` и `--limit N` ограничивают
+прогон. В конце команда печатает покрытие: `coverage: people N/M, collections N/M`. По
+расписанию идёт пн–сб в той же строке, что `enrich-movies --extended`.
 
 **Рейтинги Кинопоиска.** Еженедельный прогон идёт в воскресенье сразу после IMDb, в той же
 строке `crontab`, а ежедневный запуск с `--resume-only` (пн–сб 06:00) доделывает прогон,
