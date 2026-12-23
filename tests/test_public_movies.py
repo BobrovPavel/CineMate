@@ -275,3 +275,42 @@ def test_failed_rebuild_keeps_snapshot_and_backs_off():
     cache.thread.join(5)
     assert cache.sitemap(3, 3) == first  # backed off: no second attempt
     assert calls == [3]
+
+
+def test_sitemap_pages_cover_set_over_50000(monkeypatch):
+    from cinemate.services.public_movies import SITEMAP_MAX
+
+    total = SITEMAP_MAX + 7
+    monkeypatch.setenv("PUBLIC_MOVIES_LIMIT", str(total + 100))
+    app = create_app("sqlite:///:memory:", warm_matrices=False)
+    with app.state.session_factory() as session:
+        session.bulk_insert_mappings(
+            Movie,
+            [
+                {
+                    "id": i,
+                    "tmdb_type": "movie",
+                    "tmdb_id": i,
+                    "title": f"M{i}",
+                    "poster_path": "/p.jpg",
+                    "overview": "text",
+                    "tmdb_popularity": float(total - i),
+                }
+                for i in range(1, total + 1)
+            ],
+        )
+        session.commit()
+    with TestClient(app) as client:
+        ids: list[int] = []
+        while True:
+            page = client.get(f"/api/public/sitemap/movies?limit={SITEMAP_MAX}&offset={len(ids)}")
+            assert page.status_code == 200
+            ids += [m["id"] for m in page.json()]
+            if len(page.json()) < SITEMAP_MAX:
+                break
+        assert ids == list(range(1, total + 1))  # every movie once, most popular first
+        assert client.get("/api/public/sitemap/movies?limit=50001").status_code == 422
+
+
+def test_default_limit_is_60000():
+    assert DEFAULT_LIMIT == 60000

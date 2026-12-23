@@ -21,7 +21,7 @@ from cinemate.db.models import Movie
 log = logging.getLogger(__name__)
 
 LIMIT_ENV = "PUBLIC_MOVIES_LIMIT"
-DEFAULT_LIMIT = 30000
+DEFAULT_LIMIT = 60000
 
 _tmdb_pop = func.coalesce(Movie.tmdb_popularity, 0.0)
 _likes = func.coalesce(Movie.popularity_score, 0.0)
@@ -31,7 +31,7 @@ ORDER = (_tmdb_pop.desc(), _likes.desc(), Movie.id.asc())
 
 
 def public_limit(environ: Mapping[str, str] | None = None) -> int:
-    """``PUBLIC_MOVIES_LIMIT`` (default 30000); ``0`` closes the set. Raises ``ValueError``
+    """``PUBLIC_MOVIES_LIMIT`` (default 60000); ``0`` closes the set. Raises ``ValueError``
     naming the variable for anything that is not a non-negative integer."""
     raw = (environ if environ is not None else os.environ).get(LIMIT_ENV, "").strip()
     if not raw:
@@ -107,7 +107,7 @@ def public_movies(session: Session, limit: int) -> list[Movie]:
 
 
 PUBLIC_SET_TTL_SECONDS = 3600
-SITEMAP_MAX = 50000
+SITEMAP_MAX = 50000  # the most entries one API response (and one sitemap file) carries
 
 
 @dataclass(frozen=True)
@@ -171,7 +171,7 @@ class PublicSetCache:
                 )
                 .where(_eligible())
                 .order_by(*ORDER)
-                .limit(min(limit, SITEMAP_MAX))
+                .limit(limit)
             ).all()
         return _Snapshot(
             threshold=_key(*last) if last else None,
@@ -223,9 +223,9 @@ class PublicSetCache:
             return True
         return _key(movie.tmdb_popularity, movie.popularity_score, movie.id) <= threshold
 
-    def sitemap(self, limit: int, set_limit: int) -> list[SitemapEntry]:
-        """The first ``limit`` entries of the public set of size ``set_limit``. Only the set
-        size (from the environment) keys the cache, never the request's ``limit``."""
+    def sitemap(self, limit: int, set_limit: int, offset: int = 0) -> list[SitemapEntry]:
+        """``limit`` entries of the public set of size ``set_limit``, starting at ``offset``.
+        Only the set size (from the environment) keys the cache, never the request's window."""
         if limit <= 0 or set_limit <= 0:
             return []
-        return list(self._snapshot(set_limit).sitemap[:limit])
+        return list(self._snapshot(set_limit).sitemap[offset : offset + limit])

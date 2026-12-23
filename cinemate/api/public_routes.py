@@ -236,14 +236,16 @@ def public_movie_names(
 def sitemap_movies(
     public_set: Annotated[PublicSetCache, Depends(get_public_set)],
     limit: Annotated[int, Query(ge=1, le=SITEMAP_MAX)] = SITEMAP_MAX,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[PublicSitemapItem]:
     """The public set (most popular first) for the sitemap: ids and titles to build addresses.
-    Served from the public-set cache (refreshed hourly)."""
+    At most ``SITEMAP_MAX`` per call; page with ``offset`` until a short page. Served from the
+    public-set cache (refreshed hourly)."""
     return [
         PublicSitemapItem(
             id=m.id, title=m.title, original_title=m.original_title, lastmod=m.lastmod
         )
-        for m in public_set.sitemap(limit, public_limit())
+        for m in public_set.sitemap(limit, public_limit(), offset)
     ]
 
 

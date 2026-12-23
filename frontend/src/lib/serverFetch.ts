@@ -30,11 +30,23 @@ export type SitemapMovie = {
   lastmod: string | null;
 };
 
-/** The public set of movies for the sitemap; an empty list on any failure. */
+/** One API response carries at most this many movies; the set is read in pages of this size. */
+export const SITEMAP_PAGE = 50_000;
+
+/** The public set of movies for the sitemap, read page by page; what was read on any failure. */
 export async function fetchSitemapMovies(): Promise<SitemapMovie[]> {
+  const movies: SitemapMovie[] = [];
   try {
-    const response = await fetch(`${apiBase()}/api/public/sitemap/movies`, { cache: "no-store" });
-    return response.ok ? ((await response.json()) as SitemapMovie[]) : [];
+    for (;;) {
+      const response = await fetch(
+        `${apiBase()}/api/public/sitemap/movies?limit=${SITEMAP_PAGE}&offset=${movies.length}`,
+        { cache: "no-store" },
+      );
+      if (!response.ok) return [];
+      const page = (await response.json()) as SitemapMovie[];
+      movies.push(...page);
+      if (page.length < SITEMAP_PAGE) return movies;
+    }
   } catch {
     return [];
   }
