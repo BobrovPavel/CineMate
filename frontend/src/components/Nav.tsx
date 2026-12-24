@@ -1,7 +1,7 @@
 "use client";
 
 import { Popcorn, Search, UserRound, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { usePathname } from "next/navigation";
 
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -38,7 +38,7 @@ export function Nav() {
     <>
       <header className="glass sticky top-0 z-20 border-b">
         <div className="mx-auto flex h-16 max-w-300 items-center justify-between gap-4 px-4 md:px-6 xl:px-8">
-          <Link
+          <AppLink
             href={toHref("/")}
             aria-label="CineMate"
             className="inline-flex min-h-11 items-center"
@@ -49,7 +49,7 @@ export function Nav() {
               </span>
             )}
             <Logo />
-          </Link>
+          </AppLink>
           {withLinks && (
             <nav aria-label={t("nav.label")} className="hidden flex-1 md:block">
               <ul className="flex gap-2">
@@ -57,7 +57,7 @@ export function Nav() {
                   const current = pathname.startsWith(href);
                   return (
                     <li key={href}>
-                      <Link
+                      <AppLink
                         href={toHref(href)}
                         aria-current={current ? "page" : undefined}
                         className={`inline-flex min-h-11 items-center rounded-full px-4 text-small font-medium transition-colors duration-150 hover:bg-hover ${
@@ -66,7 +66,7 @@ export function Nav() {
                       >
                         {t(label)}
                         {unsaved && href === "/profile" && <UnsavedDot />}
-                      </Link>
+                      </AppLink>
                     </li>
                   );
                 })}
@@ -91,7 +91,7 @@ export function Nav() {
               const current = pathname.startsWith(href);
               return (
                 <li key={href}>
-                  <Link
+                  <AppLink
                     href={toHref(href)}
                     aria-current={current ? "page" : undefined}
                     className={`flex h-full flex-col items-center justify-center gap-0.5 text-caption font-medium ${
@@ -107,7 +107,7 @@ export function Nav() {
                       {unsaved && href === "/profile" && <UnsavedDot corner />}
                     </span>
                     {t(label)}
-                  </Link>
+                  </AppLink>
                 </li>
               );
             })}

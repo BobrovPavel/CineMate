@@ -1,7 +1,7 @@
 "use client";
 
 import { Bookmark, Film, Heart, ThumbsDown } from "lucide-react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -263,12 +263,12 @@ function Profile() {
               icon={Film}
               title={t("profile.empty")}
               action={
-                <Link
+                <AppLink
                   href={toHref("/onboarding")}
                   className="press inline-flex h-11 items-center rounded-full bg-accent-strong px-5 text-on-accent"
                 >
                   {t("profile.rate")}
-                </Link>
+                </AppLink>
               }
             />
           ) : (
@@ -288,7 +288,7 @@ function Profile() {
                       const { primary } = displayTitle(item, lang);
                       return (
                         <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
-                          <Link
+                          <AppLink prefetchOnHover
                             href={toHref(`/movies/${item.movie_id}`)}
                             aria-label={t("profile.itemLabelWant", { title: primary })}
                             className="press group relative block w-full rounded-md text-left"
@@ -306,7 +306,7 @@ function Profile() {
                             >
                               <Bookmark size={16} fill="currentColor" />
                             </span>
-                          </Link>
+                          </AppLink>
                         </li>
                       );
                     })}
@@ -322,7 +322,7 @@ function Profile() {
                     const value = liked ? t("reaction.like") : t("reaction.dislike");
                     return (
                       <li key={item.movie_id} data-anchor-id={String(item.movie_id)} className="min-w-0">
-                        <Link
+                        <AppLink prefetchOnHover
                           href={toHref(`/movies/${item.movie_id}`)}
                           aria-label={t("profile.itemLabel", { title: primary, value })}
                           className="press group relative block w-full rounded-md text-left"
@@ -347,7 +347,7 @@ function Profile() {
                               <ThumbsDown size={16} fill="currentColor" />
                             )}
                           </span>
-                        </Link>
+                        </AppLink>
                       </li>
                     );
                   })}
@@ -366,12 +366,12 @@ function Profile() {
             <h2 className="text-title font-semibold text-ink">{t("import.profileTitle")}</h2>
             <p className="text-ink-2">{t("import.profileText")}</p>
             <div>
-              <Link
+              <AppLink
                 href={toHref("/import")}
                 className="press inline-flex h-11 items-center rounded-full bg-surface-3 px-5 text-ink"
               >
                 {t("import.profileAction")}
-              </Link>
+              </AppLink>
             </div>
           </section>
 

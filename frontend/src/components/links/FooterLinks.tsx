@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { CATALOG_ROOT } from "@/lib/catalog";
 import { translate } from "@/lib/i18n";
@@ -18,15 +18,15 @@ export async function FooterLinks({ lang }: { lang: Lang }) {
     <nav aria-label={t("links.catalog")} className="mx-auto mb-4 max-w-2xl">
       <ul className="flex flex-wrap gap-x-4 gap-y-2">
         <li>
-          <Link className="text-accent underline" href={localePath(lang, CATALOG_ROOT)}>
+          <AppLink className="text-accent underline" href={localePath(lang, CATALOG_ROOT)}>
             {t("catalog.nav")}
-          </Link>
+          </AppLink>
         </li>
         {links.map((link) => (
           <li key={link.path}>
-            <Link className="text-accent underline" href={localePath(lang, link.path)}>
+            <AppLink className="text-accent underline" href={localePath(lang, link.path)}>
               {link.label}
-            </Link>
+            </AppLink>
           </li>
         ))}
       </ul>

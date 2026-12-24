@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -52,12 +52,12 @@ export default function EmailLoginPage() {
         <>
           <h1 className="font-display text-h1 font-semibold text-ink">{t("login.unknownTitle")}</h1>
           <p className="text-ink-2">{t("login.unknownText")}</p>
-          <Link
+          <AppLink
             href={toHref("/")}
             className="press inline-flex h-11 w-fit items-center rounded-full bg-accent-strong px-5 text-on-accent"
           >
             {t("login.home")}
-          </Link>
+          </AppLink>
         </>
       )}
     </main>

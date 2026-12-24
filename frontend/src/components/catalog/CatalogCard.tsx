@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { CatalogReactions } from "@/components/catalog/CatalogReactions";
 import type { CatalogItem } from "@/lib/catalog";
@@ -37,7 +37,7 @@ export function CatalogCard({
   ];
   return (
     <li className="flex flex-col gap-2">
-      <Link href={href} className="flex flex-col gap-2">
+      <AppLink prefetchOnHover href={href} className="flex flex-col gap-2">
         {item.poster_path && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -53,7 +53,7 @@ export function CatalogCard({
           {item.title}
           {item.year ? ` (${item.year})` : ""}
         </span>
-      </Link>
+      </AppLink>
       {chips.length > 0 && <p className="text-caption text-ink-2">{chips.join(" · ")}</p>}
       <CatalogReactions movieId={item.id} onSaved={onSaved} />
     </li>

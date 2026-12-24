@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, Bookmark, Film } from "lucide-react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -179,12 +179,12 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
             icon={Film}
             title={t("movie.notFound")}
             action={
-              <Link
+              <AppLink
                 href={toHref("/recommendations")}
                 className="press inline-flex h-11 items-center rounded-full bg-accent-strong px-5 text-on-accent"
               >
                 {t("movie.toFeed")}
-              </Link>
+              </AppLink>
             }
           />
         ) : (

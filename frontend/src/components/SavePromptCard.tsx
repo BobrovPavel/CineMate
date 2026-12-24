@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { Button } from "@/components/ui/Button";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
@@ -41,13 +41,13 @@ export function SavePromptCard({
       <p className="text-body font-medium text-ink">{text}</p>
       <p className="mt-1 text-small text-ink-2">{t("savePrompt.hint")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Link
+        <AppLink
           href={toHref("/profile#save")}
           onClick={onSave}
           className="press inline-flex h-9 items-center justify-center rounded-full bg-accent-strong px-4 text-small font-medium text-on-accent"
         >
           {t("savePrompt.action")}
-        </Link>
+        </AppLink>
         <Button variant="ghost" size="sm" onClick={onLater}>
           {t("savePrompt.later")}
         </Button>

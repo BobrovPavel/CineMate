@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { CollectionLinks } from "@/components/links/CollectionLinks";
 import { Poster } from "@/components/ui/Poster";
@@ -59,7 +59,7 @@ export function HomeLanding({
           <ul className="grid grid-cols-3 gap-3 md:grid-cols-6">
             {picks.map((poster) => (
               <li key={poster.movie_id}>
-                <Link
+                <AppLink prefetchOnHover
                   href={localePath(lang, `/movies/${poster.movie_id}`)}
                   aria-label={t("home.picks.open")}
                   className="block"
@@ -71,7 +71,7 @@ export function HomeLanding({
                     decorative
                     loading="lazy"
                   />
-                </Link>
+                </AppLink>
               </li>
             ))}
           </ul>
@@ -104,12 +104,12 @@ export function HomeLanding({
         <h2 id="home-cta" className={H2}>
           {t("home.cta.title")}
         </h2>
-        <Link
+        <AppLink
           href={localePath(lang, "/onboarding")}
           className="press relative inline-flex h-13 shrink-0 items-center justify-center rounded-full bg-accent-strong px-6 font-medium whitespace-nowrap text-on-accent"
         >
           {t("home.start")}
-        </Link>
+        </AppLink>
       </section>
     </div>
   );

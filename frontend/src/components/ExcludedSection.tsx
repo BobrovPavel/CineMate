@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ChevronDown, Heart, ThumbsDown } from "lucide-react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -102,17 +102,17 @@ export function ExcludedSection({ list }: { list: ExcludedList }) {
           const { primary } = displayTitle(m, locale);
           return (
             <li key={m.movie_id} className="flex min-w-0 flex-wrap items-center gap-3">
-              <Link
+              <AppLink prefetchOnHover
                 href={toHref(`/movies/${m.movie_id}`)}
                 aria-label={t("excluded.itemLabel", { title: primary })}
                 className="block w-10 shrink-0"
               >
                 <Poster path={m.poster_path} title={primary} decorative width={40} />
-              </Link>
+              </AppLink>
               <div className="flex min-w-0 flex-1 flex-col">
-                <Link href={toHref(`/movies/${m.movie_id}`)} className="font-semibold break-words text-ink">
+                <AppLink prefetchOnHover href={toHref(`/movies/${m.movie_id}`)} className="font-semibold break-words text-ink">
                   {primary}
-                </Link>
+                </AppLink>
                 {m.year && <span className="text-small text-ink-2">{m.year}</span>}
               </div>
               <div className="flex shrink-0 items-center gap-2">

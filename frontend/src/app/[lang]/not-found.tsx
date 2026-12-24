@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { useHref, useT } from "@/lib/LocaleProvider";
 
@@ -12,9 +12,9 @@ export default function NotFound() {
   return (
     <main className="mx-auto max-w-2xl px-4 py-16 text-center">
       <h1 className="font-display text-h1 font-semibold text-ink">{t("notFound.title")}</h1>
-      <Link className="mt-6 inline-block text-accent underline" href={toHref("/")}>
+      <AppLink className="mt-6 inline-block text-accent underline" href={toHref("/")}>
         {t("notFound.home")}
-      </Link>
+      </AppLink>
     </main>
   );
 }

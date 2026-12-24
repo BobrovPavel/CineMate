@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import { ChevronDown, CircleCheck, EyeOff, Heart } from "lucide-react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import {
   fetchCategoryMovies,
@@ -338,7 +338,7 @@ function MovieList({
         const { primary } = displayTitle(m, locale);
         return (
           <li key={m.movie_id} className="flex min-w-0 items-center gap-3">
-            <Link
+            <AppLink prefetchOnHover
               href={toHref(`/movies/${m.movie_id}`)}
               tabIndex={-1}
               aria-hidden="true"
@@ -350,14 +350,14 @@ function MovieList({
                 decorative
                 width={40}
               />
-            </Link>
+            </AppLink>
             <div className="flex min-w-0 flex-1 flex-col">
-              <Link
+              <AppLink prefetchOnHover
                 href={toHref(`/movies/${m.movie_id}`)}
                 className="font-semibold break-words text-ink"
               >
                 {primary}
-              </Link>
+              </AppLink>
               <span className="text-small text-ink-2">
                 {m.year ? `${m.year} · ` : ""}
                 <span className="text-rose">{t("reaction.dislike")}</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Bookmark, Heart, ThumbsDown } from "lucide-react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/AppLink";
 
 import { IconButton } from "@/components/ui/IconButton";
 import { Poster } from "@/components/ui/Poster";
@@ -64,7 +64,8 @@ export function MovieRow({
         className,
       )}
     >
-      <Link
+      <AppLink
+        prefetchOnHover
         href={href}
         onClick={onOpen}
         tabIndex={-1}
@@ -72,12 +73,12 @@ export function MovieRow({
         className="block w-12 shrink-0"
       >
         <Poster path={posterPath} title={title} kind={kind} decorative width={48} />
-      </Link>
+      </AppLink>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <h2 className="line-clamp-2 text-body font-semibold break-words text-ink">
-          <Link href={href} onClick={onOpen} title={title}>
+          <AppLink prefetchOnHover href={href} onClick={onOpen} title={title}>
             {title}
-          </Link>
+          </AppLink>
         </h2>
         {secondaryTitle && (
           <p className="truncate text-small text-ink-2" title={secondaryTitle}>
