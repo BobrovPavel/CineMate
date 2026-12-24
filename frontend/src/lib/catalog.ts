@@ -237,6 +237,16 @@ export function filterUrl(
   });
 }
 
+/** Like `filterUrl`, for a choice made in the filters: a cleared selection must still open the
+ *  list, not the collections page that a bare `/movies` is, so the sort is written out. */
+export function listUrl(
+  full: Selection & { decade?: number; sort?: Sort },
+  facets: CatalogFacets,
+): string {
+  const url = filterUrl(full, facets);
+  return url === sectionRoot(facets.type) ? withQuery(url, { sort: full.sort ?? DEFAULT_SORT }) : url;
+}
+
 // ---------- indexing ----------
 
 /** Whether a selection of the address scheme has a page of its own worth indexing: the

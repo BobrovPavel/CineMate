@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 
 import {
-  filterUrl,
+  listUrl,
   SORTS,
   type CatalogFacets,
   type Selection,
@@ -47,7 +47,7 @@ export function CatalogFilters({
     // A year and a decade together make no sense: the last choice wins.
     if ("year" in change && change.year !== undefined) delete next.decade;
     if ("decade" in change && change.decade !== undefined) delete next.year;
-    router.push(localePath(lang, filterUrl(next, facets)));
+    router.push(localePath(lang, listUrl(next, facets)));
   }
 
   const num = (value: string) => (value === "" ? undefined : Number(value));
