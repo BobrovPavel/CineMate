@@ -356,7 +356,8 @@ class ImportJobOut(BaseModel):
 
 class PublicPerson(BaseModel):
     id: int
-    name: str
+    name: str  # English: the address slug of the person page is built from it
+    profile_path: str | None = None
 
 
 class PublicCinemate(BaseModel):

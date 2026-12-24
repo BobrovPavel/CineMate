@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, Bookmark, Film } from "lucide-react";
+import { PersonAvatar, PersonLink, PersonLinks } from "@/components/people/PersonLink";
 import { AppLink } from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -17,7 +18,7 @@ import { RatingBadge } from "@/components/ui/RatingBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ToastProvider } from "@/components/ui/Toast";
-import { ApiError, fetchMovie, TMDB_PROFILE_BASE, type MovieDetail } from "@/lib/api";
+import { ApiError, fetchMovie, type MovieDetail } from "@/lib/api";
 import { allExplanations, ratingSource } from "@/lib/feedCard";
 import { sendMovieRequest } from "@/lib/sendRequest";
 import { useDeferredAction } from "@/lib/useDeferredAction";
@@ -26,7 +27,6 @@ import { backTarget, factRows, pillLabels } from "@/lib/movie";
 import {
   feedItemFor,
   canWant,
-  initials,
   isWanted,
   movieMeta,
   planMovieAction,
@@ -353,26 +353,12 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
                 <ul className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
                   {cast.map((p) => (
                     <li key={p.id} className="w-20 shrink-0 text-center">
-                      <div className="mx-auto size-16 overflow-hidden rounded-full bg-surface-3">
-                        {p.profile_path ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={`${TMDB_PROFILE_BASE}${p.profile_path}`}
-                            alt={t("movie.photoAlt", { name: p.name })}
-                            loading="lazy"
-                            decoding="async"
-                            className="size-full object-cover"
-                          />
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className="flex size-full items-center justify-center text-small font-semibold text-ink-2"
-                          >
-                            {initials(p.name)}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-small font-medium break-words text-ink">{p.name}</p>
+                      <PersonAvatar person={p} />
+                      <PersonLink
+                        person={p}
+                        lang={lang}
+                        className="mt-1 block text-small font-medium break-words text-ink"
+                      />
                       {p.character && (
                         <p className="text-caption break-words text-ink-2">{p.character}</p>
                       )}
@@ -389,7 +375,9 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
                   {facts.map((f) => (
                     <div key={f.key} className="min-w-0">
                       <dt className="text-ink-2">{t(f.key)}</dt>
-                      <dd className="break-words text-ink">{f.value}</dd>
+                      <dd className="break-words text-ink">
+                        {f.people ? <PersonLinks people={f.people} lang={lang} /> : f.value}
+                      </dd>
                     </div>
                   ))}
                 </dl>

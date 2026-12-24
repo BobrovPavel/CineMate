@@ -3,7 +3,13 @@ import { LANGUAGES } from "./locale";
 import { moviePath } from "./movieSlug";
 import { catalogSitemapPaths } from "./catalog";
 import { similarPath } from "./similarPage";
-import { fetchSitemapFacets, fetchSitemapMovies, fetchSitemapSimilar } from "./serverFetch";
+import { personPath } from "./publicPerson";
+import {
+  fetchSitemapFacets,
+  fetchSitemapMovies,
+  fetchSitemapPeople,
+  fetchSitemapSimilar,
+} from "./serverFetch";
 
 /** The protocol allows 50 000 addresses in one file. */
 export const MAX_URLS_PER_SITEMAP = 50_000;
@@ -36,6 +42,10 @@ const similarSource: SitemapSource = async () =>
     ...(m.lastmod ? { lastmod: new Date(m.lastmod) } : {}),
   }));
 
+/** People with an open page: the API lists only those the page itself marks as indexable. */
+const peopleSource: SitemapSource = async () =>
+  (await fetchSitemapPeople()).map((p) => ({ path: personPath(p.id, p.name) }));
+
 /** The indexable catalogue pages (the same rule as the pages' own `index`, see `catalog.ts`). */
 const catalogSource: SitemapSource = async () => {
   const facets = await fetchSitemapFacets();
@@ -46,7 +56,13 @@ const catalogSource: SitemapSource = async () => {
  * Where the addresses come from. Movie and catalogue pages add their own source:
  * `sitemapSources.push(async () => [...])` (a function returning `{ path, lastmod }` entries).
  */
-export const sitemapSources: SitemapSource[] = [homeSource, movieSource, similarSource, catalogSource];
+export const sitemapSources: SitemapSource[] = [
+  homeSource,
+  movieSource,
+  similarSource,
+  catalogSource,
+  peopleSource,
+];
 
 export async function collectEntries(
   sources: readonly SitemapSource[] = sitemapSources,
