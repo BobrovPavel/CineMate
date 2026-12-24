@@ -22,8 +22,11 @@ from cinemate.api.schemas import (
     CatalogFacetsOut,
     CatalogGenreOut,
     CatalogItemOut,
+    CatalogKeywordOut,
     CatalogPageOut,
     PublicCinemate,
+    PublicKeyword,
+    PublicKeywordSitemapItem,
     PublicMovieOut,
     PublicNamesOut,
     PublicPerson,
@@ -46,6 +49,9 @@ from cinemate.services.browse import (
     CatalogFilter,
     CatalogRow,
     facets,
+    indexable_keywords,
+    keyword_info,
+    movie_keywords,
     query_catalog,
     valid_country,
 )
@@ -118,6 +124,9 @@ def public_movie(
         if movie.collection_id is not None and limit > 0
         else None
     )
+    keywords = (
+        movie_keywords(catalog.get(limit), movie.id) if language == "en" and limit > 0 else []
+    )
     return PublicMovieOut(
         id=movie.id,
         public=is_public(session, movie, limit, public_set),
@@ -152,6 +161,7 @@ def public_movie(
         similar_page=has_similar_page(session, store, cache, movie, public_set),
         certification=certification_for(movie, language),
         franchise=franchise_out(franchise, movie.id, language),
+        keywords=[PublicKeyword(id=k, name=name) for k, name in keywords],
         similar_liked_by=similar.liked_by,
         similar=[
             SimilarMovieOut(
@@ -343,18 +353,36 @@ def public_catalog(
     decade: Annotated[int | None, Query(ge=1850, le=2200)] = None,
     country: Annotated[str | None, Query(max_length=2)] = None,
     type: Annotated[Literal["movie", "tv"] | None, Query()] = None,
+    keyword: Annotated[int | None, Query(ge=1)] = None,
     sort: Literal["liked", "popular", "new", "imdb"] = "liked",
     page: Annotated[int, Query(ge=1, le=10000)] = 1,
 ) -> CatalogPageOut:
     """A page of a selection of the public set, sorted for the language version ``lang``.
-    ``404`` for a page past the end (page 1 of an empty selection is returned)."""
+    ``404`` for a page past the end (page 1 of an empty selection is returned) and for a
+    ``keyword`` that is unknown, excluded, without public movies or asked for in ``ru``
+    (keywords exist in English only)."""
     if country is not None:
         country = country.upper()
         if not valid_country(country):
             raise HTTPException(status_code=422, detail="country must be an ISO 3166-1 code")
     language = lang or language_from_request(request)
     pool = pool_for_language(language)
-    flt = CatalogFilter(genre_id=genre, year=year, decade=decade, country=country, type=type)
+    keyword_out = None
+    if keyword is not None:
+        limit = public_limit()
+        info = (
+            keyword_info(session, catalog.get(limit), keyword)
+            if language == "en" and limit > 0
+            else None
+        )
+        if info is None:
+            raise HTTPException(status_code=404, detail="keyword not found")
+        keyword_out = CatalogKeywordOut(
+            id=info.id, name=info.name, count=info.count, indexable=info.indexable
+        )
+    flt = CatalogFilter(
+        genre_id=genre, year=year, decade=decade, country=country, type=type, keyword_id=keyword
+    )
     result = query_catalog(session, flt, pool=pool, sort=sort, page=page, cache=catalog)
     pages = max(math.ceil(result.total / PAGE_SIZE), 1)
     if page > pages:
@@ -379,6 +407,7 @@ def public_catalog(
         items=_catalog_items(session, result.rows, language),
         highlights=_catalog_items(session, liked or top.rows, language),
         highlights_by=by,  # type: ignore[arg-type]
+        keyword=keyword_out,
     )
 
 
@@ -409,6 +438,21 @@ def public_catalog_facets(
     )
     request.app.state.catalog_facets = (limit, now, out)
     return out
+
+
+@router.get("/sitemap/keywords", response_model=list[PublicKeywordSitemapItem])
+def sitemap_keywords(
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
+) -> list[PublicKeywordSitemapItem]:
+    """Keywords with an open page (at least ``MIN_INDEXABLE_MOVIES`` public movies, most movies
+    first) for the sitemap of the English version, from the catalogue snapshot."""
+    limit = public_limit()
+    if limit <= 0:
+        return []
+    return [
+        PublicKeywordSitemapItem(id=k, name=name)
+        for k, name, _ in indexable_keywords(catalog.get(limit))
+    ]
 
 
 def _person_movie(item: PersonMovie, language: str) -> PublicPersonMovie:

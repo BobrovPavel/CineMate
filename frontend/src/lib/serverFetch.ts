@@ -83,3 +83,15 @@ export async function fetchSitemapPeople(): Promise<SitemapPerson[]> {
     return [];
   }
 }
+
+export type SitemapKeyword = { id: number; name: string };
+
+/** Keywords with an open page (the API applies the threshold) for the sitemap; empty on failure. */
+export async function fetchSitemapKeywords(): Promise<SitemapKeyword[]> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/sitemap/keywords`, { cache: "no-store" });
+    return response.ok ? ((await response.json()) as SitemapKeyword[]) : [];
+  } catch {
+    return [];
+  }
+}

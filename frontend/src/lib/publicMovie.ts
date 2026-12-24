@@ -56,6 +56,8 @@ export type PublicMovie = {
   /** Age rating of the page country (RU for `ru`, else US). */
   certification?: string | null;
   franchise?: Franchise | null;
+  /** Up to 8 keywords with an open page (English version only). */
+  keywords?: { id: number; name: string }[];
 };
 
 /** Our own rating enters the markup only with this many ratings in the pool. */

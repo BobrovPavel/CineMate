@@ -40,6 +40,8 @@ export type CatalogPageData = {
   items: CatalogItem[];
   highlights: CatalogItem[];
   highlights_by: "cinemate" | "popularity";
+  /** Set when the selection is by a TMDB keyword. */
+  keyword?: { id: number; name: string; count: number; indexable: boolean } | null;
 };
 
 export const SORTS = ["liked", "popular", "new", "imdb"] as const;

@@ -389,6 +389,11 @@ class PublicCinemate(BaseModel):
     ratings_count: int
 
 
+class PublicKeyword(BaseModel):
+    id: int
+    name: str  # English: the address slug of the keyword page is built from it
+
+
 class PublicMovieOut(BaseModel):
     """A movie for the open page: no personal fields (no reaction, no marks, no session)."""
 
@@ -420,6 +425,7 @@ class PublicMovieOut(BaseModel):
     similar_page: bool = False  # the movie has a «Movies like X» page
     certification: str | None = None  # age rating of the page country (RU for ru, else US)
     franchise: FranchiseOut | None = None  # None: no collection or under two public films
+    keywords: list[PublicKeyword] = []  # up to 8 indexable keywords, English version only
 
 
 class PublicSimilarItem(BaseModel):
@@ -506,6 +512,20 @@ class CatalogItemOut(BaseModel):
     cinemate: PublicCinemate | None
 
 
+class CatalogKeywordOut(BaseModel):
+    """The TMDB keyword a selection is made by (English only); ``indexable`` from 20 movies."""
+
+    id: int
+    name: str
+    count: int
+    indexable: bool
+
+
+class PublicKeywordSitemapItem(BaseModel):
+    id: int
+    name: str
+
+
 class CatalogPageOut(BaseModel):
     """One page of a selection. ``highlights`` are the movies CineMate viewers liked most (up to
     three; ``highlights_by`` is ``cinemate``, or ``popularity`` when too few ratings exist)."""
@@ -520,6 +540,7 @@ class CatalogPageOut(BaseModel):
     items: list[CatalogItemOut]
     highlights: list[CatalogItemOut]
     highlights_by: Literal["cinemate", "popularity"]
+    keyword: CatalogKeywordOut | None = None  # set when the selection is by a keyword
 
 
 class CatalogGenreOut(BaseModel):

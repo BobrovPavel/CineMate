@@ -13,14 +13,23 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from functools import cached_property
 
 from sqlalchemy import Select, case, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from cinemate.db.models import ExternalRating, Genre, Movie, MovieGenre, Rating, User
+from cinemate.db.models import (
+    ExternalRating,
+    Genre,
+    Keyword,
+    Movie,
+    MovieGenre,
+    MovieKeyword,
+    Rating,
+    User,
+)
 from cinemate.services.public_movies import ORDER as POPULARITY_ORDER
 from cinemate.services.public_movies import _eligible, public_limit
 from cinemate.services.ratings import CINEMATE_MIN_RATINGS
@@ -42,6 +51,12 @@ WILSON_Z = 1.96
 SORTS = ("liked", "popular", "new", "imdb")
 TYPES = ("movie", "tv")
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
+#: Most keywords linked from one movie page.
+MAX_PAGE_KEYWORDS = 8
+#: TMDB service keywords that tell a viewer nothing (lower case); they get no page and no link.
+EXCLUDED_KEYWORDS = frozenset(
+    {"aftercreditsstinger", "duringcreditsstinger", "midcreditsstinger", "post-credits scene"}
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +66,7 @@ class CatalogFilter:
     decade: int | None = None  # first year of the decade: 2010 = 2010-2019
     country: str | None = None  # ISO 3166-1 alpha-2, upper case
     type: str | None = None  # "movie" or "tv"
+    keyword_id: int | None = None  # TMDB keyword id
 
 
 @dataclass(frozen=True)
@@ -104,6 +120,7 @@ class _Entry:
     imdb: float | None  # IMDb rating with at least ``IMDB_MIN_VOTES`` votes
     imdb_votes: int = 0
     release_date: date | None = None
+    keywords: frozenset[int] = frozenset()  # TMDB keyword ids without the excluded ones
 
 
 @dataclass(frozen=True)
@@ -113,6 +130,8 @@ class CatalogSnapshot:
     entries: tuple[_Entry, ...]  # position = popularity rank
     likes: dict[str, dict[int, tuple[int, int]]]  # pool -> movie id -> (likes, ratings)
     at: float = 0.0
+    keyword_counts: dict[int, int] = field(default_factory=dict)  # keyword id -> public movies
+    keyword_names: dict[int, str] = field(default_factory=dict)  # only the indexable keywords
 
     @cached_property
     def rank(self) -> dict[int, int]:
@@ -145,6 +164,27 @@ def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogS
         )
     ):
         genres.setdefault(movie_id, set()).add(genre_id)
+    excluded = set(
+        session.scalars(select(Keyword.id).where(func.lower(Keyword.name).in_(EXCLUDED_KEYWORDS)))
+    )
+    keywords: dict[int, set[int]] = {}
+    keyword_counts: Counter[int] = Counter()
+    for movie_id, keyword_id in session.execute(
+        select(MovieKeyword.movie_id, MovieKeyword.keyword_id).where(
+            MovieKeyword.movie_id.in_(select(ids.c.id))
+        )
+    ):
+        if keyword_id not in excluded:
+            keywords.setdefault(movie_id, set()).add(keyword_id)
+            keyword_counts[keyword_id] += 1
+    indexable = [k for k, n in keyword_counts.items() if n >= MIN_INDEXABLE_MOVIES]
+    keyword_names = (
+        dict(
+            session.execute(select(Keyword.id, Keyword.name).where(Keyword.id.in_(indexable))).all()
+        )
+        if indexable
+        else {}
+    )
     imdb = {
         movie_id: (value, int(votes or 0))
         for movie_id, value, votes in session.execute(
@@ -179,10 +219,17 @@ def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogS
             imdb=imdb[movie_id][0] if movie_id in imdb else None,
             imdb_votes=imdb[movie_id][1] if movie_id in imdb else 0,
             release_date=release_date,
+            keywords=frozenset(keywords.get(movie_id, ())),
         )
         for movie_id, year, countries, tmdb_type, release_date in rows
     )
-    return CatalogSnapshot(entries, likes, clock)
+    return CatalogSnapshot(
+        entries,
+        likes,
+        clock,
+        dict(keyword_counts),
+        {k: name for k, name in keyword_names.items() if name},
+    )
 
 
 class CatalogCache:
@@ -276,6 +323,8 @@ def _matches(entry: _Entry, flt: CatalogFilter) -> bool:
         return False
     if flt.country is not None and flt.country not in entry.countries:
         return False
+    if flt.keyword_id is not None and flt.keyword_id not in entry.keywords:
+        return False
     return flt.type is None or entry.type == flt.type
 
 
@@ -361,6 +410,56 @@ def query_catalog(
 
 
 @dataclass(frozen=True)
+class KeywordInfo:
+    id: int
+    name: str
+    count: int  # public movies with the keyword
+    indexable: bool
+
+
+def keyword_info(session: Session, snap: CatalogSnapshot, keyword_id: int) -> KeywordInfo | None:
+    """The keyword with its number of public movies; ``None`` when it is unknown, excluded or
+    has no public movie (no page for it)."""
+    count = snap.keyword_counts.get(keyword_id, 0)
+    if count == 0:
+        return None
+    name = snap.keyword_names.get(keyword_id)
+    if name is None:
+        name = session.scalar(select(Keyword.name).where(Keyword.id == keyword_id))
+    if not name:
+        return None
+    return KeywordInfo(keyword_id, name, count, count >= MIN_INDEXABLE_MOVIES)
+
+
+def indexable_keywords(snap: CatalogSnapshot) -> list[tuple[int, str, int]]:
+    """``(id, name, count)`` of the keywords with a page worth indexing, most movies first."""
+    return sorted(
+        (
+            (k, name, snap.keyword_counts[k])
+            for k, name in snap.keyword_names.items()
+            if snap.keyword_counts.get(k, 0) >= MIN_INDEXABLE_MOVIES
+        ),
+        key=lambda item: (-item[2], item[1], item[0]),
+    )
+
+
+def movie_keywords(
+    snap: CatalogSnapshot, movie_id: int, limit: int = MAX_PAGE_KEYWORDS
+) -> list[tuple[int, str]]:
+    """Up to ``limit`` indexable keywords of a public movie (the most common first)."""
+    at = snap.rank.get(movie_id)
+    if at is None:
+        return []
+    found = [
+        (k, snap.keyword_names[k], snap.keyword_counts[k])
+        for k in snap.entries[at].keywords
+        if k in snap.keyword_names and snap.keyword_counts.get(k, 0) >= MIN_INDEXABLE_MOVIES
+    ]
+    found.sort(key=lambda item: (-item[2], item[1], item[0]))
+    return [(k, name) for k, name, _ in found[:limit]]
+
+
+@dataclass(frozen=True)
 class Facets:
     """Counts of the public set by genre, year and country, and the pairs worth a page."""
 
@@ -417,8 +516,14 @@ __all__ = [
     "CatalogFilter",
     "CatalogPage",
     "CatalogRow",
+    "EXCLUDED_KEYWORDS",
     "Facets",
+    "KeywordInfo",
+    "MAX_PAGE_KEYWORDS",
     "facets",
+    "indexable_keywords",
+    "keyword_info",
+    "movie_keywords",
     "query_catalog",
     "valid_country",
 ]

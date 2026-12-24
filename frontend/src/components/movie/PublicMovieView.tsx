@@ -7,6 +7,7 @@ import { FranchiseBlock } from "@/components/movie/FranchiseBlock";
 import { GuestActions } from "@/components/movie/GuestActions";
 import type { CatalogFacets } from "@/lib/catalog";
 import { translate } from "@/lib/i18n";
+import { movieKeywordLinks } from "@/lib/keywords";
 import { movieBreadcrumbs, movieCollections } from "@/lib/internalLinks";
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
@@ -56,6 +57,7 @@ export function PublicMovieView({
 
   const crumbs = movieBreadcrumbs(movie, facets, lang);
   const collections = facets ? movieCollections(movie, facets, lang) : [];
+  const keywordLinks = movieKeywordLinks(movie.keywords, lang);
   return (
     <main className="mx-auto w-full max-w-300 px-4 py-6 pb-24 md:px-6 md:py-8 xl:px-8">
       {[jsonLd, breadcrumbLd].map(
@@ -176,6 +178,24 @@ export function PublicMovieView({
           )}
 
           <FranchiseBlock franchise={movie.franchise} lang={lang} />
+
+          {keywordLinks.length > 0 && (
+            <section aria-label={t("movie.keywords")}>
+              <h2 className="mb-2 text-h2 font-semibold">{t("movie.keywords")}</h2>
+              <ul className="flex flex-wrap gap-2">
+                {keywordLinks.map((k) => (
+                  <li key={k.id}>
+                    <AppLink
+                      href={k.href}
+                      className="inline-block rounded-full bg-surface-2 px-3 py-1 text-small text-ink"
+                    >
+                      {k.name}
+                    </AppLink>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <CollectionLinks title={t("links.movieCollections")} links={collections} lang={lang} />
 
