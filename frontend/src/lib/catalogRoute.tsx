@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 
+import { CatalogOverviewView } from "@/components/catalog/CatalogOverviewView";
 import { CatalogView } from "@/components/catalog/CatalogView";
 import { siteUrl } from "./brand";
 import {
@@ -10,17 +11,26 @@ import {
   otherType,
   parseCatalogQuery,
   resolveCatalogSegments,
+  sectionRoot,
   switchUrl,
   type CatalogFacets,
   type CatalogPageData,
   type MovieType,
   type Selection,
 } from "./catalog";
+import { isOverviewRequest, overviewTexts, type CatalogOverview } from "./catalogOverview";
 import { catalogMetadata, readCatalogRequest, type CatalogRequest } from "./catalogPage";
 import { translate } from "./i18n";
 import { localePath } from "./langPath";
 import { isLang, type Lang } from "./locale";
-import { fetchCatalogFacets, fetchCatalogPage } from "./serverApi";
+import {
+  fetchCatalogFacets,
+  fetchCatalogOverview,
+  fetchCatalogPage,
+  fetchShowcaseOnServer,
+} from "./serverApi";
+import type { Showcase } from "./showcase";
+import { buildAlternates } from "./siteMetadata";
 
 export type CatalogRouteProps = {
   params: Promise<{ lang: string; segments?: string[] }>;
@@ -31,6 +41,14 @@ type Loaded =
   | { lang: Lang; state: "missing" }
   | { lang: Lang; state: "error" }
   | { lang: Lang; state: "redirect"; to: string }
+  | {
+      lang: Lang;
+      state: "overview";
+      facets: CatalogFacets;
+      /** `null` when it failed to load: the page works without shelves and posters. */
+      overview: CatalogOverview | null;
+      showcase: Showcase | null;
+    }
   | {
       lang: Lang;
       state: "ok";
@@ -99,6 +117,13 @@ async function load(props: CatalogRouteProps, type: MovieType): Promise<Loaded> 
       ? redirectTo(lang, elsewhere, params, other!)
       : { lang, state: "missing" };
   }
+  if (isOverviewRequest(segments, params)) {
+    const [overview, showcase] = await Promise.all([
+      fetchCatalogOverview(type, lang),
+      fetchShowcaseOnServer(lang),
+    ]);
+    return { lang, state: "overview", facets, overview, showcase };
+  }
   const request = readCatalogRequest(segments, params, facets, lang);
   if (!request) return { lang, state: "missing" };
   const result = await fetchCatalogPage(request.apiQuery, lang);
@@ -107,10 +132,30 @@ async function load(props: CatalogRouteProps, type: MovieType): Promise<Loaded> 
   return { lang, state: "ok", request, data: result.data, other };
 }
 
+/** Head of the collections page: its own title and description, the canonical address and both
+ *  language versions. */
+export function overviewMetadata(type: MovieType, lang: Lang): Metadata {
+  const { title, description } = overviewTexts(type, lang);
+  return {
+    title,
+    description,
+    alternates: buildAlternates(lang, sectionRoot(type)),
+    openGraph: {
+      type: "website",
+      title,
+      description,
+      url: localePath(lang, sectionRoot(type)),
+      locale: lang === "ru" ? "ru_RU" : "en_US",
+    },
+    twitter: { card: "summary", title, description },
+  };
+}
+
 export function catalogGenerateMetadata(type: MovieType) {
   return async (props: CatalogRouteProps): Promise<Metadata> => {
     const loaded = await load(props, type);
     if (loaded.state === "redirect") permanentRedirect(loaded.to);
+    if (loaded.state === "overview") return overviewMetadata(type, loaded.lang);
     if (loaded.state === "ok") return catalogMetadata(loaded.request, loaded.data, loaded.lang);
     return {
       title: translate(loaded.lang)(type === "tv" ? "catalog.nav.series" : "catalog.nav"),
@@ -129,6 +174,18 @@ export async function CatalogRoute(props: CatalogRouteProps, type: MovieType) {
       <main className="mx-auto w-full max-w-300 px-4 py-10">
         <p className="text-body text-ink-2">{translate(loaded.lang)("catalog.loadError")}</p>
       </main>
+    );
+  }
+  if (loaded.state === "overview") {
+    return (
+      <CatalogOverviewView
+        type={type}
+        facets={loaded.facets}
+        overview={loaded.overview}
+        showcase={loaded.showcase}
+        lang={loaded.lang}
+        origin={siteUrl().origin}
+      />
     );
   }
   return (

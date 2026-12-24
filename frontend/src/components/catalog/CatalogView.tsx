@@ -13,6 +13,7 @@ import {
   filterUrl,
   genreSlug,
   itemListJsonLd,
+  sectionRoot,
   type CatalogFacets,
   type CatalogPageData,
   type Sort,
@@ -23,52 +24,7 @@ import { relatedCollections } from "@/lib/internalLinks";
 import { translate } from "@/lib/i18n";
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
-import { countryNames } from "@/lib/movie";
 import { jsonLdScript } from "@/lib/publicMovie";
-
-const BROWSE_COUNTRIES = 30;
-
-function Browse({ facets, lang }: { facets: CatalogFacets; lang: Lang }) {
-  const t = translate(lang);
-  const min = facets.min_indexable;
-  const link = (key: string, label: string, path: string) => (
-    <li key={key}>
-      <AppLink href={localePath(lang, path)} className="text-small text-ink underline">
-        {label}
-      </AppLink>
-    </li>
-  );
-  const genres = facets.genres.filter((g) => g.count >= min);
-  const years = facets.years.filter(([, n]) => n >= min);
-  const countries = facets.countries.filter(([, n]) => n >= min).slice(0, BROWSE_COUNTRIES);
-  const group = (title: string, items: React.ReactNode[]) =>
-    items.length > 0 && (
-      <section className="flex flex-col gap-2">
-        <h2 className="text-h2 font-semibold">{title}</h2>
-        <ul className="flex flex-wrap gap-x-4 gap-y-2">{items}</ul>
-      </section>
-    );
-  return (
-    <nav aria-label={t("catalog.browse")} className="flex flex-col gap-6">
-      {group(
-        t("catalog.browse.genres"),
-        genres.map((g) =>
-          link(`g${g.id}`, lang === "ru" ? g.name_ru : g.name_en, catalogPath({ genre: g.id }, facets)),
-        ),
-      )}
-      {group(
-        t("catalog.browse.years"),
-        years.map(([y]) => link(`y${y}`, String(y), catalogPath({ year: y }, facets))),
-      )}
-      {group(
-        t("catalog.browse.countries"),
-        countries.map(([c]) =>
-          link(`c${c}`, countryNames([c], lang)[0], catalogPath({ country: c }, facets)),
-        ),
-      )}
-    </nav>
-  );
-}
 
 /** A catalogue page as the server renders it: heading, the intro with our numbers, filters, the
  *  list with infinite scroll, links to the other selections and structured data. */
@@ -169,9 +125,14 @@ export function CatalogView({
           className="mt-12"
         />
       )}
-      <div className="mt-12">
-        <Browse facets={facets} lang={lang} />
-      </div>
+      <p className="mt-8">
+        <AppLink
+          href={localePath(lang, sectionRoot(request.type))}
+          className="text-body font-medium text-accent underline"
+        >
+          {t("catalog.browse.all")}
+        </AppLink>
+      </p>
     </main>
   );
 }

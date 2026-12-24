@@ -1,4 +1,5 @@
 import type { CatalogFacets, CatalogPageData, MovieType } from "./catalog";
+import type { CatalogOverview } from "./catalogOverview";
 import {
   CATALOG_REVALIDATE_SECONDS,
   HOME_REVALIDATE_SECONDS,
@@ -64,6 +65,23 @@ export async function fetchCatalogFacets(type: MovieType = "movie"): Promise<Cat
       next: { revalidate: CATALOG_REVALIDATE_SECONDS },
     });
     return response.ok ? ((await response.json()) as CatalogFacets) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The shelves and genre tiles of the collections page of a section; `null` on any failure (the
+ *  page then shows the links without them). Cached with the other catalogue data. */
+export async function fetchCatalogOverview(
+  type: MovieType,
+  lang: Lang,
+): Promise<CatalogOverview | null> {
+  try {
+    const response = await fetch(
+      `${apiBase()}/api/public/catalog/overview?type=${type}&lang=${lang}`,
+      { headers: publicHeaders(lang), next: { revalidate: CATALOG_REVALIDATE_SECONDS } },
+    );
+    return response.ok ? ((await response.json()) as CatalogOverview) : null;
   } catch {
     return null;
   }
