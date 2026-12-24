@@ -490,7 +490,8 @@ class CatalogPageOut(BaseModel):
     page: int
     pages: int
     page_size: int
-    sort: str
+    sort: str  # the order applied: may differ from the one asked for
+    sorts: list[str]  # the orders worth offering for this selection
     items: list[CatalogItemOut]
     highlights: list[CatalogItemOut]
     highlights_by: Literal["cinemate", "popularity"]

@@ -360,7 +360,8 @@ def public_catalog(
         page=page,
         pages=pages,
         page_size=PAGE_SIZE,
-        sort=sort,
+        sort=result.sort,
+        sorts=list(result.sorts),
         items=_catalog_items(session, result.rows, language),
         highlights=_catalog_items(session, liked or top.rows, language),
         highlights_by=by,  # type: ignore[arg-type]
