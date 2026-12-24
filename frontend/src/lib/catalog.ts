@@ -33,7 +33,10 @@ export type CatalogPageData = {
   page: number;
   pages: number;
   page_size: number;
+  /** The order applied (may differ from the one asked for). */
   sort: string;
+  /** The orders worth offering for this selection. */
+  sorts: Sort[];
   items: CatalogItem[];
   highlights: CatalogItem[];
   highlights_by: "cinemate" | "popularity";

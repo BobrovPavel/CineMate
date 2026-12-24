@@ -24,9 +24,12 @@ const selectClass =
 export function CatalogFilters({
   facets,
   current,
+  sorts = SORTS,
 }: {
   facets: CatalogFacets;
   current: Current;
+  /** The sort orders to offer (the ones that change something here). */
+  sorts?: readonly Sort[];
 }) {
   const t = useT();
   const lang = useLocale();
@@ -141,7 +144,7 @@ export function CatalogFilters({
           value={current.sort}
           onChange={(e) => go({ sort: e.target.value as Sort })}
         >
-          {SORTS.map((sort) => (
+          {sorts.map((sort) => (
             <option key={sort} value={sort}>
               {t(`catalog.sort.${sort}`)}
             </option>
