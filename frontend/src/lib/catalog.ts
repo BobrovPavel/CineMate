@@ -7,6 +7,8 @@ import { moviePath, slugify } from "./movieSlug";
 /** `GET /api/public/catalog/facets`: counts over the public set; the pairs hold only the
  *  combinations with at least `min_indexable` movies. */
 export type CatalogFacets = {
+  /** The section counted: films (`movie`) or series (`tv`); every selection lives in one. */
+  type?: MovieType | null;
   min_indexable: number;
   genres: { id: number; name_en: string; name_ru: string; count: number }[];
   years: [number, number][];
@@ -56,13 +58,28 @@ export type Selection = { genre?: number; year?: number; country?: string };
 export type CatalogQuery = {
   page: number;
   sort: Sort;
-  type?: MovieType;
   decade?: number;
   /** A genre, year or country the path does not carry (`?country=south-korea`). */
   extra: Selection;
 };
 
 export const CATALOG_ROOT = "/movies";
+export const SERIES_ROOT = "/series";
+
+/** The root of a section: `/movies` for films, `/series` for series. */
+export function sectionRoot(type: MovieType | null | undefined): string {
+  return type === "tv" ? SERIES_ROOT : CATALOG_ROOT;
+}
+
+/** The section a request is in, from the first segment of its path (`movies` or `series`). */
+export function sectionType(section: string): MovieType {
+  return section === "series" ? "tv" : "movie";
+}
+
+/** The other section: where the switcher and the old addresses lead. */
+export function otherType(type: MovieType): MovieType {
+  return type === "tv" ? "movie" : "tv";
+}
 const YEAR = /^(1[89]\d\d|2[01]\d\d)$/;
 
 // ---------- slugs ----------
@@ -97,19 +114,20 @@ function countryBySlug(facets: CatalogFacets, slug: string): string | undefined 
 /** Language-free path of a selection. Only the forms of the address scheme exist: genre, year,
  *  country, genre + year and genre + country (anything else loses its last part). */
 export function catalogPath(sel: Selection, facets: CatalogFacets): string {
+  const root = sectionRoot(facets.type);
   const genre = sel.genre !== undefined ? facets.genres.find((g) => g.id === sel.genre) : undefined;
   if (genre) {
-    const base = `${CATALOG_ROOT}/genre/${genreSlug(genre)}`;
+    const base = `${root}/genre/${genreSlug(genre)}`;
     if (sel.year !== undefined) return `${base}/${sel.year}`;
     if (sel.country) return `${base}/country/${countrySlug(sel.country)}`;
     return base;
   }
-  if (sel.year !== undefined) return `${CATALOG_ROOT}/year/${sel.year}`;
-  if (sel.country) return `${CATALOG_ROOT}/country/${countrySlug(sel.country)}`;
-  return CATALOG_ROOT;
+  if (sel.year !== undefined) return `${root}/year/${sel.year}`;
+  if (sel.country) return `${root}/country/${countrySlug(sel.country)}`;
+  return root;
 }
 
-/** The segments after `/movies` → the selection, or `null` for an address that does not exist
+/** The segments after `/movies` or `/series` → the selection, or `null` for an address that does not exist
  *  (unknown genre or country, a year without movies, any other shape). */
 export function resolveCatalogSegments(
   segments: string[],
@@ -151,7 +169,6 @@ function one(params: RawParams, key: string): string | undefined {
 export function parseCatalogQuery(params: RawParams, facets: CatalogFacets): CatalogQuery {
   const page = Number(one(params, "page"));
   const sort = one(params, "sort");
-  const type = one(params, "type");
   const decade = Number(one(params, "decade"));
   const year = Number(one(params, "year"));
   const genre = one(params, "genre");
@@ -165,7 +182,6 @@ export function parseCatalogQuery(params: RawParams, facets: CatalogFacets): Cat
   return {
     page: Number.isInteger(page) && page >= 1 ? page : 1,
     sort: (SORTS as readonly string[]).includes(sort ?? "") ? (sort as Sort) : DEFAULT_SORT,
-    ...(type === "movie" || type === "tv" ? { type } : {}),
     ...(Number.isInteger(decade) && decade % 10 === 0 && decade >= 1880 && decade <= 2090
       ? { decade }
       : {}),
@@ -175,7 +191,7 @@ export function parseCatalogQuery(params: RawParams, facets: CatalogFacets): Cat
 
 /** True when the query holds anything that is a filter (sort included, even the default one). */
 export function hasQueryFilters(params: RawParams): boolean {
-  return ["sort", "type", "decade", "genre", "year", "country"].some(
+  return ["sort", "decade", "genre", "year", "country"].some(
     (key) => one(params, key) !== undefined,
   );
 }
@@ -196,7 +212,7 @@ export function withQuery(path: string, query: Record<string, string | number | 
 /** The address of a full selection plus filters: a path when the scheme has one, the rest in the
  *  query (`genre + year + country` → path genre/year, `?country=`). */
 export function filterUrl(
-  full: Selection & { decade?: number; type?: MovieType; sort?: Sort },
+  full: Selection & { decade?: number; sort?: Sort },
   facets: CatalogFacets,
 ): string {
   let pathSel: Selection;
@@ -217,7 +233,6 @@ export function filterUrl(
   return withQuery(catalogPath(pathSel, facets), {
     country: extra.country ? countrySlug(extra.country) : undefined,
     decade: full.decade,
-    type: full.type,
     sort: full.sort && full.sort !== DEFAULT_SORT ? full.sort : undefined,
   });
 }
@@ -300,7 +315,7 @@ export function decideCatalogSeo(input: {
 /** The addresses of the sitemap: every indexable page of the scheme. */
 export function catalogSitemapPaths(facets: CatalogFacets): string[] {
   const min = facets.min_indexable;
-  const paths = [CATALOG_ROOT];
+  const paths = [sectionRoot(facets.type)];
   for (const genre of facets.genres) {
     if (genre.count >= min) paths.push(catalogPath({ genre: genre.id }, facets));
   }
@@ -322,15 +337,16 @@ export function catalogSitemapPaths(facets: CatalogFacets): string[] {
 /** The query string of `GET /api/public/catalog` for a selection and filters. */
 export function apiQuery(
   sel: Selection,
-  query: Pick<CatalogQuery, "sort" | "type" | "decade">,
+  query: Pick<CatalogQuery, "sort" | "decade">,
   lang: Lang,
   page: number,
+  type?: MovieType | null,
 ): string {
   const params = new URLSearchParams({ lang, sort: query.sort, page: String(page) });
   if (sel.genre !== undefined) params.set("genre", String(sel.genre));
   if (sel.year !== undefined) params.set("year", String(sel.year));
   if (sel.country) params.set("country", sel.country);
-  if (query.type) params.set("type", query.type);
+  if (type) params.set("type", type);
   if (query.decade !== undefined) params.set("decade", String(query.decade));
   return params.toString();
 }
@@ -380,7 +396,7 @@ export function breadcrumbs(
   const labels = selectionLabels(sel, facets, lang);
   const crumbs = [
     { name: names.home, path: "/" },
-    { name: names.movies, path: CATALOG_ROOT },
+    { name: names.movies, path: sectionRoot(facets.type) },
   ];
   if (sel.genre !== undefined && labels.genre) {
     crumbs.push({ name: labels.genre, path: catalogPath({ genre: sel.genre }, facets) });
@@ -437,15 +453,25 @@ export function itemListJsonLd(
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
-/** `Comedy movies of 2020`, `Фильмы 2020 года: комедия`, ... from the labels of a selection. */
-export function catalogHeading(labels: Labels, t: Translate): string {
+/** A number with the thousands separator of the language: `18,174`, `18 174`. */
+export function formatCount(n: number, lang: Lang): string {
+  return new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-US").format(n);
+}
+
+const seriesKey = (key: string, type: MovieType) =>
+  (type === "tv" ? key.replace("catalog.", "catalog.series.") : key) as MessageKey;
+
+/** `Comedy movies of 2020`, `Mystery series of 2023`, `Фильмы 2020 года: комедия`, ... from the
+ *  labels of a selection in a section. */
+export function catalogHeading(labels: Labels, t: Translate, type: MovieType = "movie"): string {
   const { genre, year, country } = labels;
-  if (genre && year) return t("catalog.heading.genreYear", { genre, year });
-  if (genre && country) return t("catalog.heading.genreCountry", { genre, country });
-  if (genre) return t("catalog.heading.genre", { genre });
-  if (year) return t("catalog.heading.year", { year });
-  if (country) return t("catalog.heading.country", { country });
-  return t("catalog.heading.all");
+  const k = (key: string) => seriesKey(`catalog.heading.${key}`, type);
+  if (genre && year) return t(k("genreYear"), { genre, year });
+  if (genre && country) return t(k("genreCountry"), { genre, country });
+  if (genre) return t(k("genre"), { genre });
+  if (year) return t(k("year"), { year });
+  if (country) return t(k("country"), { country });
+  return t(k("all"));
 }
 
 /** Title of the tab: the heading and what is special about the page. */
@@ -453,23 +479,59 @@ export function catalogTitle(heading: string, t: Translate): string {
   return `${heading} — ${t("catalog.titleSuffix")}`;
 }
 
-/** The text under the heading, with the numbers of our data: how many movies and which ones
- *  viewers liked most (or are the most popular while there are too few ratings). */
+/** The text under the heading, with the numbers of our data: how many movies (or series) and
+ *  which ones viewers liked most (or are the most popular while there are too few ratings).
+ *  ``nouns`` is the word for a count in the language of the page. */
 export function catalogIntro(
   data: Pick<CatalogPageData, "total" | "highlights" | "highlights_by">,
   heading: string,
   lang: Lang,
   t: Translate,
-  moviesWord: (n: number) => string,
+  nouns: (n: number) => string,
+  type: MovieType = "movie",
 ): string {
-  if (data.total === 0 || data.highlights.length === 0) return t("catalog.intro.empty", { heading });
+  if (data.total === 0 || data.highlights.length === 0) {
+    return t(type === "tv" ? "catalog.series.intro.empty" : "catalog.intro.empty", { heading });
+  }
   const titles = data.highlights
     .map((m) => (m.year ? `${m.title} (${m.year})` : m.title))
-    .join(lang === "ru" ? ", " : ", ");
+    .join(", ");
   return t(data.highlights_by === "cinemate" ? "catalog.intro.liked" : "catalog.intro.popular", {
-    total: data.total,
-    movies: moviesWord(data.total),
+    total: formatCount(data.total, lang),
+    movies: nouns(data.total),
     heading,
     titles,
   });
+}
+
+// ---------- the two sections ----------
+
+/** What of a selection exists in the other section: a genre, year or country it has no page for
+ *  is dropped, so the switcher and the old addresses lead to the nearest page, never a 404. */
+export function carryOver(sel: Selection, other: CatalogFacets): Selection {
+  const out: Selection = {};
+  if (sel.genre !== undefined && other.genres.some((g) => g.id === sel.genre)) out.genre = sel.genre;
+  if (sel.year !== undefined && other.years.some(([y]) => y === sel.year)) out.year = sel.year;
+  if (sel.country && other.countries.some(([c]) => c === sel.country)) out.country = sel.country;
+  return out;
+}
+
+/** The address of a selection in the other section (`facets` are the other section's counts):
+ *  the genre, year, country, decade and sort carry over, what is missing there is dropped. */
+export function switchUrl(
+  full: Selection & { decade?: number; sort?: Sort },
+  other: CatalogFacets,
+  page?: number,
+): string {
+  const url = filterUrl({ ...carryOver(full, other), decade: full.decade, sort: full.sort }, other);
+  return page && page > 1 ? withQuery(url.split("?")[0], {
+    ...Object.fromEntries(new URLSearchParams(url.split("?")[1] ?? "")),
+    page,
+  }) : url;
+}
+
+/** `?type=` of an old address: the section it asks for, `undefined` for no or a bad value. */
+export function legacyType(params: RawParams): MovieType | undefined {
+  const type = one(params, "type");
+  return type === "movie" || type === "tv" ? type : undefined;
 }

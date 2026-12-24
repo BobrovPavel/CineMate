@@ -555,6 +555,7 @@ class CatalogFacetsOut(BaseModel):
     at least ``min_indexable`` movies (the pages worth indexing)."""
 
     min_indexable: int
+    type: Literal["movie", "tv"] | None = None  # the section counted; ``None``: films and series
     genres: list[CatalogGenreOut]
     years: list[tuple[int, int]]
     countries: list[tuple[str, int]]

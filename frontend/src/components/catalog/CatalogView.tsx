@@ -3,17 +3,20 @@ import { AppLink } from "@/components/ui/AppLink";
 import { CatalogFeed } from "@/components/catalog/CatalogFeed";
 import { Breadcrumbs } from "@/components/links/Breadcrumbs";
 import { CollectionLinks } from "@/components/links/CollectionLinks";
+import { SectionSwitch } from "@/components/catalog/SectionSwitch";
 import { CatalogFilters } from "@/components/catalog/CatalogFilters";
 import {
   breadcrumbJsonLd,
   catalogPath,
   countrySlug,
   DEFAULT_SORT,
+  filterUrl,
   genreSlug,
   itemListJsonLd,
   type CatalogFacets,
   type CatalogPageData,
   type Sort,
+  switchUrl,
 } from "@/lib/catalog";
 import { catalogBreadcrumbs, catalogTexts, type CatalogRequest } from "@/lib/catalogPage";
 import { relatedCollections } from "@/lib/internalLinks";
@@ -72,11 +75,14 @@ function Browse({ facets, lang }: { facets: CatalogFacets; lang: Lang }) {
 export function CatalogView({
   request,
   data,
+  other,
   lang,
   origin,
 }: {
   request: CatalogRequest;
   data: CatalogPageData;
+  /** The counts of the other section, to build the address of the switcher. */
+  other: CatalogFacets;
   lang: Lang;
   origin: string;
 }) {
@@ -92,9 +98,17 @@ export function CatalogView({
     ...(query.extra.year !== undefined ? { year: String(query.extra.year) } : {}),
     ...(query.extra.country ? { country: countrySlug(query.extra.country) } : {}),
     ...(query.decade ? { decade: String(query.decade) } : {}),
-    ...(query.type ? { type: query.type } : {}),
     ...(query.sort !== DEFAULT_SORT ? { sort: query.sort } : {}),
   };
+  // The switcher keeps what the other section has: genre, year, country, decade and sort.
+  const selfUrl = localePath(
+    lang,
+    filterUrl({ ...full, decade: query.decade, sort: query.sort }, facets),
+  );
+  const otherUrl = localePath(
+    lang,
+    switchUrl({ ...full, decade: query.decade, sort: query.sort }, other),
+  );
   const apiParams = new URLSearchParams(request.apiQuery);
   apiParams.delete("page");
 
@@ -113,6 +127,12 @@ export function CatalogView({
         <p className="text-body-lg text-ink-2">{intro}</p>
       </header>
       <div className="mb-8 flex flex-col gap-6">
+        <SectionSwitch
+          current={request.type}
+          movies={request.type === "movie" ? selfUrl : otherUrl}
+          series={request.type === "tv" ? selfUrl : otherUrl}
+          lang={lang}
+        />
         <CatalogFilters
           facets={{ ...facets, genre_year: [], genre_country: [] }}
           sorts={data.sorts}
@@ -120,7 +140,6 @@ export function CatalogView({
             ...full,
             sort: (data.sort as Sort) ?? query.sort,
             ...(query.decade ? { decade: query.decade } : {}),
-            ...(query.type ? { type: query.type } : {}),
           }}
         />
       </div>

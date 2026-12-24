@@ -1,4 +1,4 @@
-import type { CatalogFacets } from "./catalog";
+import type { CatalogFacets, MovieType } from "./catalog";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
 
@@ -62,10 +62,12 @@ export async function fetchSitemapSimilar(): Promise<SitemapMovie[]> {
   }
 }
 
-/** Counts for the catalogue addresses of the sitemap; `null` on any failure. */
-export async function fetchSitemapFacets(): Promise<CatalogFacets | null> {
+/** Counts of films or series for the catalogue addresses of the sitemap; `null` on any failure. */
+export async function fetchSitemapFacets(type: MovieType): Promise<CatalogFacets | null> {
   try {
-    const response = await fetch(`${apiBase()}/api/public/catalog/facets`, { cache: "no-store" });
+    const response = await fetch(`${apiBase()}/api/public/catalog/facets?type=${type}`, {
+      cache: "no-store",
+    });
     return response.ok ? ((await response.json()) as CatalogFacets) : null;
   } catch {
     return null;

@@ -1,11 +1,24 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 
 import { CatalogView } from "@/components/catalog/CatalogView";
 import { siteUrl } from "./brand";
-import type { CatalogPageData } from "./catalog";
+import {
+  effectiveSelection,
+  legacyType,
+  otherType,
+  parseCatalogQuery,
+  resolveCatalogSegments,
+  switchUrl,
+  type CatalogFacets,
+  type CatalogPageData,
+  type CatalogQuery,
+  type MovieType,
+  type Selection,
+} from "./catalog";
 import { catalogMetadata, readCatalogRequest, type CatalogRequest } from "./catalogPage";
 import { translate } from "./i18n";
+import { localePath } from "./langPath";
 import { isLang, type Lang } from "./locale";
 import { fetchCatalogFacets, fetchCatalogPage } from "./serverApi";
 
@@ -17,32 +30,90 @@ export type CatalogRouteProps = {
 type Loaded =
   | { lang: Lang; state: "missing" }
   | { lang: Lang; state: "error" }
-  | { lang: Lang; state: "ok"; request: CatalogRequest; data: CatalogPageData };
+  | { lang: Lang; state: "redirect"; to: string }
+  | {
+      lang: Lang;
+      state: "ok";
+      request: CatalogRequest;
+      data: CatalogPageData;
+      other: CatalogFacets;
+    };
 
-async function load(props: CatalogRouteProps): Promise<Loaded> {
+type RawParams = Record<string, string | string[] | undefined>;
+
+const first = (params: RawParams, key: string) => {
+  const value = params[key];
+  return Array.isArray(value) ? value[0] : value;
+};
+
+/** Where an old or foreign address goes (308): to the section it belongs to, the genre, year,
+ *  country, decade, sort and page kept, what the section has no page for dropped. */
+function redirectTo(
+  lang: Lang,
+  sel: Selection,
+  params: RawParams,
+  target: CatalogFacets,
+  query: CatalogQuery,
+): Loaded {
+  const page = Number(first(params, "page"));
+  const url = switchUrl({ ...sel, decade: query.decade, sort: query.sort }, target, page);
+  return { lang, state: "redirect", to: localePath(lang, url) };
+}
+
+/**
+ * One section of the catalogue (`/movies` films, `/series` series). Addresses that belong to the
+ * other section are redirected there for good: `?type=tv` on `/movies`, a collection the films do
+ * not have but the series do (`/movies/genre/talk`), and `?type=movie` loses its parameter.
+ */
+async function load(props: CatalogRouteProps, type: MovieType): Promise<Loaded> {
   const { lang: raw, segments = [] } = await props.params;
   const lang: Lang = isLang(raw) ? raw : "en";
-  const facets = await fetchCatalogFacets();
-  if (!facets) return { lang, state: "error" };
-  const request = readCatalogRequest(segments, await props.searchParams, facets, lang);
+  const params = await props.searchParams;
+  const [facets, other] = await Promise.all([
+    fetchCatalogFacets(type),
+    fetchCatalogFacets(otherType(type)),
+  ]);
+  if (!facets || !other) return { lang, state: "error" };
+  const query = parseCatalogQuery(params, facets);
+  const path = resolveCatalogSegments(segments, facets);
+  const asked = legacyType(params);
+  if (asked) {
+    // The old filter: the section it names holds the page, `?type=` itself is gone.
+    const sel = path ?? resolveCatalogSegments(segments, other);
+    if (!sel) return { lang, state: "missing" };
+    const target = asked === type ? facets : other;
+    return redirectTo(lang, effectiveSelection(sel, query), params, target, query);
+  }
+  if (!path) {
+    // Series-only pages used to live under `/movies`; nothing else is redirected.
+    const elsewhere = type === "movie" ? resolveCatalogSegments(segments, other) : null;
+    return elsewhere
+      ? redirectTo(lang, effectiveSelection(elsewhere, query), params, other, query)
+      : { lang, state: "missing" };
+  }
+  const request = readCatalogRequest(segments, params, facets, lang);
   if (!request) return { lang, state: "missing" };
   const result = await fetchCatalogPage(request.apiQuery, lang);
   if (result.status === "missing") return { lang, state: "missing" };
   if (result.status === "error") return { lang, state: "error" };
-  return { lang, state: "ok", request, data: result.data };
+  return { lang, state: "ok", request, data: result.data, other };
 }
 
-export async function catalogGenerateMetadata(props: CatalogRouteProps): Promise<Metadata> {
-  const loaded = await load(props);
-  if (loaded.state === "ok") return catalogMetadata(loaded.request, loaded.data, loaded.lang);
-  return {
-    title: translate(loaded.lang)("catalog.nav"),
-    robots: { index: false, follow: false },
+export function catalogGenerateMetadata(type: MovieType) {
+  return async (props: CatalogRouteProps): Promise<Metadata> => {
+    const loaded = await load(props, type);
+    if (loaded.state === "redirect") permanentRedirect(loaded.to);
+    if (loaded.state === "ok") return catalogMetadata(loaded.request, loaded.data, loaded.lang);
+    return {
+      title: translate(loaded.lang)(type === "tv" ? "catalog.nav.series" : "catalog.nav"),
+      robots: { index: false, follow: false },
+    };
   };
 }
 
-export async function CatalogRoute(props: CatalogRouteProps) {
-  const loaded = await load(props);
+export async function CatalogRoute(props: CatalogRouteProps, type: MovieType) {
+  const loaded = await load(props, type);
+  if (loaded.state === "redirect") permanentRedirect(loaded.to);
   if (loaded.state === "missing") notFound();
   if (loaded.state === "error") {
     // The API is down: a plain notice instead of a cached empty page.
@@ -56,6 +127,7 @@ export async function CatalogRoute(props: CatalogRouteProps) {
     <CatalogView
       request={loaded.request}
       data={loaded.data}
+      other={loaded.other}
       lang={loaded.lang}
       origin={siteUrl().origin}
     />

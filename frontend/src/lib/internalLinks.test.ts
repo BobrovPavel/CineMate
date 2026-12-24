@@ -50,6 +50,7 @@ const movie = {
   genres: ["Comedy", "Science Fiction"],
   year: 2020,
   countries: ["KR", "IS"],
+  type: "movie" as const,
 };
 
 const paths = (links: { path: string }[]) => links.map((l) => l.path);
@@ -112,6 +113,27 @@ describe("movieBreadcrumbs", () => {
       "/movies",
       "/movies/7-parasite",
     ]);
+  });
+
+  it("a series page links into /series: the crumbs and the collections", () => {
+    const tvFacets: CatalogFacets = { ...facets, type: "tv" };
+    const show = { ...movie, type: "tv" as const };
+    expect(movieBreadcrumbs(show, tvFacets, "en").map((c) => c.path)).toEqual([
+      "/",
+      "/series",
+      "/series/genre/comedy",
+      "/series/genre/comedy/2020",
+      "/movies/7-parasite",
+    ]);
+    expect(movieBreadcrumbs(show, null, "en").map((c) => [c.name, c.path])).toEqual([
+      ["CineMate", "/"],
+      ["Series", "/series"],
+      ["Parasite", "/movies/7-parasite"],
+    ]);
+    const links = movieCollections(show, tvFacets, "en");
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.every((l) => l.path.startsWith("/series/"))).toBe(true);
+    expect(links[0].label).toBe("Comedy series");
   });
 
   it("makes a BreadcrumbList with absolute, language-prefixed addresses", () => {

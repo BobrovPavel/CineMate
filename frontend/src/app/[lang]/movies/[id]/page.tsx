@@ -51,7 +51,7 @@ export default async function MoviePage({ params }: Props) {
   if (target) permanentRedirect(target);
   const origin = siteUrl().origin;
   const jsonLd = movieJsonLd(result.movie, lang, origin);
-  const facets = await fetchCatalogFacets();
+  const facets = await fetchCatalogFacets(result.movie.type);
   const breadcrumbLd = breadcrumbJsonLd(movieBreadcrumbs(result.movie, facets, lang), lang, origin);
   return (
     <MovieView
