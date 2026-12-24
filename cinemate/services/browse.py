@@ -7,6 +7,7 @@ follow in popularity order.
 """
 
 import logging
+import math
 import re
 import threading
 import time
@@ -33,6 +34,10 @@ PAGE_SIZE = 24
 MAX_PAGE_SIZE = 60
 #: IMDb ratings with fewer votes do not rank a movie (a handful of fans would put it on top).
 IMDB_MIN_VOTES = 1000
+#: Weight of the set's mean rating in the weighted IMDb order: it counts as this many votes.
+IMDB_PRIOR_VOTES = 25_000
+#: z of the 95% Wilson interval for the share of likes.
+WILSON_Z = 1.96
 SORTS = ("liked", "popular", "new", "imdb")
 TYPES = ("movie", "tv")
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
@@ -58,6 +63,24 @@ class CatalogRow:
 class CatalogPage:
     total: int
     rows: list[CatalogRow]
+    sort: str = "popular"  # the order applied (``liked`` falls back to ``popular``)
+    sorts: tuple[str, ...] = ("popular", "new", "imdb")  # the orders worth offering here
+
+
+def wilson_lower_bound(likes: int, total: int, z: float = WILSON_Z) -> float:
+    """Lower bound of the Wilson interval for the share of likes: few ratings pull it down."""
+    if total <= 0:
+        return 0.0
+    p = likes / total
+    z2 = z * z
+    centre = p + z2 / (2 * total)
+    spread = z * math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)
+    return (centre - spread) / (1 + z2 / total)
+
+
+def weighted_imdb(rating: float, votes: int, mean: float, prior: int = IMDB_PRIOR_VOTES) -> float:
+    """``(v*R + m*C) / (v + m)``: a rating with few votes stays close to the mean ``C``."""
+    return (votes * rating + prior * mean) / (votes + prior)
 
 
 def valid_country(code: str) -> bool:
@@ -78,6 +101,7 @@ class _Entry:
     genres: frozenset[int]
     type: str | None
     imdb: float | None  # IMDb rating with at least ``IMDB_MIN_VOTES`` votes
+    imdb_votes: int = 0
 
 
 @dataclass(frozen=True)
@@ -92,6 +116,16 @@ class CatalogSnapshot:
     def rank(self) -> dict[int, int]:
         """Movie id -> popularity rank, for membership tests without a query."""
         return {e.id: i for i, e in enumerate(self.entries)}
+
+    @cached_property
+    def wilson(self) -> dict[str, dict[int, float]]:
+        """Pool -> movie id -> Wilson lower bound of the like share, computed once per snapshot."""
+        return {
+            pool: {
+                mid: wilson_lower_bound(n_likes, total) for mid, (n_likes, total) in rows.items()
+            }
+            for pool, rows in self.likes.items()
+        }
 
 
 def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogSnapshot:
@@ -109,15 +143,16 @@ def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogS
         )
     ):
         genres.setdefault(movie_id, set()).add(genre_id)
-    imdb = dict(
-        session.execute(
-            select(ExternalRating.movie_id, ExternalRating.value).where(
+    imdb = {
+        movie_id: (value, int(votes or 0))
+        for movie_id, value, votes in session.execute(
+            select(ExternalRating.movie_id, ExternalRating.value, ExternalRating.votes).where(
                 ExternalRating.source == "imdb",
                 ExternalRating.votes >= IMDB_MIN_VOTES,
                 ExternalRating.movie_id.in_(select(ids.c.id)),
             )
         ).all()
-    )
+    }
     likes: dict[str, dict[int, tuple[int, int]]] = {}
     for pool, movie_id, n_likes, total in session.execute(
         select(
@@ -139,7 +174,8 @@ def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogS
             countries=frozenset(countries or []),
             genres=frozenset(genres.get(movie_id, ())),
             type=tmdb_type,
-            imdb=imdb.get(movie_id),
+            imdb=imdb[movie_id][0] if movie_id in imdb else None,
+            imdb_votes=imdb[movie_id][1] if movie_id in imdb else 0,
         )
         for movie_id, year, countries, tmdb_type in rows
     )
@@ -241,6 +277,10 @@ def query_catalog(
 ) -> CatalogPage:
     """One page of the selection. ``sort``: ``liked`` (default), ``popular``, ``new``, ``imdb``.
 
+    ``liked`` ranks by the lower Wilson bound of the share of likes; ``imdb`` by the weighted
+    rating. When no movie of the selection has enough ratings in the pool, ``liked`` is not
+    offered and is applied as ``popular`` (``CatalogPage.sort`` / ``sorts`` say what happened).
+
     With ``cache`` the public set and likes come from its snapshot (no table scan); without it
     a fresh snapshot is read from ``session``.
     """
@@ -256,17 +296,30 @@ def query_catalog(
     snap = cache.get(limit) if cache is not None else build_snapshot(session, limit)
     selected = [e for e in snap.entries if _matches(e, flt)]  # popularity order = rank
     likes = snap.likes.get(pool, {})
+    scores = snap.wilson.get(pool, {})
+    has_likes = any(e.id in likes for e in selected)
+    sorts = ("liked", "popular", "new", "imdb") if has_likes else ("popular", "new", "imdb")
+    if sort not in sorts:  # nothing to rank by: the order would just repeat "popular"
+        sort = "popular"
     if sort == "liked":
 
         def key(e: _Entry):
-            got = likes.get(e.id)
-            return (1, 0.0, 0) if got is None else (0, -(got[0] * 1.0 / got[1]), -got[1])
+            got = scores.get(e.id)
+            return (1, 0.0) if got is None else (0, -got)
 
         selected.sort(key=key)  # stable: ties keep the popularity order
     elif sort == "new":
         selected.sort(key=lambda e: (e.year is None, -(e.year or 0)))
     elif sort == "imdb":
-        selected.sort(key=lambda e: (e.imdb is None, -(e.imdb or 0.0)))
+        rated = [e.imdb for e in selected if e.imdb is not None]
+        mean = sum(rated) / len(rated) if rated else 0.0
+
+        def imdb_key(e: _Entry):
+            if e.imdb is None:
+                return (1, 0.0)
+            return (0, -weighted_imdb(e.imdb, e.imdb_votes, mean))
+
+        selected.sort(key=imdb_key)
     start = (page - 1) * page_size
     chosen = selected[start : start + page_size]
     movies = {
@@ -284,7 +337,7 @@ def query_catalog(
                 ratings_count=got[1] if got else 0,
             )
         )
-    return CatalogPage(len(selected), rows)
+    return CatalogPage(len(selected), rows, sort, sorts)
 
 
 @dataclass(frozen=True)

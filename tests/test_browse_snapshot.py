@@ -22,6 +22,8 @@ from cinemate.services.browse import (
     facets,
     query_catalog,
     valid_country,
+    weighted_imdb,
+    wilson_lower_bound,
 )
 from cinemate.services.public_movies import ORDER as POPULARITY_ORDER
 from cinemate.services.public_movies import public_limit
@@ -88,37 +90,47 @@ def reference_query(
 
     scope = select(Movie.id).where(*conds)
     agg = _likes(pool, CINEMATE_MIN_RATINGS, scope)
-    stmt = (
-        select(Movie, agg.c.likes, agg.c.total)
-        .outerjoin(agg, agg.c.movie_id == Movie.id)
-        .where(*conds)
-    )
     if sort == "liked":
-        order = [
-            case((agg.c.total.is_(None), 1), else_=0).asc(),
-            (agg.c.likes * 1.0 / agg.c.total).desc(),
-            agg.c.total.desc(),
-        ]
-    elif sort == "new":
+        has_likes = session.scalar(select(func.count()).select_from(agg)) or 0
+        if not has_likes:
+            sort = "popular"
+    if sort == "new":
         order = [case((Movie.year.is_(None), 1), else_=0).asc(), Movie.year.desc()]
-    elif sort == "imdb":
-        imdb = (
-            select(ExternalRating.movie_id.label("movie_id"), ExternalRating.value.label("value"))
-            .where(ExternalRating.source == "imdb", ExternalRating.votes >= IMDB_MIN_VOTES)
-            .subquery()
-        )
-        stmt = stmt.outerjoin(imdb, imdb.c.movie_id == Movie.id)
-        order = [case((imdb.c.value.is_(None), 1), else_=0).asc(), imdb.c.value.desc()]
     else:
         order = []
-    stmt = stmt.order_by(*order, *POPULARITY_ORDER).limit(page_size).offset((page - 1) * page_size)
+    imdb = (
+        select(
+            ExternalRating.movie_id.label("movie_id"),
+            ExternalRating.value.label("value"),
+            ExternalRating.votes.label("votes"),
+        )
+        .where(ExternalRating.source == "imdb", ExternalRating.votes >= IMDB_MIN_VOTES)
+        .subquery()
+    )
+    stmt = (
+        select(Movie, agg.c.likes, agg.c.total, imdb.c.value, imdb.c.votes)
+        .outerjoin(agg, agg.c.movie_id == Movie.id)
+        .outerjoin(imdb, imdb.c.movie_id == Movie.id)
+        .where(*conds)
+        .order_by(*order, *POPULARITY_ORDER)
+    )
+    found = list(session.execute(stmt))  # liked / imdb orders are applied in Python below
+    if sort == "liked":
+        found.sort(key=lambda r: (1, 0.0) if r[2] is None else (0, -wilson_lower_bound(r[1], r[2])))
+    elif sort == "imdb":
+        rated = [r[3] for r in found if r[3] is not None]
+        mean = sum(rated) / len(rated) if rated else 0.0
+        found.sort(
+            key=lambda r: (1, 0.0) if r[3] is None else (0, -weighted_imdb(r[3], r[4], mean))
+        )
+    start = (page - 1) * page_size
     rows = [
         CatalogRow(
             movie=movie,
             like_percent=round(100 * likes / count, 1) if count else None,
             ratings_count=int(count or 0),
         )
-        for movie, likes, count in session.execute(stmt)
+        for movie, likes, count, _, _ in found[start : start + page_size]
     ]
     return CatalogPage(total, rows)
 

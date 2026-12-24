@@ -198,3 +198,63 @@ def test_api_facets(app):
     assert {"id": COMEDY, "name_en": "Comedy", "name_ru": "комедия", "count": 26} in body["genres"]
     assert body["genre_year"] == [[COMEDY, 2020, 26]]
     assert body["countries"][0] == ["US", 26]
+
+
+def test_wilson_puts_many_ratings_above_a_perfect_handful(app):
+    _rate(app, 5, 10, 0, "ru")  # 100% of 10
+    _rate(app, 6, 970, 30, "ru")  # 97% of 1000
+    with app.state.session_factory() as s:
+        page = query_catalog(s, CatalogFilter(genre_id=COMEDY), pool="ru", page_size=3)
+    assert _ids(page)[:2] == [6, 5]
+    assert page.sort == "liked" and "liked" in page.sorts
+
+
+def test_liked_ties_keep_popularity_order(app):
+    _rate(app, 6, 8, 2, "ru")
+    _rate(app, 5, 8, 2, "ru")
+    with app.state.session_factory() as s:
+        page = query_catalog(s, CatalogFilter(genre_id=COMEDY), pool="ru", page_size=2)
+        popular = query_catalog(s, CatalogFilter(genre_id=COMEDY), pool="ru", sort="popular")
+    want = [i for i in _ids(popular) if i in (5, 6)]
+    assert _ids(page) == want
+
+
+def test_weighted_imdb_prefers_many_votes_and_puts_unrated_last(app):
+    with app.state.session_factory() as s:
+        s.add_all(
+            [
+                ExternalRating(movie_id=3, source="imdb", value=9.5, votes=1_000_000),
+                ExternalRating(movie_id=2, source="imdb", value=9.6, votes=3_000),
+                *(
+                    ExternalRating(movie_id=i, source="imdb", value=6.0, votes=50_000)
+                    for i in range(4, 12)
+                ),
+            ]
+        )
+        s.commit()
+        page = query_catalog(s, CatalogFilter(), pool="world", sort="imdb", page_size=60)
+    assert _ids(page)[:2] == [3, 2]
+    assert _ids(page)[-1] not in range(2, 12)  # unrated movies close the list
+
+
+def test_weighted_imdb_formula():
+    from cinemate.services.browse import weighted_imdb
+
+    assert weighted_imdb(9.0, 25_000, 7.0) == 8.0
+    assert weighted_imdb(9.5, 1_000_000, 7.0) > weighted_imdb(9.6, 3_000, 7.0)
+
+
+def test_api_without_ratings_offers_no_liked_sort(app):
+    client = TestClient(app)
+    for query in ("", "&sort=liked"):
+        body = client.get(f"/api/public/catalog?genre={COMEDY}&lang=ru{query}").json()
+        assert body["sort"] == "popular" and "liked" not in body["sorts"]
+    popular = client.get(f"/api/public/catalog?genre={COMEDY}&sort=popular").json()
+    liked = client.get(f"/api/public/catalog?genre={COMEDY}&sort=liked").json()
+    assert [i["id"] for i in liked["items"]] == [i["id"] for i in popular["items"]]
+
+
+def test_api_with_ratings_offers_and_applies_liked_sort(app):
+    _rate(app, 5, 10, 0, "ru")
+    body = TestClient(app).get(f"/api/public/catalog?genre={COMEDY}&lang=ru").json()
+    assert body["sort"] == "liked" and body["sorts"][0] == "liked"

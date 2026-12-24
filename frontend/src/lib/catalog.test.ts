@@ -18,6 +18,7 @@ import {
   selectionLabels,
   withQuery,
   type CatalogFacets,
+  type Sort,
 } from "./catalog";
 import { catalogMetadata, readCatalogRequest } from "./catalogPage";
 import { translate } from "./i18n";
@@ -283,6 +284,7 @@ describe("metadata", () => {
     pages: 6,
     page_size: 24,
     sort: "liked",
+    sorts: ["popular", "new", "imdb"] as Sort[],
     items: [],
     highlights: [],
     highlights_by: "popularity" as const,

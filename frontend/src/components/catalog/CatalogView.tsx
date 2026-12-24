@@ -13,6 +13,7 @@ import {
   itemListJsonLd,
   type CatalogFacets,
   type CatalogPageData,
+  type Sort,
 } from "@/lib/catalog";
 import { catalogBreadcrumbs, catalogTexts, type CatalogRequest } from "@/lib/catalogPage";
 import { relatedCollections } from "@/lib/internalLinks";
@@ -114,9 +115,10 @@ export function CatalogView({
       <div className="mb-8 flex flex-col gap-6">
         <CatalogFilters
           facets={{ ...facets, genre_year: [], genre_country: [] }}
+          sorts={data.sorts}
           current={{
             ...full,
-            sort: query.sort,
+            sort: (data.sort as Sort) ?? query.sort,
             ...(query.decade ? { decade: query.decade } : {}),
             ...(query.type ? { type: query.type } : {}),
           }}
