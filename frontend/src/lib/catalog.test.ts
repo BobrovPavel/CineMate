@@ -101,8 +101,8 @@ describe("addresses", () => {
     expect(filterUrl({ year: 2020, country: "KR", sort: "new" }, facets)).toBe(
       "/movies/year/2020?country=south-korea&sort=new",
     );
-    expect(filterUrl({ genre: COMEDY, decade: 2010, type: "tv", sort: "liked" }, facets)).toBe(
-      "/movies/genre/comedy?decade=2010&type=tv",
+    expect(filterUrl({ genre: COMEDY, decade: 2010, sort: "liked" }, facets)).toBe(
+      "/movies/genre/comedy?decade=2010",
     );
     expect(filterUrl({}, facets)).toBe("/movies");
   });
@@ -111,11 +111,11 @@ describe("addresses", () => {
 describe("query", () => {
   it("читает страницу, сортировку и фильтры; мусор игнорирует", () => {
     const q = parseCatalogQuery(
-      { page: "3", sort: "new", type: "tv", decade: "2010", utm_source: "x" },
+      { page: "3", sort: "new", decade: "2010", utm_source: "x" },
       facets,
     );
-    expect(q).toMatchObject({ page: 3, sort: "new", type: "tv", decade: 2010 });
-    const bad = parseCatalogQuery({ page: "-2", sort: "random", type: "x", decade: "2013" }, facets);
+    expect(q).toMatchObject({ page: 3, sort: "new", decade: 2010 });
+    const bad = parseCatalogQuery({ page: "-2", sort: "random", decade: "2013" }, facets);
     expect(bad).toEqual({ page: 1, sort: "liked", extra: {} });
     expect(parseCatalogQuery({ page: ["2", "3"] }, facets).page).toBe(2);
   });
@@ -125,9 +125,9 @@ describe("query", () => {
     expect(q.extra).toEqual({ country: "KR", year: 2019, genre: DRAMA });
   });
 
-  it("фильтрами считаются sort, type, decade, genre, year, country (но не page и utm)", () => {
+  it("фильтрами считаются sort, decade, genre, year, country (но не page и utm)", () => {
     expect(hasQueryFilters({ page: "2", utm_source: "x" })).toBe(false);
-    for (const key of ["sort", "type", "decade", "genre", "year", "country"]) {
+    for (const key of ["sort", "decade", "genre", "year", "country"]) {
       expect(hasQueryFilters({ [key]: "x" }), key).toBe(true);
     }
   });
@@ -139,7 +139,7 @@ describe("query", () => {
 
   it("apiQuery передаёт выборку и фильтры", () => {
     const params = new URLSearchParams(
-      apiQuery({ genre: COMEDY, year: 2020, country: "KR" }, { sort: "new", type: "tv", decade: 2010 }, "ru", 3),
+      apiQuery({ genre: COMEDY, year: 2020, country: "KR" }, { sort: "new", decade: 2010 }, "ru", 3, "tv"),
     );
     expect(Object.fromEntries(params)).toEqual({
       lang: "ru",
@@ -223,7 +223,7 @@ describe("indexing", () => {
       index: false,
       canonical: "/movies/genre/comedy/2020",
     });
-    expect(seo(["genre", "comedy"], { type: "tv", decade: "2010", page: "4" })).toEqual({
+    expect(seo(["genre", "comedy"], { decade: "2010", page: "4" })).toEqual({
       index: false,
       canonical: "/movies/genre/comedy",
     });
@@ -336,7 +336,7 @@ describe("texts", () => {
     expect(catalogHeading(selectionLabels({ genre: COMEDY, year: 2020 }, facets, "ru"), ru)).toBe(
       "Фильмы 2020 года: комедия",
     );
-    expect(catalogHeading({}, t)).toBe("Movies and series");
+    expect(catalogHeading({}, t)).toBe("Movies");
   });
 
   it("вступление: числа и лучшие фильмы", () => {

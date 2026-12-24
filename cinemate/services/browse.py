@@ -100,6 +100,12 @@ def weighted_imdb(rating: float, votes: int, mean: float, prior: int = IMDB_PRIO
     return (votes * rating + prior * mean) / (votes + prior)
 
 
+def is_type(tmdb_type: str | None, wanted: str) -> bool:
+    """Whether a movie of TMDB type ``tmdb_type`` belongs to the section ``wanted``: ``tv`` is a
+    series, everything else (also an unknown type) is a film, as in the API output."""
+    return (tmdb_type == "tv") == (wanted == "tv")
+
+
 def valid_country(code: str) -> bool:
     return bool(_COUNTRY.fullmatch(code))
 
@@ -329,7 +335,7 @@ def _matches(entry: _Entry, flt: CatalogFilter) -> bool:
         return False
     if flt.keyword_id is not None and flt.keyword_id not in entry.keywords:
         return False
-    return flt.type is None or entry.type == flt.type
+    return flt.type is None or is_type(entry.type, flt.type)
 
 
 def query_catalog(
@@ -475,19 +481,26 @@ class Facets:
 
 
 def facets(
-    session: Session, limit: int | PublicLimit | None = None, cache: CatalogCache | None = None
+    session: Session,
+    limit: int | PublicLimit | None = None,
+    cache: CatalogCache | None = None,
+    type: str | None = None,
 ) -> Facets:
-    """Counts over the public set; pairs are kept only from ``MIN_INDEXABLE_MOVIES`` movies."""
+    """Counts over the public set; pairs are kept only from ``MIN_INDEXABLE_MOVIES`` movies.
+
+    ``type`` (``movie`` or ``tv``) counts films and series apart: each section has its own genres,
+    years and countries and its own threshold of indexing."""
     limit = public_limit() if limit is None else as_limit(limit)
     if not limit:
         return Facets([], [], [], [], [])
     snap = cache.get(limit) if cache is not None else build_snapshot(session, limit)
-    year_count = Counter(e.year for e in snap.entries if e.year)
-    country_count = Counter(c for e in snap.entries for c in e.countries if valid_country(c))
+    entries = [e for e in snap.entries if type is None or is_type(e.type, type)]
+    year_count = Counter(e.year for e in entries if e.year)
+    country_count = Counter(c for e in entries for c in e.countries if valid_country(c))
     genre_count: Counter[int] = Counter()
     genre_year: Counter[tuple[int, int]] = Counter()
     genre_country: Counter[tuple[int, str]] = Counter()
-    for e in snap.entries:
+    for e in entries:
         for genre_id in e.genres:
             genre_count[genre_id] += 1
             if e.year:

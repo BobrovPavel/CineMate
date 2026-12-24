@@ -100,6 +100,7 @@ describe("sources", () => {
 
   it("the registry holds the home and privacy pages, the public movies, their similar pages and the catalogue", async () => {
     const facets = {
+      type: "movie",
       min_indexable: 20,
       genres: [{ id: 35, name_en: "Comedy", name_ru: "комедия", count: 30 }],
       years: [[2020, 25]],
@@ -107,11 +108,24 @@ describe("sources", () => {
       genre_year: [[35, 2020, 21]],
       genre_country: [],
     };
+    // Series are counted apart: 20 mystery series of 2023 open the pair, 19 of 2019 do not.
+    const seriesFacets = {
+      type: "tv",
+      min_indexable: 20,
+      genres: [{ id: 9648, name_en: "Mystery", name_ru: "детектив", count: 40 }],
+      years: [
+        [2023, 25],
+        [2019, 19],
+      ],
+      countries: [["KR", 19]],
+      genre_year: [[9648, 2023, 20]],
+      genre_country: [],
+    };
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
         String(url).includes("/catalog/facets")
-          ? Response.json(facets)
+          ? Response.json(String(url).includes("type=tv") ? seriesFacets : facets)
           : String(url).includes("/sitemap/people")
             ? Response.json([{ id: 31, name: "Tom Hanks" }])
           : String(url).includes("/sitemap/keywords")
@@ -152,6 +166,10 @@ describe("sources", () => {
       "/movies/genre/comedy",
       "/movies/year/2020",
       "/movies/genre/comedy/2020",
+      "/series",
+      "/series/genre/mystery",
+      "/series/year/2023",
+      "/series/genre/mystery/2023",
       "/people/31-tom-hanks",
       "/movies/keyword/4565-time-travel",
     ]);

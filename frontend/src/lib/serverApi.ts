@@ -1,4 +1,4 @@
-import type { CatalogFacets, CatalogPageData } from "./catalog";
+import type { CatalogFacets, CatalogPageData, MovieType } from "./catalog";
 import {
   CATALOG_REVALIDATE_SECONDS,
   HOME_REVALIDATE_SECONDS,
@@ -56,11 +56,11 @@ export async function fetchShowcaseOnServer(lang: Lang): Promise<Showcase | null
   }
 }
 
-/** Counts of the public set by genre, year and country (filters, address resolution); `null` on
- *  any failure. Cached with the pages that use it. */
-export async function fetchCatalogFacets(): Promise<CatalogFacets | null> {
+/** Counts of the films (default) or of the series of the public set by genre, year and country
+ *  (filters, address resolution); `null` on any failure. Cached with the pages that use it. */
+export async function fetchCatalogFacets(type: MovieType = "movie"): Promise<CatalogFacets | null> {
   try {
-    const response = await fetch(`${apiBase()}/api/public/catalog/facets`, {
+    const response = await fetch(`${apiBase()}/api/public/catalog/facets?type=${type}`, {
       next: { revalidate: CATALOG_REVALIDATE_SECONDS },
     });
     return response.ok ? ((await response.json()) as CatalogFacets) : null;

@@ -17,6 +17,7 @@ import {
   type CatalogPageData,
   type CatalogQuery,
   type CatalogSeo,
+  type MovieType,
   type Selection,
 } from "./catalog";
 import { translate, plural } from "./i18n";
@@ -34,6 +35,8 @@ export type CatalogRequest = {
   filtered: boolean;
   full: Selection;
   facets: CatalogFacets;
+  /** The section: films or series (what the facets count). */
+  type: MovieType;
   seo: CatalogSeo;
   apiQuery: string;
 };
@@ -50,14 +53,16 @@ export function readCatalogRequest(
   const query = parseCatalogQuery(params, facets);
   const filtered = hasQueryFilters(params);
   const full = effectiveSelection(path, query);
+  const type: MovieType = facets.type === "tv" ? "tv" : "movie";
   return {
     path,
     query,
     filtered,
     full,
     facets,
+    type,
     seo: decideCatalogSeo({ path, query, filtered, facets }),
-    apiQuery: apiQuery(full, query, lang, query.page),
+    apiQuery: apiQuery(full, query, lang, query.page, type),
   };
 }
 
@@ -68,8 +73,13 @@ export function catalogTexts(
   lang: Lang,
 ) {
   const t = translate(lang);
-  const heading = catalogHeading(selectionLabels(request.full, request.facets, lang), t);
-  const intro = catalogIntro(data, heading, lang, t, (n) => plural(lang, "movie", n));
+  const heading = catalogHeading(
+    selectionLabels(request.full, request.facets, lang),
+    t,
+    request.type,
+  );
+  const noun = request.type === "tv" ? "series" : "movie";
+  const intro = catalogIntro(data, heading, lang, t, (n) => plural(lang, noun, n), request.type);
   const title = catalogTitle(heading, t);
   return { heading, intro, title };
 }
@@ -115,7 +125,7 @@ export function catalogBreadcrumbs(request: CatalogRequest, lang: Lang) {
   return breadcrumbs(
     request.full,
     request.facets,
-    { home: "CineMate", movies: t("catalog.nav") },
+    { home: "CineMate", movies: t(request.type === "tv" ? "catalog.nav.series" : "catalog.nav") },
     lang,
   );
 }

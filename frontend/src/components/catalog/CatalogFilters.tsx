@@ -6,7 +6,6 @@ import {
   filterUrl,
   SORTS,
   type CatalogFacets,
-  type MovieType,
   type Selection,
   type Sort,
 } from "@/lib/catalog";
@@ -14,13 +13,14 @@ import { localePath } from "@/lib/langPath";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { countryNames } from "@/lib/movie";
 
-type Current = Selection & { decade?: number; type?: MovieType; sort: Sort };
+type Current = Selection & { decade?: number; sort: Sort };
 
 const selectClass =
   "h-11 w-full rounded-lg border border-line-strong bg-surface-2 px-3 text-body text-ink";
 
-/** Genre, year, decade, country, type and sort. A change goes to the address of the selection
- *  (a path where the scheme has one, the rest in the query). */
+/** Genre, year, decade, country and sort. A change goes to the address of the selection (a path
+ *  where the scheme has one, the rest in the query), always inside the current section: films and
+ *  series are switched by `SectionSwitch`. */
 export function CatalogFilters({
   facets,
   current,
@@ -123,18 +123,6 @@ export function CatalogFilters({
               {name}
             </option>
           ))}
-        </select>,
-      )}
-      {field(
-        t("catalog.filter.type"),
-        <select
-          className={selectClass}
-          value={current.type ?? ""}
-          onChange={(e) => go({ type: (e.target.value || undefined) as MovieType | undefined })}
-        >
-          {any}
-          <option value="movie">{t("catalog.type.movie")}</option>
-          <option value="tv">{t("catalog.type.tv")}</option>
         </select>,
       )}
       {field(

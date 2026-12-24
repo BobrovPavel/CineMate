@@ -2,7 +2,7 @@ import {
   breadcrumbs,
   catalogHeading,
   catalogPath,
-  CATALOG_ROOT,
+  sectionRoot,
   isIndexableSelection,
   selectionLabels,
   type CatalogFacets,
@@ -28,7 +28,7 @@ function linkFor(
   const t = translate(lang);
   return {
     path: catalogPath(sel, facets),
-    label: catalogHeading(selectionLabels(sel, facets, lang), t),
+    label: catalogHeading(selectionLabels(sel, facets, lang), t, facets.type ?? "movie"),
   };
 }
 
@@ -91,18 +91,21 @@ export function movieCollections(
 export function movieBreadcrumbs(
   movie: Pick<
     PublicMovie,
-    "id" | "title" | "title_en" | "original_title" | "genres" | "year"
+    "id" | "title" | "title_en" | "original_title" | "genres" | "year" | "type"
   >,
   facets: CatalogFacets | null,
   lang: Lang,
 ): { name: string; path: string }[] {
   const t = translate(lang);
-  const names = { home: "CineMate", movies: t("catalog.nav") };
+  const names = {
+    home: "CineMate",
+    movies: t(movie.type === "tv" ? "catalog.nav.series" : "catalog.nav"),
+  };
   const own = { name: movie.title, path: moviePath(movie.id, movie) };
   if (!facets) {
     return [
       { name: names.home, path: "/" },
-      { name: names.movies, path: CATALOG_ROOT },
+      { name: names.movies, path: sectionRoot(movie.type) },
       own,
     ];
   }

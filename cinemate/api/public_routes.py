@@ -416,17 +416,24 @@ def public_catalog_facets(
     request: Request,
     session: Annotated[Session, Depends(get_db_session)],
     catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
+    type: Annotated[Literal["movie", "tv"] | None, Query()] = None,
 ) -> CatalogFacetsOut:
     """Counts of the public set by genre, year and country, and the pairs with enough movies for
-    a page of their own (the filters, the address resolution and the sitemap). Cached briefly."""
+    a page of their own (the filters, the address resolution and the sitemap). With ``type`` only
+    films (``movie``) or only series (``tv``) are counted: the two sections are counted apart.
+    Cached briefly."""
     limit = public_limit()
-    cached = getattr(request.app.state, "catalog_facets", None)
+    cache = getattr(request.app.state, "catalog_facets", None)
+    if not isinstance(cache, dict):
+        cache = request.app.state.catalog_facets = {}
     now = time.monotonic()
+    cached = cache.get(type)
     if cached and cached[0] == limit and now - cached[1] < FACETS_TTL_SECONDS:
         return cached[2]
-    data = facets(session, limit, cache=catalog)
+    data = facets(session, limit, cache=catalog, type=type)
     out = CatalogFacetsOut(
         min_indexable=MIN_INDEXABLE_MOVIES,
+        type=type,
         genres=[
             CatalogGenreOut(id=g.id, name_en=g.name_en, name_ru=g.name_ru, count=n)
             for g, n in data.genres
@@ -436,7 +443,7 @@ def public_catalog_facets(
         genre_year=data.genre_year,
         genre_country=data.genre_country,
     )
-    request.app.state.catalog_facets = (limit, now, out)
+    cache[type] = (limit, now, out)
     return out
 
 

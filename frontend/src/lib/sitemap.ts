@@ -60,10 +60,13 @@ const keywordSource: SitemapSource = async () =>
     langs: ["en"] as const,
   }));
 
-/** The indexable catalogue pages (the same rule as the pages' own `index`, see `catalog.ts`). */
+/** The indexable catalogue pages of films and of series (the same rule as the pages' own
+ *  `index`, see `catalog.ts`); the two sections are counted apart. */
 const catalogSource: SitemapSource = async () => {
-  const facets = await fetchSitemapFacets();
-  return facets ? catalogSitemapPaths(facets).map((path) => ({ path })) : [];
+  const sections = await Promise.all((["movie", "tv"] as const).map(fetchSitemapFacets));
+  return sections.flatMap((facets) =>
+    facets ? catalogSitemapPaths(facets).map((path) => ({ path })) : [],
+  );
 };
 
 /**
