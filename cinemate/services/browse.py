@@ -31,7 +31,7 @@ from cinemate.db.models import (
     User,
 )
 from cinemate.services.public_movies import ORDER as POPULARITY_ORDER
-from cinemate.services.public_movies import _eligible, public_limit
+from cinemate.services.public_movies import PublicLimit, as_limit, public_ids, public_limit
 from cinemate.services.ratings import CINEMATE_MIN_RATINGS
 
 log = logging.getLogger(__name__)
@@ -104,8 +104,9 @@ def valid_country(code: str) -> bool:
     return bool(_COUNTRY.fullmatch(code))
 
 
-def _public_ids(limit: int) -> Select:
-    return select(Movie.id).where(_eligible()).order_by(*POPULARITY_ORDER).limit(limit)
+def _public_ids(limit: "int | PublicLimit") -> Select:
+    """The ids of the public set: the top films and the top series, ranked apart."""
+    return public_ids(limit)
 
 
 @dataclass(frozen=True)
@@ -149,7 +150,9 @@ class CatalogSnapshot:
         }
 
 
-def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogSnapshot:
+def build_snapshot(
+    session: Session, limit: int | PublicLimit, clock: float = 0.0
+) -> CatalogSnapshot:
     """Read the public set of size ``limit`` and the likes of its movies, per pool."""
     ids = _public_ids(limit).subquery()
     rows = session.execute(
@@ -253,11 +256,11 @@ class CatalogCache:
         self._refreshing: set[int] = set()
         self.thread: threading.Thread | None = None  # the last background rebuild
 
-    def _build(self, limit: int) -> CatalogSnapshot:
+    def _build(self, limit: PublicLimit) -> CatalogSnapshot:
         with self._factory() as session:
             return build_snapshot(session, limit, self._clock())
 
-    def _refresh(self, limit: int) -> None:
+    def _refresh(self, limit: PublicLimit) -> None:
         try:
             snap = self._build(limit)
             with self._lock:
@@ -272,7 +275,8 @@ class CatalogCache:
             with self._lock:
                 self._refreshing.discard(limit)
 
-    def get(self, limit: int) -> CatalogSnapshot:
+    def get(self, limit: int | PublicLimit) -> CatalogSnapshot:
+        limit = as_limit(limit)
         with self._lock:
             snap = self._snapshots.get(limit)
             if snap is not None and self._clock() - snap.at < self._ttl:
@@ -336,7 +340,7 @@ def query_catalog(
     sort: str = "liked",
     page: int = 1,
     page_size: int = PAGE_SIZE,
-    limit: int | None = None,
+    limit: int | PublicLimit | None = None,
     cache: CatalogCache | None = None,
     today: date | None = None,
 ) -> CatalogPage:
@@ -358,8 +362,8 @@ def query_catalog(
         raise ValueError("country must be an ISO 3166-1 alpha-2 code")
     page = max(page, 1)
     page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
-    limit = public_limit() if limit is None else limit
-    if limit <= 0:
+    limit = public_limit() if limit is None else as_limit(limit)
+    if not limit:
         return CatalogPage(0, [])
     snap = cache.get(limit) if cache is not None else build_snapshot(session, limit)
     selected = [e for e in snap.entries if _matches(e, flt)]  # popularity order = rank
@@ -470,10 +474,12 @@ class Facets:
     genre_country: list[tuple[int, str, int]]
 
 
-def facets(session: Session, limit: int | None = None, cache: CatalogCache | None = None) -> Facets:
+def facets(
+    session: Session, limit: int | PublicLimit | None = None, cache: CatalogCache | None = None
+) -> Facets:
     """Counts over the public set; pairs are kept only from ``MIN_INDEXABLE_MOVIES`` movies."""
-    limit = public_limit() if limit is None else limit
-    if limit <= 0:
+    limit = public_limit() if limit is None else as_limit(limit)
+    if not limit:
         return Facets([], [], [], [], [])
     snap = cache.get(limit) if cache is not None else build_snapshot(session, limit)
     year_count = Counter(e.year for e in snap.entries if e.year)

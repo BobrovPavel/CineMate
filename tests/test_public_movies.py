@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from cinemate.api.app import create_app
@@ -13,6 +14,9 @@ from cinemate.db.models import (
 )
 from cinemate.services.public_movies import (
     DEFAULT_LIMIT,
+    DEFAULT_SERIES_LIMIT,
+    PublicLimit,
+    PublicSetCache,
     is_public,
     public_limit,
     public_movies,
@@ -99,15 +103,13 @@ def test_public_set_rule(monkeypatch):
 
 
 def test_limit_setting():
-    assert public_limit({}) == DEFAULT_LIMIT
-    assert public_limit({"PUBLIC_MOVIES_LIMIT": "5"}) == 5
-    for bad in ("x", "-1"):
-        try:
-            public_limit({"PUBLIC_MOVIES_LIMIT": bad})
-        except ValueError as exc:
-            assert "PUBLIC_MOVIES_LIMIT" in str(exc)
-        else:
-            raise AssertionError("expected ValueError")
+    assert public_limit({}) == PublicLimit(DEFAULT_LIMIT, DEFAULT_SERIES_LIMIT)
+    assert public_limit({"PUBLIC_MOVIES_LIMIT": "5"}) == PublicLimit(5, DEFAULT_SERIES_LIMIT)
+    assert public_limit({"PUBLIC_SERIES_LIMIT": "0"}) == PublicLimit(DEFAULT_LIMIT, 0)
+    for name in ("PUBLIC_MOVIES_LIMIT", "PUBLIC_SERIES_LIMIT"):
+        for bad in ("x", "-1"):
+            with pytest.raises(ValueError, match=name):
+                public_limit({name: bad})
 
 
 def test_api_without_session(monkeypatch):
@@ -253,7 +255,7 @@ def test_sitemap_limit_does_not_multiply_snapshots(monkeypatch):
     with _client(monkeypatch, "3") as client:
         for n in (1, 2, 3, 50):
             client.get(f"/api/public/sitemap/movies?limit={n}")
-        assert list(client.app.state.public_set._snapshots) == [3]
+        assert list(client.app.state.public_set._snapshots) == [PublicLimit(3, 20000)]
 
 
 def test_failed_rebuild_keeps_snapshot_and_backs_off():
@@ -274,7 +276,7 @@ def test_failed_rebuild_keeps_snapshot_and_backs_off():
     assert cache.sitemap(3, 3) == first
     cache.thread.join(5)
     assert cache.sitemap(3, 3) == first  # backed off: no second attempt
-    assert calls == [3]
+    assert calls == [PublicLimit(3, 3)]
 
 
 def test_sitemap_pages_cover_set_over_50000(monkeypatch):
@@ -312,8 +314,8 @@ def test_sitemap_pages_cover_set_over_50000(monkeypatch):
         assert client.get("/api/public/sitemap/movies?limit=50001").status_code == 422
 
 
-def test_default_limit_is_60000():
-    assert DEFAULT_LIMIT == 60000
+def test_default_limits_total_60000():
+    assert (DEFAULT_LIMIT, DEFAULT_SERIES_LIMIT) == (40000, 20000)
 
 
 def test_cache_sitemap_offset_window():
@@ -324,3 +326,90 @@ def test_cache_sitemap_offset_window():
     full = [e.id for e in cache.sitemap(100, 100)]
     assert [e.id for e in cache.sitemap(2, 100, 1)] == full[1:3]
     assert cache.sitemap(5, 100, len(full)) == []
+
+
+def _kinds_app():
+    """Every series is more popular than every film (the situation of the live site)."""
+    app = create_app("sqlite:///:memory:", warm_matrices=False)
+    with app.state.session_factory() as session:
+        session.add_all(
+            [
+                _movie(1, 10.0),
+                _movie(2, 9.0),
+                _movie(3, 8.0),
+                _movie(4, 100.0, tmdb_type="tv"),
+                _movie(5, 90.0, tmdb_type="tv"),
+                _movie(6, 80.0, tmdb_type="tv"),
+            ]
+        )
+        session.commit()
+    return app
+
+
+LIMITS = PublicLimit(2, 1)
+EXPECTED = {1, 2, 4}  # two top films and the top series
+
+
+def test_films_and_series_are_ranked_apart():
+    app = _kinds_app()
+    with app.state.session_factory() as session:
+        assert {m.id for m in public_movies(session, LIMITS)} == EXPECTED
+        assert [m.id for m in public_movies(session, LIMITS)] == [4, 1, 2]  # one popularity order
+        by_id = {m.id: m for m in session.query(Movie)}
+        assert {i for i, m in by_id.items() if is_public(session, m, LIMITS)} == EXPECTED
+        assert {m.id for m in public_movies(session, PublicLimit(2, 0))} == {1, 2}
+        assert {m.id for m in public_movies(session, PublicLimit(0, 2))} == {4, 5}
+        assert public_movies(session, PublicLimit(0, 0)) == []
+
+
+def test_is_public_cache_and_sitemap_agree_with_the_count_query():
+    app = _kinds_app()
+    cache = PublicSetCache(app.state.session_factory)
+    with app.state.session_factory() as session:
+        for m in session.query(Movie):
+            assert cache.is_public(m, LIMITS) == is_public(session, m, LIMITS)
+    assert {e.id for e in cache.sitemap(100, LIMITS)} == EXPECTED
+    assert [e.id for e in cache.sitemap(100, LIMITS)] == [4, 1, 2]
+    assert cache.sitemap(100, PublicLimit(0, 0)) == []
+
+
+def test_pages_sitemap_and_catalogue_give_one_set(monkeypatch):
+    from cinemate.services.browse import CatalogFilter, query_catalog
+
+    monkeypatch.setenv("PUBLIC_MOVIES_LIMIT", "2")
+    monkeypatch.setenv("PUBLIC_SERIES_LIMIT", "1")
+    app = _kinds_app()
+    with TestClient(app) as client:
+        sitemap = {m["id"] for m in client.get("/api/public/sitemap/movies").json()}
+        pages = {i for i in range(1, 7) if client.get(f"/api/public/movies/{i}").json()["public"]}
+    with app.state.session_factory() as session:
+        catalogue = query_catalog(
+            session, CatalogFilter(), pool="world", sort="popular", page_size=50
+        )
+    assert sitemap == pages == {r.movie.id for r in catalogue.rows} == EXPECTED
+
+
+def test_series_section_can_be_closed(monkeypatch):
+    monkeypatch.setenv("PUBLIC_SERIES_LIMIT", "0")
+    app = _kinds_app()
+    with TestClient(app) as client:
+        assert {m["id"] for m in client.get("/api/public/sitemap/movies").json()} == {1, 2, 3}
+
+
+def test_bare_number_applies_to_each_section_and_capped_limits_both():
+    from cinemate.services.public_movies import as_limit
+
+    assert as_limit(3) == PublicLimit(3, 3)
+    assert as_limit(PublicLimit(1, 2)) == PublicLimit(1, 2)
+    assert PublicLimit(40000, 20000).capped(1000) == PublicLimit(1000, 1000)
+    assert PublicLimit(5, 0).capped(1000) == PublicLimit(5, 0)
+    assert not PublicLimit(0, 0) and PublicLimit(0, 1)
+
+
+def test_public_coverage_counts_both_sections():
+    from cinemate.db.enrich import public_coverage
+
+    app = _kinds_app()
+    with app.state.session_factory() as session:
+        assert public_coverage(session, LIMITS).total == len(EXPECTED)
+        assert public_coverage(session, PublicLimit(0, 0)).total == 0

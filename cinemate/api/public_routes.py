@@ -121,11 +121,11 @@ def public_movie(
     limit = public_limit()
     franchise = (
         franchise_of(session, catalog.get(limit), movie, language)
-        if movie.collection_id is not None and limit > 0
+        if movie.collection_id is not None and bool(limit)
         else None
     )
     keywords = (
-        movie_keywords(catalog.get(limit), movie.id) if language == "en" and limit > 0 else []
+        movie_keywords(catalog.get(limit), movie.id) if language == "en" and bool(limit) else []
     )
     return PublicMovieOut(
         id=movie.id,
@@ -372,7 +372,7 @@ def public_catalog(
         limit = public_limit()
         info = (
             keyword_info(session, catalog.get(limit), keyword)
-            if language == "en" and limit > 0
+            if language == "en" and bool(limit)
             else None
         )
         if info is None:
@@ -447,7 +447,7 @@ def sitemap_keywords(
     """Keywords with an open page (at least ``MIN_INDEXABLE_MOVIES`` public movies, most movies
     first) for the sitemap of the English version, from the catalogue snapshot."""
     limit = public_limit()
-    if limit <= 0:
+    if not limit:
         return []
     return [
         PublicKeywordSitemapItem(id=k, name=name)
@@ -492,7 +492,7 @@ def public_person(
     limit = public_limit()
     films = (
         filmography(session, catalog.get(limit), person.id, pool_for_language(language))
-        if limit > 0
+        if bool(limit)
         else None
     )
     if films is None:

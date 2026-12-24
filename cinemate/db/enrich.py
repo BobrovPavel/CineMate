@@ -15,7 +15,7 @@ from cinemate.db.details import apply_extended
 from cinemate.db.features import apply_features
 from cinemate.db.models import Movie, MovieCredit, MovieKeyword, Rating
 from cinemate.db.text import fit
-from cinemate.services.public_movies import public_ids
+from cinemate.services.public_movies import PublicLimit, as_limit, public_ids
 from cinemate.tmdb import DEFAULT_WORKERS, TmdbClient, TmdbDetails, fetch_many
 
 DEFAULT_STALE_DAYS = 30
@@ -113,11 +113,11 @@ def _passes(
     extended: bool,
     missing_features: bool,
     refresh_titles: bool,
-    public_limit: int = 0,
+    public_limit: int | PublicLimit = 0,
 ) -> list[_Pass]:
     rated = select(Rating.id).where(Rating.movie_id == Movie.id).exists()
     if extended:
-        public = Movie.id.in_(public_ids(public_limit)) if public_limit > 0 else false()
+        public = Movie.id.in_(public_ids(public_limit)) if as_limit(public_limit) else false()
         missing = Movie.details_fetched_at.is_(None)
         stale = Movie.details_fetched_at < cutoff
         catalog_stale = Movie.details_fetched_at < catalog_cutoff
@@ -194,7 +194,7 @@ def enrich_movies(
     missing_features: bool = False,
     workers: int = DEFAULT_WORKERS,
     extended: bool = False,
-    public_limit: int = 0,
+    public_limit: int | PublicLimit = 0,
     report: Callable[[str], None] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> EnrichStats:
@@ -213,7 +213,7 @@ def enrich_movies(
     count) are requested, whatever their age: first those with ratings in any pool, then the rest.
     With ``extended`` only movies with ratings in any pool whose extended data (credits,
     keywords, age rating, budget...) is missing or stale are requested, with ``extended=True``;
-    with ``public_limit`` > 0 the movies of the public set of that size (see
+    with a non-empty ``public_limit`` the titles of the public set of that size (see
     ``cinemate.services.public_movies``) are included even without ratings: those without
     extended data first, the most popular first, then the stale ones (rated by ``stale_days``,
     the rest by ``catalog_stale_days``). A last pass fills the release date of the public set
@@ -339,10 +339,10 @@ class PublicCoverage:
     collection: int
 
 
-def public_coverage(session: Session, public_limit: int) -> PublicCoverage:
+def public_coverage(session: Session, public_limit: int | PublicLimit) -> PublicCoverage:
     """Coverage of the public set of size ``public_limit`` by credits, keywords, age rating and
     franchise (collection)."""
-    if public_limit <= 0:
+    if not as_limit(public_limit):
         return PublicCoverage(0, 0, 0, 0, 0)
     in_set = Movie.id.in_(public_ids(public_limit))
 
