@@ -158,6 +158,30 @@ describe("адрес страницы фильма: /movies/<id>-<slug>", () => 
   });
 });
 
+describe("адрес страницы персоны: /people/<id>-<slug>", () => {
+  const person = (id: number) => Response.json({ id, name: "Tom Hanks", public: true });
+
+  it("/people/<id> и неверное имя → 301 на адрес с английским именем, язык и запрос сохраняются", async () => {
+    fetchMock.mockResolvedValue(person(201));
+    const en = await middleware(req("/people/201?page=2"));
+    expect(en.status).toBe(301);
+    expect(location(en)).toBe("http://site.test/people/201-tom-hanks?page=2");
+    const ru = await middleware(req("/ru/people/201-wrong"));
+    expect(ru.status).toBe(301);
+    expect(location(ru)).toBe("http://site.test/ru/people/201-tom-hanks");
+    expect(String(fetchMock.mock.calls[0][0])).toBe("http://api.test/api/public/people/201?lang=en");
+  });
+
+  it("верный адрес проходит как есть; неизвестный id и сбой API не переадресуются", async () => {
+    fetchMock.mockResolvedValue(person(202));
+    expect((await middleware(req("/people/202-tom-hanks"))).status).toBe(200);
+    fetchMock.mockResolvedValue(new Response("{}", { status: 404 }));
+    expect((await middleware(req("/people/203"))).status).toBe(200);
+    fetchMock.mockRejectedValue(new Error("down"));
+    expect((await middleware(req("/people/204"))).status).toBe(200);
+  });
+});
+
 describe("внутренний префикс /en не публичен", () => {
   it("/en/movies/5 → 308 на /movies/5", async () => {
     const response = await middleware(req("/en/movies/5"));
