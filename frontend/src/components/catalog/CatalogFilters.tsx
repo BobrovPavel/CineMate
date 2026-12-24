@@ -6,6 +6,7 @@ import {
   listUrl,
   SORTS,
   type CatalogFacets,
+  type MovieType,
   type Selection,
   type Sort,
 } from "@/lib/catalog";
@@ -13,10 +14,13 @@ import { localePath } from "@/lib/langPath";
 import { useLocale, useT } from "@/lib/LocaleProvider";
 import { countryNames } from "@/lib/movie";
 
-type Current = Selection & { decade?: number; sort: Sort };
+export type FiltersCurrent = Selection & { decade?: number; sort: Sort; type?: MovieType };
+type Current = FiltersCurrent;
 
 const selectClass =
-  "h-11 w-full rounded-lg border border-line-strong bg-surface-2 px-3 text-body text-ink";
+  "h-11 w-full rounded-lg border bg-surface-2 px-3 text-body text-ink";
+const plainBorder = "border-line-strong";
+const chosenBorder = "border-accent";
 
 /** Genre, year, decade, country and sort. A change goes to the address of the selection (a path
  *  where the scheme has one, the rest in the query), always inside the current section: films and
@@ -25,11 +29,23 @@ export function CatalogFilters({
   facets,
   current,
   sorts = SORTS,
+  onChange,
+  withType = false,
+  highlight = false,
+  stacked = false,
 }: {
   facets: CatalogFacets;
   current: Current;
-  /** The sort orders to offer (the ones that change something here). */
+  /** The sort orders to offer (the ones that change something here); none hides the field. */
   sorts?: readonly Sort[];
+  /** Takes the new selection instead of going to its catalogue address (the search screen). */
+  onChange?: (next: Current) => void;
+  /** Adds the "Type" field (films / series). */
+  withType?: boolean;
+  /** Outlines the chosen fields with the `accent` colour. */
+  highlight?: boolean;
+  /** One field per row (the sheet on a phone). */
+  stacked?: boolean;
 }) {
   const t = useT();
   const lang = useLocale();
@@ -44,15 +60,21 @@ export function CatalogFilters({
 
   function go(change: Partial<Current>) {
     const next = { ...current, ...change };
+    if ("type" in change && change.type === undefined) delete next.type;
     // A year and a decade together make no sense: the last choice wins.
     if ("year" in change && change.year !== undefined) delete next.decade;
     if ("decade" in change && change.decade !== undefined) delete next.year;
-    router.push(localePath(lang, listUrl(next, facets)));
+    if (onChange) onChange(next);
+    else router.push(localePath(lang, listUrl(next, facets)));
   }
 
   const num = (value: string) => (value === "" ? undefined : Number(value));
+  const border = (chosen: boolean) =>
+    `${selectClass} ${highlight && chosen ? chosenBorder : plainBorder}`;
   const field = (label: string, control: React.ReactNode) => (
-    <label className="flex min-w-36 flex-1 flex-col gap-1 text-caption text-ink-2">
+    <label
+      className={`flex flex-col gap-1 text-caption text-ink-2 ${stacked ? "w-full" : "min-w-36 flex-1"}`}
+    >
       {label}
       {control}
     </label>
@@ -63,12 +85,12 @@ export function CatalogFilters({
     <form
       aria-label={t("catalog.filters")}
       onSubmit={(e) => e.preventDefault()}
-      className="flex flex-wrap gap-3"
+      className={stacked ? "flex flex-col gap-3" : "flex flex-wrap gap-3"}
     >
       {field(
         t("catalog.filter.genre"),
         <select
-          className={selectClass}
+          className={border(current.genre !== undefined)}
           value={current.genre ?? ""}
           onChange={(e) => go({ genre: num(e.target.value) })}
         >
@@ -83,7 +105,7 @@ export function CatalogFilters({
       {field(
         t("catalog.filter.year"),
         <select
-          className={selectClass}
+          className={border(current.year !== undefined)}
           value={current.year ?? ""}
           onChange={(e) => go({ year: num(e.target.value) })}
         >
@@ -98,7 +120,7 @@ export function CatalogFilters({
       {field(
         t("catalog.filter.decade"),
         <select
-          className={selectClass}
+          className={border(current.decade !== undefined)}
           value={current.decade ?? ""}
           onChange={(e) => go({ decade: num(e.target.value) })}
         >
@@ -113,7 +135,7 @@ export function CatalogFilters({
       {field(
         t("catalog.filter.country"),
         <select
-          className={selectClass}
+          className={border(current.country !== undefined)}
           value={current.country ?? ""}
           onChange={(e) => go({ country: e.target.value || undefined })}
         >
@@ -125,20 +147,36 @@ export function CatalogFilters({
           ))}
         </select>,
       )}
-      {field(
-        t("catalog.filter.sort"),
-        <select
-          className={selectClass}
-          value={current.sort}
-          onChange={(e) => go({ sort: e.target.value as Sort })}
-        >
-          {sorts.map((sort) => (
-            <option key={sort} value={sort}>
-              {t(`catalog.sort.${sort}`)}
-            </option>
-          ))}
-        </select>,
-      )}
+      {withType &&
+        field(
+          t("catalog.filter.type"),
+          <select
+            className={border(current.type !== undefined)}
+            value={current.type ?? ""}
+            onChange={(e) =>
+              go({ type: e.target.value === "" ? undefined : (e.target.value as MovieType) })
+            }
+          >
+            {any}
+            <option value="movie">{t("catalog.type.movie")}</option>
+            <option value="tv">{t("catalog.type.tv")}</option>
+          </select>,
+        )}
+      {sorts.length > 0 &&
+        field(
+          t("catalog.filter.sort"),
+          <select
+            className={border(false)}
+            value={current.sort}
+            onChange={(e) => go({ sort: e.target.value as Sort })}
+          >
+            {sorts.map((sort) => (
+              <option key={sort} value={sort}>
+                {t(`catalog.sort.${sort}`)}
+              </option>
+            ))}
+          </select>,
+        )}
     </form>
   );
 }

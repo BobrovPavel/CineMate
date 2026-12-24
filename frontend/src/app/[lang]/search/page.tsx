@@ -1,10 +1,12 @@
 "use client";
 
 import { CloudOff, SearchX, X } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { MovieRow } from "@/components/MovieRow";
+import { SearchFilters } from "@/components/search/SearchFilters";
+import { AppLink } from "@/components/ui/AppLink";
 import { Chip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SearchField } from "@/components/ui/SearchField";
@@ -17,12 +19,15 @@ import {
   postRating,
   postWatchlist,
   resolveMovie,
+  searchFacets,
   searchMovies,
+  searchTitles,
   type SearchResult,
 } from "@/lib/api";
+import type { CatalogFacets } from "@/lib/catalog";
 import { useDeferredAction } from "@/lib/useDeferredAction";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
-import { loadAnchor } from "@/lib/scrollAnchor";
+import { clearAnchor, loadAnchor } from "@/lib/scrollAnchor";
 import { addRecent, loadRecent, removeRecent, saveRecent } from "@/lib/recentSearches";
 import {
   isSearchable,
@@ -33,22 +38,67 @@ import {
   type SearchAction,
   updateResult,
 } from "@/lib/search";
+import {
+  createLatest,
+  filterCount,
+  hasText,
+  isBlank,
+  parseSearchParams,
+  resetFilters,
+  searchHref,
+  titlesParams,
+  usesTitlesApi,
+  type SearchState,
+} from "@/lib/searchFilters";
 import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
 import { GOALS, trackGoal } from "@/lib/analytics";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 
 const ANCHOR_KEY = "search";
-const QUERY_KEY = "cinemate.search.query";
+/** How many pages of which address were loaded: "Back" from a movie brings the same list. */
+const PAGES_KEY = "cinemate.search.pages";
 
 type Status = "idle" | "loading" | "ready" | "unavailable" | "error";
 
 export default function SearchPage() {
   return (
     <ToastProvider>
-      <Search />
+      <Suspense>
+        <Search />
+      </Suspense>
     </ToastProvider>
   );
+}
+
+function savedPages(): { href: string; pages: number } | null {
+  try {
+    const raw = window.sessionStorage.getItem(PAGES_KEY);
+    const data = raw ? (JSON.parse(raw) as { href?: unknown; pages?: unknown }) : null;
+    if (data && typeof data.href === "string" && typeof data.pages === "number" && data.pages >= 1) {
+      return { href: data.href, pages: Math.min(Math.floor(data.pages), 50) };
+    }
+  } catch {
+    // Storage blocked: the list starts from the first page.
+  }
+  return null;
+}
+
+const savedHref = () => savedPages()?.href ?? null;
+
+/** Pages to bring back: those that were on the screen when a movie was opened from this list. */
+function loadedPages(href: string): number {
+  const saved = savedPages();
+  const back = loadAnchor(window.sessionStorage, ANCHOR_KEY) !== null;
+  return back && saved && saved.href === href ? saved.pages : 1;
+}
+
+function savePages(href: string, pages: number) {
+  try {
+    window.sessionStorage.setItem(PAGES_KEY, JSON.stringify({ href, pages }));
+  } catch {
+    // ignore
+  }
 }
 
 function Search() {
@@ -58,34 +108,39 @@ function Search() {
   const toHref = useHref();
   const toast = useToast();
   const deferred = useDeferredAction();
-  const [query, setQuery] = useState("");
+  const params = useSearchParams();
+  // The address is the state: the first one is read from it, later ones are written to it.
+  const [state, setState] = useState<SearchState>(() => parseSearchParams(params));
   const [status, setStatus] = useState<Status>("idle");
   const [results, setResults] = useState<SearchResult[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [more, setMore] = useState<"idle" | "loading" | "error">("idle");
+  const [facets, setFacets] = useState<CatalogFacets | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [recent, setRecent] = useState<string[]>([]);
   const field = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const latest = useRef(createLatest());
+  const facetCache = useRef(new Map<string, CatalogFacets>());
+  const restored = useRef(false);
+
+  const href = searchHref(state);
+  const titlesMode = usesTitlesApi(state);
 
   useEffect(() => {
     field.current?.querySelector("input")?.focus();
     setRecent(loadRecent(window.localStorage));
-    // Back from a movie: the same query, so the same results (and the card) come back.
-    if (loadAnchor(window.sessionStorage, ANCHOR_KEY)) {
-      try {
-        const saved = window.sessionStorage.getItem(QUERY_KEY);
-        if (saved) setQuery(saved);
-      } catch {
-        // Storage blocked: start with an empty query.
-      }
-    }
+    // A saved position belongs to the list it was saved from, not to another address.
+    if (savedHref() !== href) clearAnchor(window.sessionStorage, ANCHOR_KEY);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    try {
-      window.sessionStorage.setItem(QUERY_KEY, query);
-    } catch {
-      // ignore
-    }
-  }, [query]);
+  function update(next: SearchState) {
+    setState(next);
+    window.history.replaceState(window.history.state, "", toHref(searchHref(next)));
+  }
 
   useScrollAnchor(ANCHOR_KEY, status === "ready" && results.length > 0);
 
@@ -96,38 +151,131 @@ function Search() {
 
   /** A query is kept only once the user commits to it (Enter, open or rate a result). */
   function commit() {
-    if (isSearchable(query)) store(addRecent(recent, normalizeQuery(query)));
+    if (isSearchable(state.q)) store(addRecent(recent, normalizeQuery(state.q)));
   }
 
+  // The options of the filters: those of the chosen section, kept once fetched.
   useEffect(() => {
-    if (!isSearchable(query)) {
-      setStatus("idle");
-      setResults([]);
+    const key = state.type ?? "all";
+    const cached = facetCache.current.get(key);
+    if (cached) {
+      setFacets(cached);
       return;
     }
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setStatus("loading");
-      try {
-        const found = await searchMovies(normalizeQuery(query), controller.signal);
-        setResults(found);
-        setStatus("ready");
-      } catch (e) {
-        if (controller.signal.aborted) return;
-        if (e instanceof ApiError && e.status === 401) {
-          router.replace(toHref("/onboarding"));
-        } else if (e instanceof ApiError && e.status === 503) {
-          setStatus("unavailable");
-        } else {
-          setStatus("error");
-        }
+    searchFacets(state.type, controller.signal)
+      .then((data) => {
+        facetCache.current.set(key, data);
+        setFacets(data);
+      })
+      .catch(() => {
+        // No options: the filters stay hidden, the text search still works.
+      });
+    return () => controller.abort();
+  }, [state.type]);
+
+  useEffect(() => {
+    const id = latest.current.next();
+    setMore("idle");
+    if (isBlank(state) || (!titlesMode && !isSearchable(state.q))) {
+      setStatus("idle");
+      setResults([]);
+      setTotal(0);
+      return;
+    }
+    const controller = new AbortController();
+    const fail = (e: unknown) => {
+      if (controller.signal.aborted || !latest.current.isCurrent(id)) return;
+      if (e instanceof ApiError && e.status === 401) {
+        router.replace(toHref("/onboarding"));
+      } else if (e instanceof ApiError && e.status === 503) {
+        setStatus("unavailable");
+      } else {
+        setStatus("error");
       }
-    }, SEARCH_DEBOUNCE_MS);
+    };
+    const timer = setTimeout(
+      async () => {
+        setStatus("loading");
+        try {
+          if (!titlesMode) {
+            const found = await searchMovies(normalizeQuery(state.q), controller.signal);
+            if (!latest.current.isCurrent(id)) return;
+            setResults(found);
+            setTotal(found.length);
+            setPages(1);
+            setPage(1);
+            setStatus("ready");
+            return;
+          }
+          const query = titlesParams(state);
+          const first = await searchTitles(query, 1, controller.signal);
+          let items = first.items;
+          let last = 1;
+          // Back from a movie: the pages that were on the screen come back with the list.
+          const wanted = restored.current ? 1 : Math.min(loadedPages(href), first.pages);
+          restored.current = true;
+          while (last < wanted) {
+            const next = await searchTitles(query, last + 1, controller.signal);
+            items = [...items, ...next.items];
+            last = next.page;
+          }
+          if (!latest.current.isCurrent(id)) return;
+          setResults(items);
+          setTotal(first.total);
+          setPages(first.pages);
+          setPage(last);
+          setStatus("ready");
+        } catch (e) {
+          fail(e);
+        }
+      },
+      hasText(state) ? SEARCH_DEBOUNCE_MS : 0,
+    );
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, router, toHref]);
+    // `state` is the whole input; `href` stands for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [href, router, toHref]);
+
+  // What is on the screen, for "Back" from a movie.
+  useEffect(() => {
+    if (status === "ready") savePages(href, page);
+  }, [status, href, page]);
+
+  const loadMore = useCallback(async () => {
+    if (more === "loading" || page >= pages || !titlesMode) return;
+    const id = latest.current.current();
+    setMore("loading");
+    try {
+      const next = await searchTitles(titlesParams(state), page + 1);
+      if (!latest.current.isCurrent(id)) return;
+      setResults((prev) => {
+        const seen = new Set(prev.map(resultKey));
+        return [...prev, ...next.items.filter((r) => !seen.has(resultKey(r)))];
+      });
+      setPage(next.page);
+      setMore("idle");
+    } catch {
+      if (latest.current.isCurrent(id)) setMore("error");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [more, page, pages, href, titlesMode]);
+
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node || status !== "ready" || more !== "idle" || page >= pages || !titlesMode) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadMore();
+      },
+      { rootMargin: "800px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [loadMore, status, more, page, pages, titlesMode]);
 
   function track(key: string, on: boolean) {
     setPending((s) => {
@@ -192,7 +340,7 @@ function Search() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-200 px-4 pb-6 md:px-6">
+    <main className="mx-auto w-full max-w-240 px-4 pb-6 md:px-6">
       <div className="glass ny-bar sticky top-16 z-10 -mx-4 border-b px-4 py-3 md:-mx-6 md:px-6">
         <div
           ref={field}
@@ -201,8 +349,8 @@ function Search() {
           }}
         >
           <SearchField
-            value={query}
-            onValueChange={setQuery}
+            value={state.q}
+            onValueChange={(q) => update({ ...state, q })}
             maxLength={100}
             placeholder={t("search.label")}
             aria-label={t("search.label")}
@@ -210,7 +358,35 @@ function Search() {
         </div>
       </div>
 
+      {facets && (
+        <div className="mt-6">
+          <SearchFilters
+            facets={facets}
+            state={state}
+            onChange={update}
+            total={total}
+            sortable={!hasText(state)}
+          />
+        </div>
+      )}
+
       <div className="mt-4">
+        {status === "ready" && (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p role="status" className="text-small text-ink-2">
+              {t("search.found", { count: total.toLocaleString(locale) })}
+            </p>
+            {filterCount(state) > 0 && (
+              <button
+                type="button"
+                onClick={() => update(resetFilters(state))}
+                className="press inline-flex h-11 items-center px-1 text-small font-medium text-accent hover:underline"
+              >
+                {t("search.resetAll")}
+              </button>
+            )}
+          </div>
+        )}
         {status === "idle" && (
           <>
             {recent.length > 0 && (
@@ -221,7 +397,7 @@ function Search() {
                 <ul className="flex flex-wrap gap-2">
                   {recent.map((q) => (
                     <li key={q} className="inline-flex items-center">
-                      <Chip onClick={() => setQuery(q)} className="rounded-r-none pr-2">
+                      <Chip onClick={() => update({ ...state, q })} className="rounded-r-none pr-2">
                         {q}
                       </Chip>
                       <Tooltip title={t("ui.removeQuery")}>
@@ -242,6 +418,9 @@ function Search() {
                 </ul>
               </section>
             )}
+            <AppLink href={toHref("/movies")} className="text-small font-medium text-accent hover:underline">
+              {t("catalog.browse.all")}
+            </AppLink>
           </>
         )}
 
@@ -308,6 +487,25 @@ function Search() {
               );
             })}
           </ul>
+        )}
+        {status === "ready" && results.length > 0 && (
+          <>
+            <div ref={sentinel} aria-hidden="true" />
+            {more === "loading" && (
+              <p role="status" className="py-3 text-small text-ink-2">
+                {t("search.loadingMore")}
+              </p>
+            )}
+            {more === "error" && (
+              <button
+                type="button"
+                onClick={() => void loadMore()}
+                className="press my-3 w-fit rounded-full bg-surface-3 px-4 py-2 text-small text-ink"
+              >
+                {t("catalog.loadError")}
+              </button>
+            )}
+          </>
         )}
       </div>
     </main>
