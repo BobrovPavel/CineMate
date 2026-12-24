@@ -1,5 +1,6 @@
 """Session and profile endpoints."""
 
+import math
 import uuid
 from typing import Annotated, Literal
 
@@ -16,6 +17,7 @@ from cinemate.api.deps import (
     get_matrix_store,
     get_showcase_cache,
     get_similar_cache,
+    get_title_index,
     get_tmdb_client,
     language_from_request,
     session_token,
@@ -24,6 +26,8 @@ from cinemate.api.schemas import (
     BecauseOf,
     BecauseTaste,
     CastOut,
+    CatalogFacetsOut,
+    CatalogGenreOut,
     CategoryMovieOut,
     CategoryPrefIn,
     CategoryPrefOut,
@@ -57,6 +61,7 @@ from cinemate.api.schemas import (
     ShowcasePosterOut,
     SimilarMovieOut,
     SimilarOut,
+    TitlesPageOut,
     Twin,
     WatchlistIn,
     WatchlistItem,
@@ -89,7 +94,7 @@ from cinemate.services.accounts import (
     sign_in_with_link,
     sign_out,
 )
-from cinemate.services.browse import CatalogCache
+from cinemate.services.browse import CatalogCache, CatalogFilter, valid_country
 from cinemate.services.categories import (
     get_category_movies,
     get_category_prefs,
@@ -118,9 +123,17 @@ from cinemate.services.recommendations import (
     get_recommendations,
 )
 from cinemate.services.save_prompts import log_save_prompt
-from cinemate.services.search import search_local, search_movies
+from cinemate.services.search import (
+    LOCAL_PAGE_SIZE,
+    SearchResult,
+    local_results,
+    normalize_query,
+    search_local,
+    search_movies,
+)
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.similar import SimilarCache
+from cinemate.services.title_index import TitleIndexCache, search_titles, title_facets
 from cinemate.services.users import (
     clear_rating_with_mark,
     create_device_session,
@@ -788,6 +801,134 @@ def set_category_pref_route(
     return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
 
 
+def _search_out(
+    session: Session, user: User, results: list[SearchResult], language_code: str
+) -> list[SearchResultOut]:
+    """Results with the card ratings and the user's "want to watch" marks."""
+    ids = [r.movie_id for r in results if r.movie_id is not None]
+    movies = (
+        {m.id: m for m in session.scalars(select(Movie).where(Movie.id.in_(ids)))} if ids else {}
+    )
+    ratings = card_ratings(session, list(movies.values()), language_code)
+    wanted = (
+        set(
+            session.scalars(
+                select(SeenMark.movie_id).where(
+                    SeenMark.user_id == user.id,
+                    SeenMark.type == "want",
+                    SeenMark.movie_id.in_(ids),
+                )
+            )
+        )
+        if ids
+        else set()
+    )
+    return [
+        SearchResultOut(
+            tmdb_type=r.item.tmdb_type,
+            tmdb_id=r.item.tmdb_id,
+            title=r.item.title,
+            original_title=r.item.original_title,
+            year=r.item.year,
+            poster_path=r.item.poster_path,
+            movie_id=r.movie_id,
+            user_value=r.user_value,
+            wanted=r.movie_id in wanted,
+            ratings=[RatingSourceOut(**vars(x)) for x in ratings.get(r.movie_id, [])],
+        )
+        for r in results
+    ]
+
+
+@router.get("/search/titles", response_model=TitlesPageOut)
+def search_titles_route(
+    request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+    index_cache: Annotated[TitleIndexCache, Depends(get_title_index)],
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    genre: Annotated[int | None, Query(ge=1)] = None,
+    year: Annotated[int | None, Query(ge=1850, le=2200)] = None,
+    decade: Annotated[int | None, Query(ge=1850, le=2200)] = None,
+    country: Annotated[str | None, Query(max_length=2)] = None,
+    type: Annotated[Literal["movie", "tv"] | None, Query()] = None,
+    sort: Literal["liked", "popular", "new", "imdb"] = "popular",
+    page: Annotated[int, Query(ge=1, le=10000)] = 1,
+) -> TitlesPageOut:
+    """Search the whole base by text and/or filters (genre, year, decade, country, type).
+
+    Text or at least one filter is required (``422``). Without text: the movies with a poster
+    that fit the filters, in the catalogue ``sort`` orders. With text: the title search, in its
+    order (``sort`` is ignored), narrowed by the filters; at most the first 5000 title matches
+    are considered. ``404`` for a page past the end (page 1 of an empty result is returned).
+    """
+    text = (q or "").strip()
+    if text and not normalize_query(text):
+        text = ""  # only punctuation: no text to search for
+    if country is not None:
+        country = country.upper()
+        if not valid_country(country):
+            raise HTTPException(status_code=422, detail="country must be an ISO 3166-1 code")
+    flt = CatalogFilter(genre_id=genre, year=year, decade=decade, country=country, type=type)
+    if not text and flt == CatalogFilter():
+        raise HTTPException(status_code=422, detail="give a text or at least one filter")
+    language_code = language_from_request(request)
+    result = search_titles(
+        session,
+        index_cache.get(),
+        flt,
+        text=text,
+        pool=pool_for_language(language_code),
+        sort=sort,
+        page=page,
+    )
+    pages = max(math.ceil(result.total / LOCAL_PAGE_SIZE), 1)
+    if page > pages:
+        raise HTTPException(status_code=404, detail="page not found")
+    by_id = {m.id: m for m in session.scalars(select(Movie).where(Movie.id.in_(result.movie_ids)))}
+    movies = [by_id[i] for i in result.movie_ids if i in by_id]  # a movie deleted since the build
+    items = _search_out(
+        session,
+        user,
+        local_results(session, movies, tmdb_language_for(language_code), user),
+        language_code,
+    )
+    return TitlesPageOut(
+        total=result.total,
+        page=page,
+        pages=pages,
+        page_size=LOCAL_PAGE_SIZE,
+        sort=result.sort,
+        sorts=list(result.sorts),
+        items=items,
+    )
+
+
+@router.get("/search/facets", response_model=CatalogFacetsOut)
+def search_facets_route(
+    session: Annotated[Session, Depends(get_db_session)],
+    index_cache: Annotated[TitleIndexCache, Depends(get_title_index)],
+    user: Annotated[User, Depends(get_current_user)],
+    type: Annotated[Literal["movie", "tv"] | None, Query()] = None,
+) -> CatalogFacetsOut:
+    """Genres, years and countries of the whole base (not the public set) with the number of
+    movies that have a poster: the options of the search filters. ``genre_year`` and
+    ``genre_country`` are empty."""
+    data = title_facets(session, index_cache.get(), type)
+    return CatalogFacetsOut(
+        min_indexable=0,
+        type=type,
+        genres=[
+            CatalogGenreOut(id=g.id, name_en=g.name_en, name_ru=g.name_ru, count=n)
+            for g, n in data.genres
+        ],
+        years=data.years,
+        countries=data.countries,
+        genre_year=[],
+        genre_country=[],
+    )
+
+
 @router.get("/search", response_model=list[SearchResultOut])
 def search(
     request: Request,
@@ -828,40 +969,7 @@ def search(
             )
     except TmdbError as exc:
         raise HTTPException(status_code=502, detail="ошибка TMDB") from exc
-    language_code = language_from_request(request)
-    ids = [r.movie_id for r in results if r.movie_id is not None]
-    movies = (
-        {m.id: m for m in session.scalars(select(Movie).where(Movie.id.in_(ids)))} if ids else {}
-    )
-    ratings = card_ratings(session, list(movies.values()), language_code)
-    wanted = (
-        set(
-            session.scalars(
-                select(SeenMark.movie_id).where(
-                    SeenMark.user_id == user.id,
-                    SeenMark.type == "want",
-                    SeenMark.movie_id.in_(ids),
-                )
-            )
-        )
-        if ids
-        else set()
-    )
-    return [
-        SearchResultOut(
-            tmdb_type=r.item.tmdb_type,
-            tmdb_id=r.item.tmdb_id,
-            title=r.item.title,
-            original_title=r.item.original_title,
-            year=r.item.year,
-            poster_path=r.item.poster_path,
-            movie_id=r.movie_id,
-            user_value=r.user_value,
-            wanted=r.movie_id in wanted,
-            ratings=[RatingSourceOut(**vars(x)) for x in ratings.get(r.movie_id, [])],
-        )
-        for r in results
-    ]
+    return _search_out(session, user, results, language_from_request(request))
 
 
 @router.post("/movies/resolve", response_model=MovieCard)

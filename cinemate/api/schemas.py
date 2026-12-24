@@ -303,6 +303,18 @@ class SearchResultOut(BaseModel):
     ratings: list[RatingSourceOut]
 
 
+class TitlesPageOut(BaseModel):
+    """A page of ``/search/titles``: ``items`` look like the results of ``/search``."""
+
+    total: int
+    page: int
+    pages: int
+    page_size: int
+    sort: str  # the order applied; ``relevance`` for a text search
+    sorts: list[str]  # the orders worth offering (empty for a text search)
+    items: list[SearchResultOut]
+
+
 class ResolveIn(BaseModel):
     tmdb_type: Literal["movie", "tv"]
     tmdb_id: PositiveInt

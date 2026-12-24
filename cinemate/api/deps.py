@@ -14,6 +14,7 @@ from cinemate.services.people import PeopleCache
 from cinemate.services.public_movies import PublicSetCache
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.similar import SimilarCache
+from cinemate.services.title_index import TitleIndexCache
 from cinemate.services.users import LANGUAGES, get_user_by_token, language_from_headers
 from cinemate.tmdb import TmdbClient
 
@@ -92,6 +93,11 @@ def get_similar_cache(request: Request) -> SimilarCache:
 def get_public_set(request: Request) -> PublicSetCache:
     """Return the application-wide :class:`PublicSetCache`."""
     return request.app.state.public_set
+
+
+def get_title_index(request: Request) -> TitleIndexCache:
+    """Return the application-wide :class:`TitleIndexCache` (search over the whole base)."""
+    return request.app.state.title_index
 
 
 def get_catalog_cache(request: Request) -> CatalogCache:

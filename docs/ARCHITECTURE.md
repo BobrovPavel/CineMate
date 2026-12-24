@@ -70,6 +70,18 @@ code and docstrings stay the source of truth.
   rating (m = 25 000). `liked` is not offered, and is applied as `popular`, when no movie in the
   selection has enough ratings; `/api/public/catalog` returns `sort` and `sorts`. The `new` order
   uses `new_key`: released newest first, year-only after dated movies of that year, unreleased last.
+- `services/title_index.py`: search over the whole base (all movies with a TMDB pair, not only the
+  public set). `TitleIndex` keeps year, type, poster, release date, IMDb, per-pool Wilson bounds
+  and genre/country positions in `numpy` arrays in popularity order (about 30 MB for 640 000
+  movies); `TitleIndexCache` rebuilds it in the background every hour (first request waits,
+  warm-up at startup on PostgreSQL). `search_titles` is a few vectorised passes, no table scan.
+  Without text: movies with a poster, sorted as the catalogue (`liked`, `popular` by default,
+  `new`, `imdb`, same rules as `browse.py`). With text: the first `TEXT_MATCH_CAP` = 5000 matches
+  of the title search (`search.local_match_ids`, exact / start / rest) narrowed by the filters;
+  the order of the title search is kept (`sort` = `relevance`). Routes (session required):
+  `GET /api/search/titles` (422 without text and filters, 404 past the last page) and
+  `GET /api/search/facets` (genres, years, countries of the whole base). `/api/search` is
+  unchanged.
 - `services/people.py`: `filmography` (public films via `ix_movie_credits_person_id`, liked-first),
   `is_indexable` (photo and `PERSON_MIN_PUBLIC_MOVIES` = 5 films in one list), `PeopleCache`
   (hourly sitemap list); `GET /api/public/people/{id}`, `GET /api/public/sitemap/people`.
