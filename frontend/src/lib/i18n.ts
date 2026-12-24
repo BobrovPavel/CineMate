@@ -432,6 +432,8 @@ const ru = {
   "catalog.heading.country": "Фильмы: {country}",
   "catalog.heading.genreYear": "Фильмы {year} года: {genre}",
   "catalog.heading.genreCountry": "Фильмы: {genre}, {country}",
+  "catalog.heading.keyword": "Фильмы: {keyword}",
+  "movie.keywords": "Ключевые слова",
   "catalog.titleSuffix": "что понравилось зрителям CineMate",
   "catalog.intro.liked":
     "{total} {movies} в подборке «{heading}». Больше всего зрителям CineMate понравились: {titles}.",
@@ -904,6 +906,8 @@ const en: Record<MessageKey, string> = {
   "catalog.heading.country": "Movies from {country}",
   "catalog.heading.genreYear": "{genre} movies of {year}",
   "catalog.heading.genreCountry": "{genre} movies from {country}",
+  "catalog.heading.keyword": "{keyword} movies",
+  "movie.keywords": "Keywords",
   "catalog.titleSuffix": "what CineMate viewers liked",
   "catalog.intro.liked":
     "{total} {movies} in “{heading}”. CineMate viewers liked these most: {titles}.",

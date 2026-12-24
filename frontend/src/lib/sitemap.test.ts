@@ -15,6 +15,19 @@ const ORIGIN = "https://site.test";
 const DATE = new Date("2026-12-01T00:00:00.000Z");
 
 describe("sitemap part", () => {
+  it("an English-only page has no Russian address and no hreflang to it", () => {
+    const xml = renderSitemapPart(ORIGIN, [
+      { path: "/movies/keyword/1-time-travel", langs: ["en"] },
+    ]);
+    expect(xml).toContain("<loc>https://site.test/movies/keyword/1-time-travel</loc>");
+    expect(xml).not.toContain("/ru/");
+    expect(xml).not.toContain('hreflang="ru"');
+    expect(xml).toContain(
+      'hreflang="x-default" href="https://site.test/movies/keyword/1-time-travel"',
+    );
+    expect(xml.match(/<url>/g)).toHaveLength(1);
+  });
+
   it("lists both versions of a page with hreflang", () => {
     const xml = renderSitemapPart(ORIGIN, [
       { path: "/movies/5", lastmod: DATE },
@@ -101,6 +114,8 @@ describe("sources", () => {
           ? Response.json(facets)
           : String(url).includes("/sitemap/people")
             ? Response.json([{ id: 31, name: "Tom Hanks" }])
+          : String(url).includes("/sitemap/keywords")
+            ? Response.json([{ id: 4565, name: "time travel" }])
           : String(url).includes("/sitemap/similar")
             ? Response.json([
                 {
@@ -138,7 +153,9 @@ describe("sources", () => {
       "/movies/year/2020",
       "/movies/genre/comedy/2020",
       "/people/31-tom-hanks",
+      "/movies/keyword/4565-time-travel",
     ]);
+    expect(entries.at(-1)?.langs).toEqual(["en"]);
     expect(entries[2].lastmod?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
   });
 

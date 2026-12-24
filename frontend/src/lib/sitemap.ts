@@ -1,11 +1,13 @@
 import { DEFAULT_LANG, localePath } from "./langPath";
-import { LANGUAGES } from "./locale";
+import { LANGUAGES, type Lang } from "./locale";
 import { moviePath } from "./movieSlug";
 import { catalogSitemapPaths } from "./catalog";
 import { similarPath } from "./similarPage";
+import { keywordPath } from "./keywords";
 import { personPath } from "./publicPerson";
 import {
   fetchSitemapFacets,
+  fetchSitemapKeywords,
   fetchSitemapMovies,
   fetchSitemapPeople,
   fetchSitemapSimilar,
@@ -17,7 +19,12 @@ export const MAX_URLS_PER_SITEMAP = 50_000;
 export const ENTRIES_PER_PART = Math.floor(MAX_URLS_PER_SITEMAP / LANGUAGES.length);
 
 /** A page by its language-free path (`/`, `/movies/5`); the versions are added here. */
-export type SitemapEntry = { path: string; lastmod?: Date };
+export type SitemapEntry = {
+  path: string;
+  lastmod?: Date;
+  /** The language versions that exist (all when omitted): a keyword page is English only. */
+  langs?: readonly Lang[];
+};
 export type SitemapSource = () => Promise<SitemapEntry[]> | SitemapEntry[];
 
 const STARTED_AT = new Date();
@@ -46,6 +53,13 @@ const similarSource: SitemapSource = async () =>
 const peopleSource: SitemapSource = async () =>
   (await fetchSitemapPeople()).map((p) => ({ path: personPath(p.id, p.name) }));
 
+/** Keyword pages with enough movies: the English version only (keywords have no translation). */
+const keywordSource: SitemapSource = async () =>
+  (await fetchSitemapKeywords()).map((k) => ({
+    path: keywordPath(k.id, k.name),
+    langs: ["en"] as const,
+  }));
+
 /** The indexable catalogue pages (the same rule as the pages' own `index`, see `catalog.ts`). */
 const catalogSource: SitemapSource = async () => {
   const facets = await fetchSitemapFacets();
@@ -62,6 +76,7 @@ export const sitemapSources: SitemapSource[] = [
   similarSource,
   catalogSource,
   peopleSource,
+  keywordSource,
 ];
 
 export async function collectEntries(
@@ -117,17 +132,23 @@ export function renderSitemapIndex(origin: string, parts: readonly SitemapEntry[
 export function renderSitemapPart(origin: string, entries: readonly SitemapEntry[]): string {
   const abs = (code: (typeof LANGUAGES)[number]["code"], path: string) =>
     escapeXml(`${origin}${localePath(code, path)}`);
-  const urls = entries.flatMap((entry) =>
-    LANGUAGES.map(({ code }) => {
+  const urls = entries.flatMap((entry) => {
+    const versions = LANGUAGES.filter(({ code }) => !entry.langs || entry.langs.includes(code));
+    const fallback = versions.some(({ code }) => code === DEFAULT_LANG)
+      ? DEFAULT_LANG
+      : versions[0]?.code;
+    return versions.map(({ code }) => {
       const links = [
-        ...LANGUAGES.map(
+        ...versions.map(
           ({ code: other }) =>
             `<xhtml:link rel="alternate" hreflang="${other}" href="${abs(other, entry.path)}"/>`,
         ),
-        `<xhtml:link rel="alternate" hreflang="x-default" href="${abs(DEFAULT_LANG, entry.path)}"/>`,
+        ...(fallback
+          ? [`<xhtml:link rel="alternate" hreflang="x-default" href="${abs(fallback, entry.path)}"/>`]
+          : []),
       ].join("");
       return `<url><loc>${abs(code, entry.path)}</loc>${lastmodTag(entry.lastmod)}${links}</url>`;
-    }),
-  ).join("");
+    });
+  }).join("");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>\n`;
 }
