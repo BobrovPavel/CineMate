@@ -121,6 +121,7 @@ class TmdbDetails:
     certification: tuple[str, str] | None = None  # (country, rating)
     certification_us: str | None = None
     certification_ru: str | None = None
+    release_date: date | None = None  # TMDB release_date (movie) / first_air_date (tv)
 
 
 def _parse_retry_after(value: str | None) -> float:
@@ -139,6 +140,16 @@ def _year(date: object) -> int | None:
     """Year of a ``YYYY-MM-DD`` date string, ``None`` if empty or malformed."""
     if isinstance(date, str) and len(date) >= 4 and date[:4].isdigit():
         return int(date[:4])
+    return None
+
+
+def _date(value: object) -> date | None:
+    """A ``YYYY-MM-DD`` date string as a date, ``None`` if empty or malformed."""
+    if isinstance(value, str) and len(value) >= 10:
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
     return None
 
 
@@ -446,6 +457,7 @@ class TmdbClient:
             title=title,
             original_title=data.get("original_name" if tv else "original_title") or None,
             year=_year(data.get("first_air_date" if tv else "release_date")),
+            release_date=_date(data.get("first_air_date" if tv else "release_date")),
             poster_path=data.get("poster_path") or None,
             runtime=_int_or_none(runtime) or None,
             genres=genres,

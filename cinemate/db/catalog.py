@@ -243,6 +243,8 @@ def movie_from_details(session: Session, details: TmdbDetails) -> Movie:
         original_title=fit(Movie.original_title, details.original_title),
         title_ru=fit(Movie.title_ru, details.title_ru),
         year=details.year,
+        release_date=details.release_date,
+        release_date_checked_at=datetime.now(UTC),
         overview=details.overview_ru or details.overview,
         poster_path=fit(Movie.poster_path, details.poster_path),
         runtime=details.runtime,
