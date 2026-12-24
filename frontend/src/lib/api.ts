@@ -479,7 +479,6 @@ export type MovieDetail = {
   user_mark: MovieMark | null;
 };
 
-
 export function fetchMovie(id: number): Promise<MovieDetail> {
   return apiFetch(`/api/movies/${id}`);
 }

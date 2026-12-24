@@ -241,3 +241,29 @@ describe("scrollLeftToReveal", () => {
     expect(scrollLeftToReveal(row, { left: 900, right: 990 }, 24)).toBe(700);
   });
 });
+
+describe("factRows people", () => {
+  it("keeps the directors as people so the page can link them", async () => {
+    const { factRows } = await import("./movie");
+    const rows = factRows(
+      {
+        type: "movie",
+        directors: [{ id: 1, name: "Nolan" }],
+        writers: [],
+        producers: [],
+        composers: [],
+        creators: [],
+        studios: [],
+        countries: [],
+        year: null,
+        budget: null,
+        revenue: null,
+        genres: [],
+        runtime: null,
+      } as never,
+      "en",
+      ((k: string) => k) as never,
+    );
+    expect(rows.find((r) => r.key === "movie.director")?.people).toEqual([{ id: 1, name: "Nolan" }]);
+  });
+});
