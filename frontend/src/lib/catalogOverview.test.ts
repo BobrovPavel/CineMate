@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { CatalogFacets, CatalogItem } from "./catalog";
+import { listUrl, type CatalogFacets, type CatalogItem } from "./catalog";
 import {
   countryGroups,
   decadeGroups,
@@ -184,5 +184,18 @@ describe("overviewJsonLd", () => {
   it("still describes the page without the overview", () => {
     const [, page] = overviewJsonLd(null, "tv", "ru", "https://x.test", []);
     expect(page.url).toBe("https://x.test/ru/series");
+  });
+});
+
+describe("listUrl", () => {
+  it("a cleared filter opens the list, not the collections page", () => {
+    expect(listUrl({ sort: "liked" }, facets)).toBe("/movies?sort=liked");
+    expect(listUrl({ sort: "new" }, facets)).toBe("/movies?sort=new");
+    expect(listUrl({ sort: "liked" }, { ...facets, type: "tv" })).toBe("/series?sort=liked");
+  });
+
+  it("keeps the addresses that are lists already", () => {
+    expect(listUrl({ genre: 35, sort: "liked" }, facets)).toBe("/movies/genre/comedy");
+    expect(listUrl({ decade: 2010, sort: "liked" }, facets)).toBe("/movies?decade=2010");
   });
 });
