@@ -154,6 +154,62 @@ def _normalized_column(col):
 SHORT_QUERY_LENGTH = 2  # queries up to this length match the start of a title only
 
 
+@dataclass(frozen=True)
+class _LocalClauses:
+    names: list
+    contains: object
+    group: object
+    short: bool
+    q: str
+
+
+def _local_clauses(q: str) -> _LocalClauses:
+    """The match and the group order (exact, start, rest) of the title search for ``q``."""
+    names = [_normalized_column(col) for col in (Movie.title, Movie.original_title, Movie.title_ru)]
+    esc = "\\"
+    tokens = [f"%{_like_escape(t)}%" for t in q.split()]
+    # substring / all words: served by the trigram indexes on PostgreSQL
+    short = len(q) <= SHORT_QUERY_LENGTH
+    contains = or_(*(and_(*(n.like(t, escape=esc) for t in tokens)) for n in names))
+    if short:
+        # trigram indexes do not help below three characters, and a substring match would
+        # read the whole catalog: match only the start of a title (btree prefix indexes)
+        contains = or_(*(n.like(f"{_like_escape(q)}%", escape=esc) for n in names))
+    exact = or_(*(n == q for n in names))
+    prefix = or_(*(n.like(f"{_like_escape(q)}%", escape=esc) for n in names))
+    # a short query only matches title starts, so everything but an exact title is a prefix match
+    group = case((exact, 0), else_=1) if short else case((exact, 0), (prefix, 1), else_=2)
+    return _LocalClauses(names, contains, group, short, q)
+
+
+_LOCAL_BASE = (Movie.tmdb_id.is_not(None), Movie.tmdb_type.is_not(None))
+
+
+def _run_local(session: Session, c: _LocalClauses, columns, limit: int, offset: int):
+    """Rows of ``columns`` in the order of the title search; the typo fallback on PostgreSQL."""
+
+    def run(match, *order):
+        stmt = select(*columns).where(*_LOCAL_BASE, match)
+        stmt = stmt.order_by(c.group, *order, Movie.tmdb_popularity.desc().nulls_last())
+        return session.execute(stmt.order_by(Movie.id).limit(limit).offset(offset)).all()
+
+    rows = run(c.contains)
+    if not rows and offset == 0 and not c.short and session.get_bind().dialect.name == "postgresql":
+        # nothing contains the query: fall back to trigram similarity (typos, word order)
+        similar = or_(*(n.op("%")(c.q) for n in c.names))
+        best = func.greatest(*(func.coalesce(func.similarity(n, c.q), 0) for n in c.names))
+        rows = run(similar, best.desc())
+    return rows
+
+
+def local_match_ids(session: Session, query: str, limit: int) -> list[int]:
+    """Ids of the first ``limit`` movies the title search finds, in its order."""
+    q = normalize_query(query)
+    if not q or limit < 1:
+        return []
+    return [row[0] for row in _run_local(session, _local_clauses(q), (Movie.id,), limit, 0)]
+
+
 def search_local(
     session: Session,
     query: str,
@@ -172,33 +228,17 @@ def search_local(
     q = normalize_query(query)
     if not q or page < 1 or page_size < 1:
         return []
-    names = [_normalized_column(col) for col in (Movie.title, Movie.original_title, Movie.title_ru)]
-    esc = "\\"
-    tokens = [f"%{_like_escape(t)}%" for t in q.split()]
-    # substring / all words: served by the trigram indexes on PostgreSQL
-    short = len(q) <= SHORT_QUERY_LENGTH
-    contains = or_(*(and_(*(n.like(t, escape=esc) for t in tokens)) for n in names))
-    if short:
-        # trigram indexes do not help below three characters, and a substring match would
-        # read the whole catalog: match only the start of a title (btree prefix indexes)
-        contains = or_(*(n.like(f"{_like_escape(q)}%", escape=esc) for n in names))
-    exact = or_(*(n == q for n in names))
-    prefix = or_(*(n.like(f"{_like_escape(q)}%", escape=esc) for n in names))
-    # a short query only matches title starts, so everything but an exact title is a prefix match
-    group = case((exact, 0), else_=1) if short else case((exact, 0), (prefix, 1), else_=2)
-    base = select(Movie).where(Movie.tmdb_id.is_not(None), Movie.tmdb_type.is_not(None))
+    rows = [
+        r[0]
+        for r in _run_local(session, _local_clauses(q), (Movie,), page_size, (page - 1) * page_size)
+    ]
+    return local_results(session, rows, language, user)
 
-    def run(match, *order):
-        stmt = base.where(match).order_by(group, *order, Movie.tmdb_popularity.desc().nulls_last())
-        stmt = stmt.order_by(Movie.id).limit(page_size).offset((page - 1) * page_size)
-        return session.scalars(stmt).all()
 
-    rows = run(contains)
-    if not rows and page == 1 and not short and session.get_bind().dialect.name == "postgresql":
-        # nothing contains the query: fall back to trigram similarity (typos, word order)
-        similar = or_(*(n.op("%")(q) for n in names))
-        best = func.greatest(*(func.coalesce(func.similarity(n, q), 0) for n in names))
-        rows = run(similar, best.desc())
+def local_results(
+    session: Session, rows: list[Movie], language: str, user: User | None
+) -> list[SearchResult]:
+    """Search results for ``rows`` (in the order given), with the ratings of ``user``."""
     values: dict[int, int] = {}
     if user is not None and rows:
         rated = session.execute(

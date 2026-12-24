@@ -35,6 +35,7 @@ from cinemate.services.search import (
 )
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.similar import SimilarCache
+from cinemate.services.title_index import TitleIndexCache
 from cinemate.tmdb import TmdbClient
 
 DEFAULT_CORS_ORIGINS = ["http://localhost:3000"]
@@ -178,6 +179,9 @@ def create_app(
                 threading.Thread(
                     target=app.state.people_cache.warm, daemon=True, name="people-warm"
                 ).start()
+                threading.Thread(
+                    target=app.state.title_index.warm, daemon=True, name="title-index-warm"
+                ).start()
         yield
 
     app = FastAPI(title="CineMate", lifespan=lifespan)
@@ -208,6 +212,7 @@ def create_app(
     app.state.public_set = PublicSetCache(session_factory)
     app.state.catalog_cache = CatalogCache(session_factory)
     app.state.people_cache = PeopleCache(session_factory)
+    app.state.title_index = TitleIndexCache(session_factory)
     app.state.search_cache = SearchCache()
     app.state.search_selector = SearchSelector(
         source, session_factory, threshold=search_local_threshold
