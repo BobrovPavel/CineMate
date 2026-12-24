@@ -25,7 +25,8 @@ export type FactsSource = {
   creators: PersonRef[];
 };
 
-export type Fact = { key: MessageKey; value: string };
+/** `people`: the row names people, so the page may turn each name into a link. */
+export type Fact = { key: MessageKey; value: string; people?: PersonRef[] };
 
 /** Money in US dollars (the currency TMDB reports), no fraction digits. */
 export function formatMoney(amount: number, lang: Lang): string {
@@ -83,6 +84,9 @@ export function factRows(movie: FactsSource, lang: Lang, t: Translate): Fact[] {
   const duration = isTv
     ? formatSeasons(movie.number_of_seasons, movie.number_of_episodes, lang)
     : formatRuntime(movie.runtime, t);
+  const peopleRows: Partial<Record<MessageKey, PersonRef[]>> = isTv
+    ? { "movie.creators": movie.creators }
+    : { "movie.director": movie.directors };
   const rows: [MessageKey, string | null][] = isTv
     ? [["movie.creators", joinNames(movie.creators)]]
     : [
@@ -101,7 +105,11 @@ export function factRows(movie: FactsSource, lang: Lang, t: Translate): Fact[] {
     ["movie.genres", displayGenres(movie, lang).join(", ")],
     [isTv ? "movie.seasons" : "movie.duration", duration],
   );
-  return rows.filter((r): r is [MessageKey, string] => Boolean(r[1])).map(([key, value]) => ({ key, value }));
+  return rows.filter((r): r is [MessageKey, string] => Boolean(r[1])).map(([key, value]) => ({
+      key,
+      value,
+      ...(peopleRows[key] ? { people: peopleRows[key] } : {}),
+    }));
 }
 
 /** Genres first, then keywords, without repeats (case-insensitive). */

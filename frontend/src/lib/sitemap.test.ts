@@ -99,6 +99,8 @@ describe("sources", () => {
       vi.fn(async (url: string) =>
         String(url).includes("/catalog/facets")
           ? Response.json(facets)
+          : String(url).includes("/sitemap/people")
+            ? Response.json([{ id: 31, name: "Tom Hanks" }])
           : String(url).includes("/sitemap/similar")
             ? Response.json([
                 {
@@ -135,8 +137,18 @@ describe("sources", () => {
       "/movies/genre/comedy",
       "/movies/year/2020",
       "/movies/genre/comedy/2020",
+      "/people/31-tom-hanks",
     ]);
     expect(entries[2].lastmod?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
+  });
+
+  it("never puts more than 50 000 addresses in one file, people included", () => {
+    const people = Array.from({ length: ENTRIES_PER_PART * 2 }, (_, i) => ({ path: `/people/${i}` }));
+    for (const part of splitParts(people)) {
+      expect(renderSitemapPart(ORIGIN, part).match(/<url>/g)?.length).toBeLessThanOrEqual(
+        MAX_URLS_PER_SITEMAP,
+      );
+    }
   });
 
   it("a failing API leaves the fixed pages", async () => {

@@ -53,7 +53,7 @@ def _seed(app):
                 _movie(5, 99.0, overview="  "),
                 _movie(6, 99.0, tmdb_id=None, tmdb_type=None),
                 Person(id=1, name="Nolan"),
-                Person(id=2, name="McConaughey"),
+                Person(id=2, name="McConaughey", profile_path="/mm.jpg"),
             ]
         )
         session.flush()
@@ -118,8 +118,8 @@ def test_api_without_session(monkeypatch):
         assert "cinemate_session" not in client.cookies
     assert body["public"] is True
     assert body["title"] == "Interstellar" and body["year"] == 2014
-    assert body["directors"] == [{"id": 1, "name": "Nolan"}]
-    assert body["cast"] == [{"id": 2, "name": "McConaughey"}]
+    assert body["directors"] == [{"id": 1, "name": "Nolan", "profile_path": None}]
+    assert body["cast"] == [{"id": 2, "name": "McConaughey", "profile_path": "/mm.jpg"}]
     assert body["imdb_id"] == "tt0816692" and body["wikidata_id"] == "Q13417189"
     assert body["tmdb_url"] == "https://www.themoviedb.org/movie/101"
     # no personal fields at all
