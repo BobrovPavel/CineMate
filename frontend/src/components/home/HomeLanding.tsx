@@ -82,6 +82,7 @@ export function HomeLanding({
         <CollectionLinks
           title={t("links.popular")}
           links={popularCollections(facets, lang)}
+          allLink={t("links.allCollections")}
           lang={lang}
         />
       )}
