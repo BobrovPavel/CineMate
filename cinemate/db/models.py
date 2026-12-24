@@ -40,6 +40,8 @@ class Movie(Base):
         # the open catalogue: year slices and the popularity order of the public set
         Index("ix_movies_year", "year"),
         Index("ix_movies_tmdb_popularity", "tmdb_popularity"),
+        # the films of a franchise on the movie page
+        Index("ix_movies_collection_id", "collection_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

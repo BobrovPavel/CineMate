@@ -420,7 +420,7 @@ $DC exec scheduler flock -n /tmp/enrich-movies.lock cinemate enrich-movies --ext
 дальше с места остановки. В конце команда печатает покрытие открытого набора:
 `public set coverage: N movies, with credits: …, keywords: …, age rating: …, franchise: …`.
 
-**Дата выхода (сортировка «Новее»).** Миграция `0029` добавляет `movies.release_date`
+**Дата выхода (сортировка «Новее»).** Миграция `0030` добавляет `movies.release_date`
 (TMDB `release_date` для фильма, `first_air_date` для сериала) и `release_date_checked_at`;
 `year` не меняется. Дату пишут все команды, которые и так берут данные из TMDB, лишних запросов
 нет. Для уже сохранённых фильмов последний проход `enrich-movies --extended` берёт фильмы

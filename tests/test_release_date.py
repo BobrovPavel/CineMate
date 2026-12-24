@@ -157,11 +157,11 @@ def test_migration_keeps_year(tmp_path):
 
     engine = make_engine(f"sqlite:///{tmp_path / 'm.db'}")
     config = alembic_config(engine)
-    command.upgrade(config, "0028")
+    command.upgrade(config, "0029")
     with engine.begin() as conn:
         conn.execute(text("INSERT INTO movies (title, genres, year) VALUES ('A', '[]', 1999)"))
-    command.upgrade(config, "0029")
+    command.upgrade(config, "0030")
     with engine.connect() as conn:
         row = conn.execute(text("SELECT year, release_date FROM movies")).one()
         assert tuple(row) == (1999, None)
-    command.downgrade(config, "0028")
+    command.downgrade(config, "0029")
