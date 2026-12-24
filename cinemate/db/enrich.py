@@ -57,6 +57,9 @@ def apply_details(session: Session, movie: Movie, details: TmdbDetails) -> None:
         if value:
             setattr(movie, field, fit(getattr(Movie, field), value))
     movie.tmdb_fetched_at = datetime.now(UTC)
+    movie.release_date_checked_at = movie.tmdb_fetched_at
+    if details.release_date is not None:
+        movie.release_date = details.release_date
     apply_features(session, movie, details)
     if details.extended:
         apply_extended(session, movie, details)
@@ -120,12 +123,19 @@ def _passes(
         catalog_stale = Movie.details_fetched_at < catalog_cutoff
         # the public set is re-evaluated per page and may shift during a run (popularity and
         # overview are rewritten); harmless: counts are an upper bound, an empty page ends a pass
+        popular_first = -func.coalesce(Movie.tmdb_popularity, 0.0)
         return [
             # never fetched: the most popular first (TMDB popularity, then id)
-            _Pass((rated | public) & missing, -func.coalesce(Movie.tmdb_popularity, 0.0)),
+            _Pass((rated | public) & missing, popular_first),
             _Pass(
                 (rated & stale) | (public & ~rated & catalog_stale),
                 Movie.details_fetched_at,
+            ),
+            # the release date was never asked for (a movie TMDB gave none for is marked
+            # checked and not requested again): the public set, the most popular first
+            _Pass(
+                public & Movie.release_date.is_(None) & Movie.release_date_checked_at.is_(None),
+                popular_first,
             ),
         ]
     if missing_features:
@@ -206,9 +216,11 @@ def enrich_movies(
     with ``public_limit`` > 0 the movies of the public set of that size (see
     ``cinemate.services.public_movies``) are included even without ratings: those without
     extended data first, the most popular first, then the stale ones (rated by ``stale_days``,
-    the rest by ``catalog_stale_days``). It excludes ``refresh_titles`` and
-    ``missing_features``. Without it, movies that already have extended data are refreshed with
-    it when it is stale; the others get the basic data only.
+    the rest by ``catalog_stale_days``). A last pass fills the release date of the public set
+    movies it was never asked for (the most popular first); a movie TMDB gives no date for
+    is marked (``release_date_checked_at``) and not requested again. It excludes
+    ``refresh_titles`` and ``missing_features``. Without it, movies that already have extended
+    data are refreshed with it when it is stale; the others get the basic data only.
     A 404 leaves the movie untouched (``not_found``). ``skipped`` counts movies without a TMDB
     pair. ``limit`` caps the number of movies requested.
 
