@@ -1,6 +1,6 @@
 "use client";
 
-import { Popcorn, Search, UserRound, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Popcorn, Search, UserRound, type LucideIcon } from "lucide-react";
 import { AppLink } from "@/components/ui/AppLink";
 import { usePathname } from "next/navigation";
 
@@ -13,10 +13,12 @@ import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useHref, useT } from "@/lib/LocaleProvider";
 import { splitLangPath } from "@/lib/langPath";
 import type { MessageKey } from "@/lib/i18n";
+import { navTabActive } from "@/lib/navActive";
 import { isReturning, useMe } from "@/lib/useRatedCount";
 
 const LINKS: { href: string; label: MessageKey; Icon: LucideIcon }[] = [
   { href: "/recommendations", label: "nav.recommendations", Icon: Popcorn },
+  { href: "/movies", label: "nav.browse", Icon: LayoutGrid },
   { href: "/search", label: "nav.search", Icon: Search },
   { href: "/profile", label: "nav.profile", Icon: UserRound },
 ];
@@ -54,7 +56,7 @@ export function Nav() {
             <nav aria-label={t("nav.label")} className="hidden flex-1 md:block">
               <ul className="flex gap-2">
                 {LINKS.map(({ href, label }) => {
-                  const current = pathname.startsWith(href);
+                  const current = navTabActive(href, pathname);
                   return (
                     <li key={href}>
                       <AppLink
@@ -86,9 +88,9 @@ export function Nav() {
           aria-label={t("nav.label")}
           className="glass fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
         >
-          <ul className="grid h-16 grid-cols-3">
+          <ul className="grid h-16 grid-cols-4">
             {LINKS.map(({ href, label, Icon }) => {
-              const current = pathname.startsWith(href);
+              const current = navTabActive(href, pathname);
               return (
                 <li key={href}>
                   <AppLink

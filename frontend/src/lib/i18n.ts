@@ -12,6 +12,7 @@ const ru = {
 
   "nav.label": "Основная навигация",
   "nav.recommendations": "Для вас",
+  "nav.browse": "Подборки",
   "nav.search": "Поиск",
   "nav.profile": "Профиль",
   "nav.language": "Язык интерфейса",
@@ -465,6 +466,7 @@ const ru = {
   "links.movieCollections": "Подборки с этим фильмом",
   "links.seeAlso": "Смотрите также",
   "links.popular": "Популярные подборки",
+  "links.allCollections": "Все подборки",
   "links.catalog": "Каталог",
 } as const;
 
@@ -482,6 +484,7 @@ const en: Record<MessageKey, string> = {
 
   "nav.label": "Main navigation",
   "nav.recommendations": "For you",
+  "nav.browse": "Browse",
   "nav.search": "Search",
   "nav.profile": "Profile",
   "nav.language": "Interface language",
@@ -932,6 +935,7 @@ const en: Record<MessageKey, string> = {
   "links.movieCollections": "Collections with this movie",
   "links.seeAlso": "See also",
   "links.popular": "Popular collections",
+  "links.allCollections": "All collections",
   "links.catalog": "Catalog",
 };
 

@@ -1,5 +1,6 @@
 import { AppLink } from "@/components/ui/AppLink";
 
+import { CATALOG_ROOT } from "@/lib/catalog";
 import type { CollectionLink } from "@/lib/internalLinks";
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
@@ -10,11 +11,14 @@ export function CollectionLinks({
   links,
   lang,
   className = "",
+  allLink,
 }: {
   title: string;
   links: CollectionLink[];
   lang: Lang;
   className?: string;
+  /** A last link to the whole catalogue, e.g. "All collections". */
+  allLink?: string;
 }) {
   if (links.length === 0) return null;
   return (
@@ -28,6 +32,16 @@ export function CollectionLinks({
             </AppLink>
           </li>
         ))}
+        {allLink && (
+          <li>
+            <AppLink
+              href={localePath(lang, CATALOG_ROOT)}
+              className="text-small font-medium text-accent underline"
+            >
+              {allLink}
+            </AppLink>
+          </li>
+        )}
       </ul>
     </section>
   );
