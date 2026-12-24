@@ -523,11 +523,14 @@ export function switchUrl(
   other: CatalogFacets,
   page?: number,
 ): string {
-  const url = filterUrl({ ...carryOver(full, other), decade: full.decade, sort: full.sort }, other);
-  return page && page > 1 ? withQuery(url.split("?")[0], {
-    ...Object.fromEntries(new URLSearchParams(url.split("?")[1] ?? "")),
-    page,
-  }) : url;
+  const [path, query = ""] = filterUrl(
+    { ...carryOver(full, other), decade: full.decade, sort: full.sort },
+    other,
+  ).split("?");
+  const params = new URLSearchParams(query);
+  if (page && page > 1) params.set("page", String(page));
+  const rest = params.toString();
+  return rest ? `${path}?${rest}` : path;
 }
 
 /** `?type=` of an old address: the section it asks for, `undefined` for no or a bad value. */

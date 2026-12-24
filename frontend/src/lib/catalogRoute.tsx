@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { CatalogView } from "@/components/catalog/CatalogView";
 import { siteUrl } from "./brand";
 import {
+  carryOver,
   effectiveSelection,
   legacyType,
   otherType,
@@ -12,7 +13,6 @@ import {
   switchUrl,
   type CatalogFacets,
   type CatalogPageData,
-  type CatalogQuery,
   type MovieType,
   type Selection,
 } from "./catalog";
@@ -36,7 +36,8 @@ type Loaded =
       state: "ok";
       request: CatalogRequest;
       data: CatalogPageData;
-      other: CatalogFacets;
+      /** `null` when the other section's counts failed to load: the page works, no switcher. */
+      other: CatalogFacets | null;
     };
 
 type RawParams = Record<string, string | string[] | undefined>;
@@ -53,10 +54,15 @@ function redirectTo(
   sel: Selection,
   params: RawParams,
   target: CatalogFacets,
-  query: CatalogQuery,
 ): Loaded {
-  const page = Number(first(params, "page"));
-  const url = switchUrl({ ...sel, decade: query.decade, sort: query.sort }, target, page);
+  // Parsed against the target: a genre or country only that section has must survive.
+  const query = parseCatalogQuery(params, target);
+  const full = effectiveSelection(sel, query);
+  const kept = carryOver(full, target);
+  // A reduced selection has other pages: the page number would point past the end.
+  const same = (Object.keys(full) as (keyof Selection)[]).every((k) => kept[k] === full[k]);
+  const page = same ? Number(first(params, "page")) : undefined;
+  const url = switchUrl({ ...full, decade: query.decade, sort: query.sort }, target, page);
   return { lang, state: "redirect", to: localePath(lang, url) };
 }
 
@@ -73,22 +79,24 @@ async function load(props: CatalogRouteProps, type: MovieType): Promise<Loaded> 
     fetchCatalogFacets(type),
     fetchCatalogFacets(otherType(type)),
   ]);
-  if (!facets || !other) return { lang, state: "error" };
-  const query = parseCatalogQuery(params, facets);
+  if (!facets) return { lang, state: "error" };
   const path = resolveCatalogSegments(segments, facets);
   const asked = legacyType(params);
+  if (asked || !path) {
+    // Redirects need the other section; without it nothing can be decided.
+    if (!other) return { lang, state: "error" };
+  }
   if (asked) {
     // The old filter: the section it names holds the page, `?type=` itself is gone.
-    const sel = path ?? resolveCatalogSegments(segments, other);
+    const sel = path ?? resolveCatalogSegments(segments, other!);
     if (!sel) return { lang, state: "missing" };
-    const target = asked === type ? facets : other;
-    return redirectTo(lang, effectiveSelection(sel, query), params, target, query);
+    return redirectTo(lang, sel, params, asked === type ? facets : other!);
   }
   if (!path) {
     // Series-only pages used to live under `/movies`; nothing else is redirected.
-    const elsewhere = type === "movie" ? resolveCatalogSegments(segments, other) : null;
+    const elsewhere = type === "movie" ? resolveCatalogSegments(segments, other!) : null;
     return elsewhere
-      ? redirectTo(lang, effectiveSelection(elsewhere, query), params, other, query)
+      ? redirectTo(lang, elsewhere, params, other!)
       : { lang, state: "missing" };
   }
   const request = readCatalogRequest(segments, params, facets, lang);

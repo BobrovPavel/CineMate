@@ -49,7 +49,9 @@ const props = (lang: string, segments: string[], search: Record<string, string> 
 const run = (type: "movie" | "tv", ...args: Parameters<typeof props>) =>
   CatalogRoute(props(...args), type);
 const NOT_FOUND = { digest: "NEXT_HTTP_ERROR_FALLBACK;404" };
-const redirect = (to: string) => ({ digest: expect.stringMatching(`^NEXT_REDIRECT;replace;${to};308`) });
+const redirect = (to: string) => ({
+  digest: expect.stringMatching(`^NEXT_REDIRECT;replace;${to};308`),
+});
 
 describe("films and series sections", () => {
   it("/series asks the API for series, /movies for films", async () => {
@@ -125,5 +127,32 @@ describe("films and series sections", () => {
     fetchCatalogFacets.mockResolvedValue(null);
     await expect(run("tv", "en", [])).resolves.toBeTruthy();
     expect(fetchCatalogPage).not.toHaveBeenCalled();
+  });
+
+  it("series-only filters in the query survive the redirect, the page with them", async () => {
+    setup();
+    await expect(
+      run("movie", "en", [], { type: "tv", genre: "talk", page: "3" }),
+    ).rejects.toMatchObject(redirect("/series/genre/talk\\?page=3"));
+  });
+
+  it("a reduced selection drops the page number", async () => {
+    setup();
+    await expect(
+      run("movie", "en", ["country", "united-states"], { type: "tv", page: "7" }),
+    ).rejects.toMatchObject(redirect("/series;308"));
+  });
+
+  it("a film-only genre under /series is a 404, not a redirect", async () => {
+    fetchCatalogFacets.mockImplementation(async (type: string) =>
+      type === "tv" ? series : { ...films, genres: [{ id: 37, name_en: "Western", name_ru: "вестерн", count: 40 }] },
+    );
+    await expect(run("tv", "en", ["genre", "western"])).rejects.toMatchObject(NOT_FOUND);
+  });
+
+  it("the page renders when only the other section's counts fail", async () => {
+    fetchCatalogFacets.mockImplementation(async (type: string) => (type === "tv" ? series : null));
+    fetchCatalogPage.mockResolvedValue({ status: "ok", data });
+    await expect(run("tv", "en", ["genre", "mystery"])).resolves.toBeTruthy();
   });
 });

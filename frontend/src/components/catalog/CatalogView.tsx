@@ -82,7 +82,7 @@ export function CatalogView({
   request: CatalogRequest;
   data: CatalogPageData;
   /** The counts of the other section, to build the address of the switcher. */
-  other: CatalogFacets;
+  other: CatalogFacets | null;
   lang: Lang;
   origin: string;
 }) {
@@ -105,10 +105,9 @@ export function CatalogView({
     lang,
     filterUrl({ ...full, decade: query.decade, sort: query.sort }, facets),
   );
-  const otherUrl = localePath(
-    lang,
-    switchUrl({ ...full, decade: query.decade, sort: query.sort }, other),
-  );
+  const otherUrl = other
+    ? localePath(lang, switchUrl({ ...full, decade: query.decade, sort: query.sort }, other))
+    : null;
   const apiParams = new URLSearchParams(request.apiQuery);
   apiParams.delete("page");
 
@@ -127,12 +126,14 @@ export function CatalogView({
         <p className="text-body-lg text-ink-2">{intro}</p>
       </header>
       <div className="mb-8 flex flex-col gap-6">
-        <SectionSwitch
-          current={request.type}
-          movies={request.type === "movie" ? selfUrl : otherUrl}
-          series={request.type === "tv" ? selfUrl : otherUrl}
-          lang={lang}
-        />
+        {otherUrl && (
+          <SectionSwitch
+            current={request.type}
+            movies={request.type === "movie" ? selfUrl : otherUrl}
+            series={request.type === "tv" ? selfUrl : otherUrl}
+            lang={lang}
+          />
+        )}
         <CatalogFilters
           facets={{ ...facets, genre_year: [], genre_country: [] }}
           sorts={data.sorts}
