@@ -1,6 +1,7 @@
 import { AppLink } from "@/components/ui/AppLink";
 
 import { Breadcrumbs } from "@/components/links/Breadcrumbs";
+import { PersonAvatar, PersonLink, PersonLinks } from "@/components/people/PersonLink";
 import { CollectionLinks } from "@/components/links/CollectionLinks";
 import { GuestActions } from "@/components/movie/GuestActions";
 import type { CatalogFacets } from "@/lib/catalog";
@@ -42,10 +43,14 @@ export function PublicMovieView({
     .filter(Boolean)
     .join(" · ");
   const countries = countryNames(movie.countries, lang).join(", ");
-  const facts: [string, string][] = [
-    [t("movie.director"), movie.directors.map((p) => p.name).join(", ")],
+  const facts: [string, React.ReactNode][] = [
+    [
+      t("movie.director"),
+      movie.directors.length > 0 ? <PersonLinks people={movie.directors} lang={lang} /> : "",
+    ],
     [t("movie.country"), countries],
-  ].filter((row): row is [string, string] => row[1] !== "");
+  ];
+  const shownFacts = facts.filter(([, value]) => value !== "");
 
   const crumbs = movieBreadcrumbs(movie, facets, lang);
   const collections = facets ? movieCollections(movie, facets, lang) : [];
@@ -180,15 +185,26 @@ export function PublicMovieView({
           {movie.cast.length > 0 && (
             <section>
               <h2 className="mb-2 text-h2 font-semibold">{t("movie.cast")}</h2>
-              <p className="text-body">{movie.cast.map((p) => p.name).join(", ")}</p>
+              <ul className="flex flex-wrap gap-x-4 gap-y-3">
+                {movie.cast.map((p) => (
+                  <li key={p.id} className="w-20 text-center">
+                    <PersonAvatar person={p} />
+                    <PersonLink
+                      person={p}
+                      lang={lang}
+                      className="mt-1 block text-small font-medium break-words text-ink underline"
+                    />
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 
-          {facts.length > 0 && (
+          {shownFacts.length > 0 && (
             <section>
               <h2 className="mb-3 text-h2 font-semibold">{t("movie.facts")}</h2>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-small">
-                {facts.map(([name, value]) => (
+                {shownFacts.map(([name, value]) => (
                   <div key={name} className="min-w-0">
                     <dt className="text-ink-2">{name}</dt>
                     <dd className="break-words text-ink">{value}</dd>

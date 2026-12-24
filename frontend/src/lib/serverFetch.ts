@@ -71,3 +71,15 @@ export async function fetchSitemapFacets(): Promise<CatalogFacets | null> {
     return null;
   }
 }
+
+export type SitemapPerson = { id: number; name: string };
+
+/** People with an open page (`public: true`, the API applies the rule) for the sitemap; an empty list on any failure. */
+export async function fetchSitemapPeople(): Promise<SitemapPerson[]> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/sitemap/people`, { cache: "no-store" });
+    return response.ok ? ((await response.json()) as SitemapPerson[]) : [];
+  } catch {
+    return [];
+  }
+}

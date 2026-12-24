@@ -39,7 +39,7 @@ export type PublicMovie = {
   runtime: number | null;
   countries: string[];
   directors: { id: number; name: string }[];
-  cast: { id: number; name: string }[];
+  cast: { id: number; name: string; profile_path?: string | null }[];
   poster_path: string | null;
   overview: string | null;
   tagline: string | null;

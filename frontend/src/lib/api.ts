@@ -479,8 +479,6 @@ export type MovieDetail = {
   user_mark: MovieMark | null;
 };
 
-export const TMDB_PROFILE_BASE = "/tmdb/t/p/w185";
-
 export function fetchMovie(id: number): Promise<MovieDetail> {
   return apiFetch(`/api/movies/${id}`);
 }

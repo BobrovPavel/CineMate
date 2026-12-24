@@ -123,7 +123,10 @@ def public_movie(
         runtime=movie.runtime,
         countries=list(movie.countries or []),
         directors=[PublicPerson(id=p.id, name=p.name) for p in credits["directors"]],
-        cast=[PublicPerson(id=p.id, name=p.name) for p in credits["cast"][:PUBLIC_CAST]],
+        cast=[
+            PublicPerson(id=p.id, name=p.name, profile_path=p.profile_path or None)
+            for p in credits["cast"][:PUBLIC_CAST]
+        ],
         poster_path=movie.poster_path,
         overview=movie.overview,
         tagline=movie.tagline or None,
