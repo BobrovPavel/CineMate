@@ -9,6 +9,11 @@ import {
 import { decideRoot, SESSION_COOKIE } from "./lib/langRouting";
 import { LANG_COOKIE } from "./lib/locale";
 import { cachedLookup, decideMovieRedirect, type NamesLookup } from "./lib/movieRedirect";
+import {
+  cachedPersonLookup,
+  decidePersonRedirect,
+  type PersonNameLookup,
+} from "./lib/personRedirect";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
 const POOL_TIMEOUT_MS = 1500;
@@ -38,6 +43,19 @@ const fetchNames: NamesLookup = async (id) => {
 };
 const namesLookup = cachedLookup(fetchNames, 10 * 60 * 1000);
 
+/** English name of a person for the address slug (the same in every language version). */
+const fetchPersonName: PersonNameLookup = async (id) => {
+  const base = (process.env.API_INTERNAL_URL || DEFAULT_API_INTERNAL_URL).replace(/\/+$/, "");
+  const response = await fetch(`${base}/api/public/people/${id}?lang=en`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(POOL_TIMEOUT_MS),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`person ${response.status}`);
+  return ((await response.json()) as { name: string }).name;
+};
+const personNameLookup = cachedPersonLookup(fetchPersonName, 10 * 60 * 1000);
+
 function withHeaders(request: NextRequest, lang: string, path: string): Headers {
   const headers = new Headers(request.headers);
   headers.set(LANG_HEADER, lang);
@@ -62,11 +80,13 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(url, 308);
   }
 
-  // `/movies/<id>` and a wrong slug: one permanent redirect to the canonical address.
-  const movieTarget = await decideMovieRedirect(pathname, namesLookup);
-  if (movieTarget) {
+  // `/movies/<id>`, `/people/<id>` and a wrong slug: one permanent redirect to the canonical address.
+  const target =
+    (await decideMovieRedirect(pathname, namesLookup)) ??
+    (await decidePersonRedirect(pathname, personNameLookup));
+  if (target) {
     const url = request.nextUrl.clone();
-    url.pathname = movieTarget;
+    url.pathname = target;
     return NextResponse.redirect(url, 301);
   }
 

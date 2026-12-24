@@ -6,6 +6,7 @@ import {
 } from "./publicCache";
 import type { Lang } from "./locale";
 import type { PublicMovie } from "./publicMovie";
+import type { PublicPerson } from "./publicPerson";
 import type { PublicSimilarPage } from "./similarPage";
 import type { Showcase } from "./showcase";
 
@@ -104,6 +105,26 @@ export async function fetchSimilarPage(id: number, lang: Lang): Promise<SimilarP
     if (response.status === 404) return { status: "missing" };
     if (!response.ok) return { status: "error" };
     return { status: "ok", page: (await response.json()) as PublicSimilarPage };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+export type PublicPersonOnServer =
+  | { status: "ok"; person: PublicPerson }
+  | { status: "missing" }
+  | { status: "error" };
+
+/** The open data of a person page (films as actor and as director); `missing` for an unknown id. */
+export async function fetchPublicPerson(id: number, lang: Lang): Promise<PublicPersonOnServer> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/people/${id}?lang=${lang}`, {
+      headers: publicHeaders(lang),
+      next: { revalidate: MOVIE_REVALIDATE_SECONDS },
+    });
+    if (response.status === 404) return { status: "missing" };
+    if (!response.ok) return { status: "error" };
+    return { status: "ok", person: (await response.json()) as PublicPerson };
   } catch {
     return { status: "error" };
   }
