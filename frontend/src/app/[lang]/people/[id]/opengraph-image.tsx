@@ -54,7 +54,6 @@ export default async function Image({ params }: { params: Promise<{ lang: string
         {photo && <img src={photo} width={340} height={510} alt="" style={{ borderRadius: 16 }} />}
         <div style={{ display: "flex", flexDirection: "column", gap: 24, flex: 1 }}>
           <div style={{ fontSize: 72, fontWeight: 700, lineHeight: 1.1 }}>{name}</div>
-          {name !== "CineMate" && <div style={{ fontSize: 40 }}>Best movies</div>}
           <div style={{ fontSize: 32, opacity: 0.7 }}>CineMate</div>
         </div>
       </div>
