@@ -55,3 +55,10 @@ describe("DEFAULT_LANG", () => {
     expect(DEFAULT_LANG).toBe(FALLBACK_LANG);
   });
 });
+
+describe("switching language on a keyword page", () => {
+  it("never leads to the missing Russian address", () => {
+    expect(switchLangPath("/movies/keyword/4565-time-travel", "ru")).toBe("/ru/movies");
+    expect(switchLangPath("/movies/5-x", "ru")).toBe("/ru/movies/5-x");
+  });
+});

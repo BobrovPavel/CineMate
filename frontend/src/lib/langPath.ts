@@ -36,7 +36,12 @@ export function splitLangPath(pathname: string): { lang: Lang; path: string } {
 
 /** The same page in another language. */
 export function switchLangPath(pathname: string, lang: Lang): string {
-  return localePath(lang, splitLangPath(pathname).path);
+  const { path } = splitLangPath(pathname);
+  // Keyword collections exist in English only: another language goes to the movie list.
+  if (lang !== DEFAULT_LANG && path.startsWith("/movies/keyword/")) {
+    return localePath(lang, "/movies");
+  }
+  return localePath(lang, path);
 }
 
 /** Language of an address; used by client code that has no React context. */
