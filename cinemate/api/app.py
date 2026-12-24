@@ -25,6 +25,7 @@ from cinemate.services.email_login import EmailSettings, Mailer, smtp_mailer
 from cinemate.services.feed_cache import FeedCache
 from cinemate.services.oauth import HttpJson, OAuthSettings, urllib_http_json
 from cinemate.services.passkeys import PasskeySettings
+from cinemate.services.people import PeopleCache
 from cinemate.services.public_movies import PublicSetCache
 from cinemate.services.search import (
     LOCAL_CATALOG_MIN_SIZE,
@@ -174,6 +175,9 @@ def create_app(
                 threading.Thread(
                     target=app.state.catalog_cache.warm, daemon=True, name="catalog-warm"
                 ).start()
+                threading.Thread(
+                    target=app.state.people_cache.warm, daemon=True, name="people-warm"
+                ).start()
         yield
 
     app = FastAPI(title="CineMate", lifespan=lifespan)
@@ -203,6 +207,7 @@ def create_app(
     )
     app.state.public_set = PublicSetCache(session_factory)
     app.state.catalog_cache = CatalogCache(session_factory)
+    app.state.people_cache = PeopleCache(session_factory)
     app.state.search_cache = SearchCache()
     app.state.search_selector = SearchSelector(
         source, session_factory, threshold=search_local_threshold

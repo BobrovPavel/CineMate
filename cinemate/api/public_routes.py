@@ -12,6 +12,7 @@ from cinemate.api.deps import (
     get_catalog_cache,
     get_db_session,
     get_matrix_store,
+    get_people_cache,
     get_public_set,
     get_similar_cache,
     language_from_request,
@@ -26,6 +27,9 @@ from cinemate.api.schemas import (
     PublicMovieOut,
     PublicNamesOut,
     PublicPerson,
+    PublicPersonMovie,
+    PublicPersonOut,
+    PublicPersonSitemapItem,
     PublicSimilarItem,
     PublicSimilarPageOut,
     PublicSitemapItem,
@@ -33,7 +37,7 @@ from cinemate.api.schemas import (
     SimilarMovieOut,
 )
 from cinemate.db.matrix_store import MatrixStore
-from cinemate.db.models import Movie, MovieExternalId
+from cinemate.db.models import Movie, MovieExternalId, Person
 from cinemate.services.browse import (
     MIN_INDEXABLE_MOVIES,
     PAGE_SIZE,
@@ -44,6 +48,7 @@ from cinemate.services.browse import (
     query_catalog,
     valid_country,
 )
+from cinemate.services.people import PeopleCache, PersonMovie, filmography, is_indexable
 from cinemate.services.public_movies import (
     SITEMAP_MAX,
     PublicSetCache,
@@ -389,3 +394,70 @@ def public_catalog_facets(
     )
     request.app.state.catalog_facets = (limit, now, out)
     return out
+
+
+def _person_movie(item: PersonMovie, language: str) -> PublicPersonMovie:
+    movie = item.movie
+    return PublicPersonMovie(
+        id=movie.id,
+        type="tv" if movie.tmdb_type == "tv" else "movie",
+        title=_titles(movie, language)[0],
+        title_en=movie.title,
+        original_title=movie.original_title,
+        year=movie.year,
+        poster_path=movie.poster_path,
+        role=item.role,
+        cinemate=(
+            PublicCinemate(like_percent=item.like_percent, ratings_count=item.ratings_count)
+            if item.like_percent is not None
+            else None
+        ),
+    )
+
+
+@router.get("/people/{person_id}", response_model=PublicPersonOut)
+def public_person(
+    request: Request,
+    person_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
+    lang: Literal["en", "ru"] | None = None,
+) -> PublicPersonOut:
+    """A person with the films of the public set as actor and as director (creator for series),
+    liked-by-our-viewers first, then by popularity. ``public`` says whether the page is open for
+    search engines. ``404`` for an unknown id."""
+    person = session.get(Person, person_id)
+    if person is None:
+        raise HTTPException(status_code=404, detail="person not found")
+    language = lang or language_from_request(request)
+    limit = public_limit()
+    films = (
+        filmography(session, catalog.get(limit), person.id, pool_for_language(language))
+        if limit > 0
+        else None
+    )
+    if films is None:
+        actor, director, public = [], [], False
+    else:
+        actor, director = films.actor, films.director
+        public = is_indexable(person, films)
+    name = person.name_ru if language == "ru" and person.name_ru else person.name
+    return PublicPersonOut(
+        id=person.id,
+        public=public,
+        lang=language,  # type: ignore[arg-type]
+        name=name,
+        second_name=person.name if name != person.name else None,
+        profile_path=person.profile_path or None,
+        actor=[_person_movie(i, language) for i in actor],
+        director=[_person_movie(i, language) for i in director],
+    )
+
+
+@router.get("/sitemap/people", response_model=list[PublicPersonSitemapItem])
+def sitemap_people(
+    people: Annotated[PeopleCache, Depends(get_people_cache)],
+) -> list[PublicPersonSitemapItem]:
+    """People with an open page (most public films first) for the sitemap, from a list counted
+    in the background and refreshed hourly."""
+    return [PublicPersonSitemapItem(id=p.id, name=p.name) for p in people.sitemap()]

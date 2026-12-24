@@ -13,6 +13,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 from sqlalchemy import Select, case, func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -86,6 +87,11 @@ class CatalogSnapshot:
     entries: tuple[_Entry, ...]  # position = popularity rank
     likes: dict[str, dict[int, tuple[int, int]]]  # pool -> movie id -> (likes, ratings)
     at: float = 0.0
+
+    @cached_property
+    def rank(self) -> dict[int, int]:
+        """Movie id -> popularity rank, for membership tests without a query."""
+        return {e.id: i for i, e in enumerate(self.entries)}
 
 
 def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogSnapshot:
