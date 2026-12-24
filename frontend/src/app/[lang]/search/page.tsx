@@ -198,6 +198,8 @@ function Search() {
       async () => {
         setStatus("loading");
         try {
+          const wanted = restored.current || !titlesMode ? 1 : null;
+          restored.current = true;
           if (!titlesMode) {
             const found = await searchMovies(normalizeQuery(state.q), controller.signal);
             if (!latest.current.isCurrent(id)) return;
@@ -213,9 +215,8 @@ function Search() {
           let items = first.items;
           let last = 1;
           // Back from a movie: the pages that were on the screen come back with the list.
-          const wanted = restored.current ? 1 : Math.min(loadedPages(href), first.pages);
-          restored.current = true;
-          while (last < wanted) {
+          const pagesWanted = wanted ?? Math.min(loadedPages(href), first.pages);
+          while (last < pagesWanted) {
             const next = await searchTitles(query, last + 1, controller.signal);
             items = [...items, ...next.items];
             last = next.page;

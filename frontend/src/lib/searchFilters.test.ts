@@ -105,6 +105,15 @@ describe("choosing and taking off filters", () => {
     expect(next.country).toBeUndefined();
   });
 
+  it("choosing Any in Type (the key is gone from the change) widens the list", () => {
+    const state = { ...EMPTY_SEARCH, type: "tv" as const, genre: 18 };
+    const { type: _type, ...withoutType } = state;
+    void _type;
+    const next = applyFilters(state, { ...withoutType, type: undefined }, facets);
+    expect(next.type).toBeUndefined();
+    expect(searchHref(next)).toBe("/search?genre=18");
+  });
+
   it("another change leaves the rest alone", () => {
     const state = { ...EMPTY_SEARCH, genre: 35 };
     expect(applyFilters(state, { ...state, country: "KR" }, facets)).toMatchObject({

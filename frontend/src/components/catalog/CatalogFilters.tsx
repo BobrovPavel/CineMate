@@ -60,7 +60,6 @@ export function CatalogFilters({
 
   function go(change: Partial<Current>) {
     const next = { ...current, ...change };
-    if ("type" in change && change.type === undefined) delete next.type;
     // A year and a decade together make no sense: the last choice wins.
     if ("year" in change && change.year !== undefined) delete next.decade;
     if ("decade" in change && change.decade !== undefined) delete next.year;
