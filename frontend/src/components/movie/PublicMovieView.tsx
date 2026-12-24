@@ -3,6 +3,7 @@ import { AppLink } from "@/components/ui/AppLink";
 import { Breadcrumbs } from "@/components/links/Breadcrumbs";
 import { PersonAvatar, PersonLink, PersonLinks } from "@/components/people/PersonLink";
 import { CollectionLinks } from "@/components/links/CollectionLinks";
+import { FranchiseBlock } from "@/components/movie/FranchiseBlock";
 import { GuestActions } from "@/components/movie/GuestActions";
 import type { CatalogFacets } from "@/lib/catalog";
 import { translate } from "@/lib/i18n";
@@ -38,6 +39,7 @@ export function PublicMovieView({
   const meta = [
     movie.year ? String(movie.year) : null,
     formatRuntime(movie.runtime, t),
+    movie.certification || null,
     movie.genres.join(", ") || null,
   ]
     .filter(Boolean)
@@ -172,6 +174,8 @@ export function PublicMovieView({
               )}
             </section>
           )}
+
+          <FranchiseBlock franchise={movie.franchise} lang={lang} />
 
           <CollectionLinks title={t("links.movieCollections")} links={collections} lang={lang} />
 

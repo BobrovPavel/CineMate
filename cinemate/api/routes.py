@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from cinemate.api.deps import (
     SESSION_COOKIE,
+    get_catalog_cache,
     get_current_user,
     get_db_session,
     get_feed_cache,
@@ -28,6 +29,8 @@ from cinemate.api.schemas import (
     CategoryPrefOut,
     ClearRatingIn,
     CollectionOut,
+    FranchiseMovieOut,
+    FranchiseOut,
     ImportJobOut,
     LanguageIn,
     LinkOut,
@@ -86,6 +89,7 @@ from cinemate.services.accounts import (
     sign_in_with_link,
     sign_out,
 )
+from cinemate.services.browse import CatalogCache
 from cinemate.services.categories import (
     get_category_movies,
     get_category_prefs,
@@ -94,6 +98,7 @@ from cinemate.services.categories import (
 from cinemate.services.email_login import POOL as EMAIL_POOL
 from cinemate.services.events import log_impressions, log_reaction
 from cinemate.services.feed_cache import MAX_FEED, FeedCache, FeedSnapshot, take_page
+from cinemate.services.franchise import Franchise, franchise_of
 from cinemate.services.history_import import (
     MAX_BYTES,
     MAX_PER_DAY,
@@ -105,6 +110,7 @@ from cinemate.services.history_import import (
     run_import,
 )
 from cinemate.services.onboarding import onboarding_for_user
+from cinemate.services.public_movies import public_limit
 from cinemate.services.ratings import card_ratings, movie_ratings
 from cinemate.services.recommendations import (
     EXCLUDING_MARKS,
@@ -923,12 +929,38 @@ def _credits(session: Session, movie_id: int) -> dict:
     return result
 
 
+def franchise_out(
+    franchise: Franchise | None, current_id: int, language: str | None
+) -> FranchiseOut | None:
+    """The franchise block of a movie page (``None`` without a franchise)."""
+    if franchise is None:
+        return None
+    return FranchiseOut(
+        id=franchise.id,
+        name=franchise.name,
+        movies=[
+            FranchiseMovieOut(
+                id=m.id,
+                type="tv" if m.tmdb_type == "tv" else "movie",
+                title=_titles(m, language)[0],
+                title_en=m.title,
+                original_title=m.original_title,
+                year=m.year,
+                poster_path=m.poster_path,
+                current=m.id == current_id,
+            )
+            for m in franchise.movies
+        ],
+    )
+
+
 @router.get("/movies/{movie_id}", response_model=MovieDetail)
 def movie_detail(
     request: Request,
     movie_id: int,
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
 ) -> MovieDetail:
     """Full movie page data; ``404`` for an unknown id."""
     movie = session.get(Movie, movie_id)
@@ -958,6 +990,12 @@ def movie_detail(
         .order_by(Company.name)
     ).all()
     collection = session.get(Collection, movie.collection_id) if movie.collection_id else None
+    limit = public_limit()
+    franchise = (
+        franchise_of(session, catalog.get(limit), movie, language)
+        if movie.collection_id is not None and limit > 0
+        else None
+    )
     value = session.scalar(
         select(Rating.value).where(Rating.user_id == user.id, Rating.movie_id == movie.id)
     )
@@ -977,6 +1015,7 @@ def movie_detail(
         studios=list(studios),
         countries=list(movie.countries or []),
         collection=collection.name if collection else None,
+        franchise=franchise_out(franchise, movie.id, language),
         budget=(movie.budget or None) if not is_tv else None,
         revenue=(movie.revenue or None) if not is_tv else None,
         ratings=[

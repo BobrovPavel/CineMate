@@ -17,6 +17,7 @@ import { Poster } from "@/components/ui/Poster";
 import { RatingBadge } from "@/components/ui/RatingBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { FranchiseBlock } from "@/components/movie/FranchiseBlock";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ApiError, fetchMovie, type MovieDetail } from "@/lib/api";
 import { allExplanations, ratingSource } from "@/lib/feedCard";
@@ -339,6 +340,8 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
                 ))}
               </section>
             )}
+
+            <FranchiseBlock franchise={movie.franchise} lang={lang} />
 
             {movie.overview && (
               <section className="flex flex-col gap-1">

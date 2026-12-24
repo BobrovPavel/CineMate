@@ -1,3 +1,4 @@
+import type { Franchise } from "./franchise";
 import { langFromPathname } from "./langPath";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -466,6 +467,7 @@ export type MovieDetail = {
   studios: string[];
   countries: string[];
   collection: string | null;
+  franchise?: Franchise | null;
   budget: number | null;
   revenue: number | null;
   directors: { id: number; name: string }[];
