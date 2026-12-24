@@ -9,6 +9,7 @@ from cinemate.services.browse import (
     facets,
     query_catalog,
 )
+from cinemate.services.public_movies import PublicLimit
 
 COMEDY, DRAMA = 35, 18
 
@@ -75,7 +76,9 @@ def test_only_public_set_and_filters(app):
 
 def test_limit_bounds_the_selection(app):
     with app.state.session_factory() as s:
-        page = query_catalog(s, CatalogFilter(), pool="world", sort="popular", limit=3)
+        page = query_catalog(
+            s, CatalogFilter(), pool="world", sort="popular", limit=PublicLimit(3, 0)
+        )
         assert _ids(page) == [1, 2, 3] and page.total == 3
         assert query_catalog(s, CatalogFilter(), pool="world", limit=0).total == 0
 

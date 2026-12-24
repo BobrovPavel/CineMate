@@ -1037,3 +1037,11 @@ def test_age_round_trip_with_post_quantum_key(tmp_path):
 def test_extended_enrich_shares_the_lock_of_the_sunday_enrich():
     locks = {c[2] for _w, c in _jobs() if "enrich-movies" in c}
     assert locks == {"/tmp/enrich-movies.lock"}
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_public_set_limits_reach_api_and_scheduler():
+    services = json.loads(_prod_compose_config("--format", "json"))["services"]
+    for name in ("api", "scheduler"):
+        assert "PUBLIC_MOVIES_LIMIT" in services[name]["environment"]
+        assert "PUBLIC_SERIES_LIMIT" in services[name]["environment"]

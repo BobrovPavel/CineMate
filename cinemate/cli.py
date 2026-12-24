@@ -700,7 +700,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--extended",
         action="store_true",
         help="fetch credits, keywords, age rating, budget and revenue for rated movies and for "
-        "the public set (PUBLIC_MOVIES_LIMIT), then print its coverage",
+        "the public set (PUBLIC_MOVIES_LIMIT, PUBLIC_SERIES_LIMIT), then print its coverage",
     )
     en.add_argument(
         "--stale-days",

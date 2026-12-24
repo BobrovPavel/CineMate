@@ -993,7 +993,7 @@ def movie_detail(
     limit = public_limit()
     franchise = (
         franchise_of(session, catalog.get(limit), movie, language)
-        if movie.collection_id is not None and limit > 0
+        if movie.collection_id is not None and limit
         else None
     )
     value = session.scalar(

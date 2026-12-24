@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from cinemate.db.models import Movie, MovieCredit, Person
 from cinemate.services.browse import CatalogSnapshot, _public_ids
-from cinemate.services.public_movies import SITEMAP_MAX, public_limit
+from cinemate.services.public_movies import SITEMAP_MAX, PublicLimit, as_limit, public_limit
 
 log = logging.getLogger(__name__)
 
@@ -119,7 +119,7 @@ class _Snapshot:
     at: float
 
 
-def _sitemap_query(limit: int) -> Select:
+def _sitemap_query(limit: PublicLimit) -> Select:
     ids = _public_ids(limit).subquery()
     acting = func.count(distinct(case((MovieCredit.role == "cast", MovieCredit.movie_id))))
     directing = func.count(
@@ -158,12 +158,12 @@ class PeopleCache:
         self._refreshing: set[int] = set()
         self.thread: threading.Thread | None = None
 
-    def _build(self, limit: int) -> _Snapshot:
+    def _build(self, limit: PublicLimit) -> _Snapshot:
         with self._factory() as session:
             rows = session.execute(_sitemap_query(limit)).all()
         return _Snapshot(tuple(PersonEntry(i, n) for i, n in rows), self._clock())
 
-    def _refresh(self, limit: int) -> None:
+    def _refresh(self, limit: PublicLimit) -> None:
         try:
             snap = self._build(limit)
             with self._lock:
@@ -178,9 +178,9 @@ class PeopleCache:
             with self._lock:
                 self._refreshing.discard(limit)
 
-    def sitemap(self, limit: int | None = None) -> list[PersonEntry]:
-        limit = public_limit() if limit is None else limit
-        if limit <= 0:
+    def sitemap(self, limit: int | PublicLimit | None = None) -> list[PersonEntry]:
+        limit = public_limit() if limit is None else as_limit(limit)
+        if not limit:
             return []
         with self._lock:
             snap = self._snapshots.get(limit)

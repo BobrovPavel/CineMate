@@ -26,13 +26,13 @@ from cinemate.services.browse import (
     wilson_lower_bound,
 )
 from cinemate.services.public_movies import ORDER as POPULARITY_ORDER
-from cinemate.services.public_movies import public_limit
+from cinemate.services.public_movies import as_limit, public_limit
 from cinemate.services.ratings import CINEMATE_MIN_RATINGS
 
 # --- the former implementation, kept as the oracle ---------------------------------------------
 
 
-def _conditions(flt: CatalogFilter, limit: int) -> list:
+def _conditions(flt: CatalogFilter, limit) -> list:
     conds = [Movie.id.in_(_public_ids(limit))]
     if flt.genre_id is not None:
         conds.append(
@@ -82,8 +82,8 @@ def reference_query(
         raise ValueError(f"sort must be one of {', '.join(SORTS)}")
     page = max(page, 1)
     page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
-    limit = public_limit() if limit is None else limit
-    if limit <= 0:
+    limit = public_limit() if limit is None else as_limit(limit)
+    if not limit:
         return CatalogPage(0, [])
     conds = _conditions(flt, limit)
     total = session.scalar(select(func.count()).select_from(Movie).where(*conds)) or 0

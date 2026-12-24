@@ -1,8 +1,10 @@
 """The public set of movies: open pages with server rendering, indexed and in the sitemap.
 
-One rule for everything (sitemap, pages, API): a movie is public when it has a TMDB pair, a
-poster and an overview and is among the ``PUBLIC_MOVIES_LIMIT`` most popular such movies
-(TMDB popularity, then our like count). Other movies still open for users, but with ``noindex``.
+One rule for everything (sitemap, pages, API): a title is public when it has a TMDB pair, a
+poster and an overview and is among the ``PUBLIC_MOVIES_LIMIT`` most popular such movies or the
+``PUBLIC_SERIES_LIMIT`` most popular such series (TMDB popularity, then our like count; the two
+kinds are ranked apart, so series with a higher TMDB popularity do not push films out). Other
+titles still open for users, but with ``noindex``.
 """
 
 import logging
@@ -12,16 +14,20 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import NamedTuple
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.sql import ColumnElement
 
 from cinemate.db.models import Movie
 
 log = logging.getLogger(__name__)
 
 LIMIT_ENV = "PUBLIC_MOVIES_LIMIT"
-DEFAULT_LIMIT = 60000
+SERIES_LIMIT_ENV = "PUBLIC_SERIES_LIMIT"
+DEFAULT_LIMIT = 40000
+DEFAULT_SERIES_LIMIT = 20000
 
 _tmdb_pop = func.coalesce(Movie.tmdb_popularity, 0.0)
 _likes = func.coalesce(Movie.popularity_score, 0.0)
@@ -30,19 +36,56 @@ _likes = func.coalesce(Movie.popularity_score, 0.0)
 ORDER = (_tmdb_pop.desc(), _likes.desc(), Movie.id.asc())
 
 
-def public_limit(environ: Mapping[str, str] | None = None) -> int:
-    """``PUBLIC_MOVIES_LIMIT`` (default 60000); ``0`` closes the set. Raises ``ValueError``
-    naming the variable for anything that is not a non-negative integer."""
-    raw = (environ if environ is not None else os.environ).get(LIMIT_ENV, "").strip()
+class PublicLimit(NamedTuple):
+    """Sizes of the public set: the most popular ``movies`` films plus ``series`` TV shows."""
+
+    movies: int
+    series: int
+
+    def __bool__(self) -> bool:
+        """False when both sections are closed."""
+        return self.movies > 0 or self.series > 0
+
+    @property
+    def total(self) -> int:
+        return max(self.movies, 0) + max(self.series, 0)
+
+    def of(self, tmdb_type: str | None) -> int:
+        """The size of the section a title of ``tmdb_type`` belongs to."""
+        return self.series if tmdb_type == "tv" else self.movies
+
+    def capped(self, cap: int) -> "PublicLimit":
+        """Both sections at most ``cap`` (for sets that are a prefix of the public one)."""
+        return PublicLimit(min(self.movies, cap), min(self.series, cap))
+
+
+def as_limit(limit: "int | PublicLimit") -> PublicLimit:
+    """A bare number applies to each section."""
+    return limit if isinstance(limit, PublicLimit) else PublicLimit(limit, limit)
+
+
+def _read_limit(environ: Mapping[str, str], name: str, default: int) -> int:
+    raw = environ.get(name, "").strip()
     if not raw:
-        return DEFAULT_LIMIT
+        return default
     try:
         value = int(raw)
     except ValueError:
-        raise ValueError(f"{LIMIT_ENV} must be a non-negative integer") from None
+        raise ValueError(f"{name} must be a non-negative integer") from None
     if value < 0:
-        raise ValueError(f"{LIMIT_ENV} must be a non-negative integer")
+        raise ValueError(f"{name} must be a non-negative integer")
     return value
+
+
+def public_limit(environ: Mapping[str, str] | None = None) -> PublicLimit:
+    """``PUBLIC_MOVIES_LIMIT`` (films, default 40000) and ``PUBLIC_SERIES_LIMIT`` (TV shows,
+    default 20000); ``0`` closes a section. Raises ``ValueError`` naming the variable for
+    anything that is not a non-negative integer."""
+    env = environ if environ is not None else os.environ
+    return PublicLimit(
+        _read_limit(env, LIMIT_ENV, DEFAULT_LIMIT),
+        _read_limit(env, SERIES_LIMIT_ENV, DEFAULT_SERIES_LIMIT),
+    )
 
 
 def _eligible():
@@ -56,11 +99,29 @@ def _eligible():
     )
 
 
-def public_ids(limit: int):
-    """Subquery of the ids of the public set of size ``limit`` (for ``Movie.id.in_(...)``)."""
-    return (
-        select(Movie.id).where(_eligible()).order_by(*ORDER).limit(max(limit, 0)).scalar_subquery()
-    )
+def _kind(series: bool) -> ColumnElement[bool]:
+    return Movie.tmdb_type == "tv" if series else Movie.tmdb_type != "tv"
+
+
+def sections(limit: "int | PublicLimit"):
+    """``(is_series, size)`` of each open section."""
+    lim = as_limit(limit)
+    return [(series, n) for series, n in ((False, lim.movies), (True, lim.series)) if n > 0]
+
+
+def public_ids(limit: "int | PublicLimit"):
+    """Select of the ids of the public set (for ``Movie.id.in_(...)``): the top films and the
+    top series, ranked apart."""
+    parts = [
+        select(Movie.id).where(_eligible(), _kind(series)).order_by(*ORDER).limit(n).subquery()
+        for series, n in sections(limit)
+    ]
+    if not parts:
+        return select(Movie.id).where(false())
+    first = select(parts[0].c.id)
+    for part in parts[1:]:
+        first = first.union_all(select(part.c.id))
+    return first
 
 
 def _movie_eligible(movie: Movie) -> bool:
@@ -74,13 +135,17 @@ def _movie_eligible(movie: Movie) -> bool:
 
 
 def is_public(
-    session: Session, movie: Movie, limit: int, cache: "PublicSetCache | None" = None
+    session: Session,
+    movie: Movie,
+    limit: "int | PublicLimit",
+    cache: "PublicSetCache | None" = None,
 ) -> bool:
     """Whether ``movie`` belongs to the public set of size ``limit``. With ``cache`` no query
     scans the table; without it the exact count query is used."""
     if cache is not None:
         return cache.is_public(movie, limit)
-    if limit <= 0 or not _movie_eligible(movie):
+    size = as_limit(limit).of(movie.tmdb_type)
+    if size <= 0 or not _movie_eligible(movie):
         return False
     pop = movie.tmdb_popularity or 0.0
     likes = movie.popularity_score or 0.0
@@ -89,6 +154,7 @@ def is_public(
         .select_from(Movie)
         .where(
             _eligible(),
+            _kind(movie.tmdb_type == "tv"),
             or_(
                 _tmdb_pop > pop,
                 and_(_tmdb_pop == pop, _likes > likes),
@@ -96,14 +162,16 @@ def is_public(
             ),
         )
     )
-    return (ahead or 0) < limit
+    return (ahead or 0) < size
 
 
-def public_movies(session: Session, limit: int) -> list[Movie]:
+def public_movies(session: Session, limit: "int | PublicLimit") -> list[Movie]:
     """The public set, most popular first (the sitemap source)."""
-    if limit <= 0:
+    if not as_limit(limit):
         return []
-    return list(session.scalars(select(Movie).where(_eligible()).order_by(*ORDER).limit(limit)))
+    return list(
+        session.scalars(select(Movie).where(Movie.id.in_(public_ids(limit))).order_by(*ORDER))
+    )
 
 
 PUBLIC_SET_TTL_SECONDS = 3600
@@ -120,8 +188,9 @@ class SitemapEntry:
 
 @dataclass(frozen=True)
 class _Snapshot:
-    # sort key (-popularity, -likes, id) of the last movie of the set; None: everything eligible
-    threshold: tuple[float, float, int] | None
+    # per section (False: films, True: series) the sort key (-popularity, -likes, id) of its last
+    # movie; a missing section is closed, None: everything eligible of it
+    thresholds: dict[bool, tuple[float, float, int] | None]
     sitemap: tuple[SitemapEntry, ...]
     at: float
 
@@ -133,9 +202,10 @@ def _key(pop: float | None, likes: float | None, movie_id: int) -> tuple[float, 
 class PublicSetCache:
     """The public set without a table scan per request.
 
-    Per ``limit`` it keeps the sort key of the last public movie (the threshold) and the sitemap
-    list, both rebuilt at most once per ``ttl`` seconds. A request that finds an expired snapshot
-    uses it and starts one background rebuild; only the very first request waits.
+    Per ``limit`` it keeps the sort key of the last public film and of the last public series (the
+    thresholds) and the sitemap list, both rebuilt at most once per ``ttl`` seconds. A request
+    that finds an expired snapshot uses it and starts one background rebuild; only the very first
+    request waits.
     """
 
     def __init__(
@@ -148,38 +218,42 @@ class PublicSetCache:
         self._ttl = ttl
         self._clock = clock
         self._lock = threading.Lock()
-        self._snapshots: dict[int, _Snapshot] = {}
-        self._refreshing: set[int] = set()
+        self._snapshots: dict[PublicLimit, _Snapshot] = {}
+        self._refreshing: set[PublicLimit] = set()
         self.thread: threading.Thread | None = None  # the last background rebuild
 
-    def _build(self, limit: int) -> _Snapshot:
+    def _build(self, limit: PublicLimit) -> _Snapshot:
+        thresholds: dict[bool, tuple[float, float, int] | None] = {}
+        entries: list[tuple[tuple[float, float, int], SitemapEntry]] = []
         with self._factory() as session:
-            last = session.execute(
-                select(Movie.tmdb_popularity, Movie.popularity_score, Movie.id)
-                .where(_eligible())
-                .order_by(*ORDER)
-                .offset(limit - 1)
-                .limit(1)
-            ).first()
-            rows = session.execute(
-                select(
-                    Movie.id,
-                    Movie.title,
-                    Movie.original_title,
-                    Movie.details_fetched_at,
-                    Movie.tmdb_fetched_at,
-                )
-                .where(_eligible())
-                .order_by(*ORDER)
-                .limit(limit)
-            ).all()
+            for series, n in sections(limit):
+                rows = session.execute(
+                    select(
+                        Movie.id,
+                        Movie.title,
+                        Movie.original_title,
+                        Movie.details_fetched_at,
+                        Movie.tmdb_fetched_at,
+                        Movie.tmdb_popularity,
+                        Movie.popularity_score,
+                    )
+                    .where(_eligible(), _kind(series))
+                    .order_by(*ORDER)
+                    .limit(n)
+                ).all()
+                thresholds[series] = _key(*rows[-1][5:], rows[-1][0]) if len(rows) == n else None
+                entries += [
+                    (_key(pop, likes, i), SitemapEntry(i, t, o, d or f))
+                    for i, t, o, d, f, pop, likes in rows
+                ]
+        entries.sort(key=lambda e: e[0])
         return _Snapshot(
-            threshold=_key(*last) if last else None,
-            sitemap=tuple(SitemapEntry(i, t, o, d or f) for i, t, o, d, f in rows),
+            thresholds=thresholds,
+            sitemap=tuple(e for _, e in entries),
             at=self._clock(),
         )
 
-    def _refresh(self, limit: int) -> None:
+    def _refresh(self, limit: PublicLimit) -> None:
         try:
             snap = self._build(limit)
             with self._lock:
@@ -194,7 +268,7 @@ class PublicSetCache:
             with self._lock:
                 self._refreshing.discard(limit)
 
-    def _snapshot(self, limit: int) -> _Snapshot:
+    def _snapshot(self, limit: PublicLimit) -> _Snapshot:
         with self._lock:
             snap = self._snapshots.get(limit)
             if snap is not None and self._clock() - snap.at < self._ttl:
@@ -215,17 +289,21 @@ class PublicSetCache:
         with self._lock:
             self._snapshots.clear()
 
-    def is_public(self, movie: Movie, limit: int) -> bool:
-        if limit <= 0 or not _movie_eligible(movie):
+    def is_public(self, movie: Movie, limit: "int | PublicLimit") -> bool:
+        lim = as_limit(limit)
+        if lim.of(movie.tmdb_type) <= 0 or not _movie_eligible(movie):
             return False
-        threshold = self._snapshot(limit).threshold
+        threshold = self._snapshot(lim).thresholds.get(movie.tmdb_type == "tv")
         if threshold is None:
             return True
         return _key(movie.tmdb_popularity, movie.popularity_score, movie.id) <= threshold
 
-    def sitemap(self, limit: int, set_limit: int, offset: int = 0) -> list[SitemapEntry]:
+    def sitemap(
+        self, limit: int, set_limit: "int | PublicLimit", offset: int = 0
+    ) -> list[SitemapEntry]:
         """``limit`` entries of the public set of size ``set_limit``, starting at ``offset``.
         Only the set size (from the environment) keys the cache, never the request's window."""
-        if limit <= 0 or set_limit <= 0:
+        lim = as_limit(set_limit)
+        if limit <= 0 or not lim:
             return []
-        return list(self._snapshot(set_limit).sitemap[offset : offset + limit])
+        return list(self._snapshot(lim).sitemap[offset : offset + limit])

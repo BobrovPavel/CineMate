@@ -58,7 +58,7 @@ def has_similar_page(
     public_set: PublicSetCache | None = None,
 ) -> bool:
     """Whether ``movie`` has a «Movies like X» page."""
-    limit = min(similar_pages_limit(), public_limit())
+    limit = public_limit().capped(similar_pages_limit())
     return is_public(session, movie, limit, public_set) and _enough_data(
         store, cache, movie.id, similar_min_items()
     )
@@ -67,5 +67,5 @@ def has_similar_page(
 def similar_page_movies(session: Session, store: MatrixStore, cache: SimilarCache) -> list[Movie]:
     """Movies with a page, most popular first (the sitemap source)."""
     min_items = similar_min_items()
-    limit = min(similar_pages_limit(), public_limit())
+    limit = public_limit().capped(similar_pages_limit())
     return [m for m in public_movies(session, limit) if _enough_data(store, cache, m.id, min_items)]
