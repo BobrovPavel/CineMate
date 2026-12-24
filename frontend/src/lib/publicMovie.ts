@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import type { Franchise } from "./franchise";
+import { MIN_FRANCHISE_MOVIES, type Franchise } from "./franchise";
 import { localePath } from "./langPath";
 import type { Lang } from "./locale";
 import { moviePath } from "./movieSlug";
@@ -180,7 +180,7 @@ export function movieJsonLd(movie: PublicMovie, lang: Lang, origin: string): Rec
     ...(movie.runtime && movie.type === "movie" ? { duration: isoDuration(movie.runtime) } : {}),
     ...(sameAs.length > 0 ? { sameAs } : {}),
     ...(movie.certification ? { contentRating: movie.certification } : {}),
-    ...(movie.franchise && movie.franchise.movies.length >= 2
+    ...(movie.franchise && movie.franchise.movies.length >= MIN_FRANCHISE_MOVIES
       ? { isPartOf: { "@type": "MovieSeries", name: movie.franchise.name } }
       : {}),
     ...(own && own.ratings_count >= MIN_RATINGS_FOR_MARKUP

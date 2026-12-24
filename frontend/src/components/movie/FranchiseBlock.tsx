@@ -1,14 +1,11 @@
 import { AppLink } from "@/components/ui/AppLink";
 
-import type { Franchise } from "@/lib/franchise";
+import { MIN_FRANCHISE_MOVIES, type Franchise } from "@/lib/franchise";
 import { translate } from "@/lib/i18n";
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
 import { moviePath } from "@/lib/movieSlug";
 import { tmdbImage } from "@/lib/tmdbImage";
-
-/** The franchise is shown from this many public films. */
-export const MIN_FRANCHISE_MOVIES = 2;
 
 /**
  * «All movies in the series»: poster, title and year of every public film of the collection, the

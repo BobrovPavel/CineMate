@@ -1,3 +1,6 @@
+/** The franchise is shown from this many public films. */
+export const MIN_FRANCHISE_MOVIES = 2;
+
 /** A film of the franchise block; `current` is the movie of the page. */
 export type FranchiseMovie = {
   id: number;
