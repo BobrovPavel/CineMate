@@ -140,7 +140,7 @@ describe("films and series sections", () => {
     setup();
     await expect(
       run("movie", "en", ["country", "united-states"], { type: "tv", page: "7" }),
-    ).rejects.toMatchObject(redirect("/series;"));
+    ).rejects.toMatchObject(redirect("/series"));
   });
 
   it("a film-only genre under /series is a 404, not a redirect", async () => {
