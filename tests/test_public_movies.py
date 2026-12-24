@@ -394,3 +394,22 @@ def test_series_section_can_be_closed(monkeypatch):
     app = _kinds_app()
     with TestClient(app) as client:
         assert {m["id"] for m in client.get("/api/public/sitemap/movies").json()} == {1, 2, 3}
+
+
+def test_bare_number_applies_to_each_section_and_capped_limits_both():
+    from cinemate.services.public_movies import as_limit
+
+    assert as_limit(3) == PublicLimit(3, 3)
+    assert as_limit(PublicLimit(1, 2)) == PublicLimit(1, 2)
+    assert PublicLimit(40000, 20000).capped(1000) == PublicLimit(1000, 1000)
+    assert PublicLimit(5, 0).capped(1000) == PublicLimit(5, 0)
+    assert not PublicLimit(0, 0) and PublicLimit(0, 1)
+
+
+def test_public_coverage_counts_both_sections():
+    from cinemate.db.enrich import public_coverage
+
+    app = _kinds_app()
+    with app.state.session_factory() as session:
+        assert public_coverage(session, LIMITS).total == len(EXPECTED)
+        assert public_coverage(session, PublicLimit(0, 0)).total == 0

@@ -36,8 +36,9 @@ def _read(name: str, default: int, environ: Mapping[str, str] | None, minimum: i
 
 
 def similar_pages_limit(environ: Mapping[str, str] | None = None) -> int:
-    """``SIMILAR_PAGES_LIMIT`` (default 1000): how many of the most popular public movies may get
-    a page; ``0`` closes the pages."""
+    """``SIMILAR_PAGES_LIMIT`` (default 1000): how many of the most popular public films, and
+    separately how many of the most popular public series, may get a page; ``0`` closes the
+    pages."""
     return _read(LIMIT_ENV, DEFAULT_LIMIT, environ, 0)
 
 
