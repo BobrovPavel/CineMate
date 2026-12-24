@@ -67,3 +67,44 @@ describe("public movie page people", () => {
     for (const link of peopleLinks) expect(link).toContain('data-prefetch="false"');
   });
 });
+
+describe("public movie page franchise and age rating", () => {
+  const film = (id: number, year: number | null, current = false) => ({
+    id,
+    type: "movie" as const,
+    title: `Part ${id}`,
+    title_en: `Part ${id}`,
+    original_title: null,
+    year,
+    poster_path: "/x.jpg",
+    current,
+  });
+
+  it("writes the age rating next to year and runtime", () => {
+    const html = renderToStaticMarkup(
+      <PublicMovieView movie={{ ...movie, runtime: 100, certification: "12+" }} lang="ru" />,
+    );
+    expect(html).toContain("2014 · 1 ч 40 мин · 12+");
+  });
+
+  it("lists the films of the series in the HTML, the current one marked and not linked", () => {
+    const franchise = { id: 1, name: "Saga", movies: [film(1, 2001), film(5, 2005, true), film(7, 2009)] };
+    const html = renderToStaticMarkup(<PublicMovieView movie={{ ...movie, franchise }} lang="en" />);
+    expect(html).toContain("All movies in the series");
+    expect(html).toContain('href="/movies/1-part-1"');
+    expect(html).toContain('href="/movies/7-part-7"');
+    expect(html).not.toContain('href="/movies/5-part-5"');
+    expect(html).toContain('aria-current="page"');
+    expect(html.indexOf("Part 1 (2001)")).toBeLessThan(html.indexOf("Part 7 (2009)"));
+  });
+
+  it("shows no block for a series of one film or none", () => {
+    const one = { id: 1, name: "Saga", movies: [film(5, 2005, true)] };
+    expect(renderToStaticMarkup(<PublicMovieView movie={{ ...movie, franchise: one }} lang="en" />)).not.toContain(
+      "All movies in the series",
+    );
+    expect(renderToStaticMarkup(<PublicMovieView movie={movie} lang="en" />)).not.toContain(
+      "All movies in the series",
+    );
+  });
+});

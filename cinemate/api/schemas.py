@@ -141,6 +141,27 @@ class RatingSourceOut(BaseModel):
     url: str | None
 
 
+class FranchiseMovieOut(BaseModel):
+    """A film of the franchise block; ``current`` marks the movie of the page."""
+
+    id: int
+    type: Literal["movie", "tv"]
+    title: str
+    title_en: str
+    original_title: str | None
+    year: int | None
+    poster_path: str | None
+    current: bool
+
+
+class FranchiseOut(BaseModel):
+    """The public films of the movie's collection, by release year."""
+
+    id: int
+    name: str
+    movies: list[FranchiseMovieOut]
+
+
 class MovieDetail(MovieCard):
     """The movie page: the card plus titles by language, credits, ratings and the user's reaction.
 
@@ -159,6 +180,7 @@ class MovieDetail(MovieCard):
     studios: list[str]
     countries: list[str]
     collection: str | None
+    franchise: FranchiseOut | None = None  # public films of the collection, by year
     budget: int | None
     revenue: int | None
     directors: list[PersonOut]
@@ -396,6 +418,8 @@ class PublicMovieOut(BaseModel):
     similar_liked_by: int
     similar: list[SimilarMovieOut]
     similar_page: bool = False  # the movie has a «Movies like X» page
+    certification: str | None = None  # age rating of the page country (RU for ru, else US)
+    franchise: FranchiseOut | None = None  # None: no collection or under two public films
 
 
 class PublicSimilarItem(BaseModel):

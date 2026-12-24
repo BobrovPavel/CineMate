@@ -17,7 +17,7 @@ from cinemate.api.deps import (
     get_similar_cache,
     language_from_request,
 )
-from cinemate.api.routes import NO_GENRES, _credits, _genre_names, _titles
+from cinemate.api.routes import NO_GENRES, _credits, _genre_names, _titles, franchise_out
 from cinemate.api.schemas import (
     CatalogFacetsOut,
     CatalogGenreOut,
@@ -36,6 +36,7 @@ from cinemate.api.schemas import (
     RatingSourceOut,
     SimilarMovieOut,
 )
+from cinemate.db.details import certification_for
 from cinemate.db.matrix_store import MatrixStore
 from cinemate.db.models import Movie, MovieExternalId, Person
 from cinemate.services.browse import (
@@ -48,6 +49,7 @@ from cinemate.services.browse import (
     query_catalog,
     valid_country,
 )
+from cinemate.services.franchise import franchise_of
 from cinemate.services.people import PeopleCache, PersonMovie, filmography, is_indexable
 from cinemate.services.public_movies import (
     SITEMAP_MAX,
@@ -78,6 +80,7 @@ def public_movie(
     store: Annotated[MatrixStore, Depends(get_matrix_store)],
     cache: Annotated[SimilarCache, Depends(get_similar_cache)],
     public_set: Annotated[PublicSetCache, Depends(get_public_set)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
     lang: Literal["en", "ru"] | None = None,
 ) -> PublicMovieOut:
     """Movie data for the open page, from the point of view of the language version ``lang``
@@ -109,9 +112,15 @@ def public_movie(
         .where(MovieExternalId.movie_id == movie.id, MovieExternalId.source == "wikidata")
         .order_by(MovieExternalId.external_id)
     )
+    limit = public_limit()
+    franchise = (
+        franchise_of(session, catalog.get(limit), movie, language)
+        if movie.collection_id is not None and limit > 0
+        else None
+    )
     return PublicMovieOut(
         id=movie.id,
-        public=is_public(session, movie, public_limit(), public_set),
+        public=is_public(session, movie, limit, public_set),
         lang=language,  # type: ignore[arg-type]
         type="tv" if movie.tmdb_type == "tv" else "movie",
         title=primary,
@@ -141,6 +150,8 @@ def public_movie(
         wikidata_id=wikidata,
         updated_at=movie.details_fetched_at or movie.tmdb_fetched_at,
         similar_page=has_similar_page(session, store, cache, movie, public_set),
+        certification=certification_for(movie, language),
+        franchise=franchise_out(franchise, movie.id, language),
         similar_liked_by=similar.liked_by,
         similar=[
             SimilarMovieOut(

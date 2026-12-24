@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { MIN_FRANCHISE_MOVIES, type Franchise } from "./franchise";
 import { localePath } from "./langPath";
 import type { Lang } from "./locale";
 import { moviePath } from "./movieSlug";
@@ -52,6 +53,9 @@ export type PublicMovie = {
   similar_liked_by: number;
   similar: PublicSimilar[];
   similar_page?: boolean;
+  /** Age rating of the page country (RU for `ru`, else US). */
+  certification?: string | null;
+  franchise?: Franchise | null;
 };
 
 /** Our own rating enters the markup only with this many ratings in the pool. */
@@ -175,6 +179,10 @@ export function movieJsonLd(movie: PublicMovie, lang: Lang, origin: string): Rec
     ...(movie.overview ? { description: movie.overview } : {}),
     ...(movie.runtime && movie.type === "movie" ? { duration: isoDuration(movie.runtime) } : {}),
     ...(sameAs.length > 0 ? { sameAs } : {}),
+    ...(movie.certification ? { contentRating: movie.certification } : {}),
+    ...(movie.franchise && movie.franchise.movies.length >= MIN_FRANCHISE_MOVIES
+      ? { isPartOf: { "@type": "MovieSeries", name: movie.franchise.name } }
+      : {}),
     ...(own && own.ratings_count >= MIN_RATINGS_FOR_MARKUP
       ? {
           aggregateRating: {

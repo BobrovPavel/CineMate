@@ -141,6 +141,23 @@ describe("JSON-LD", () => {
     for (const foreign of ["8.7", "8.4", "2000000", "30000"]) expect(text).not.toContain(foreign);
   });
 
+  it("contentRating and isPartOf only when the data is there", () => {
+    const bare = movieJsonLd(MOVIE, "en", "https://site.test");
+    expect(bare.contentRating).toBeUndefined();
+    expect(bare.isPartOf).toBeUndefined();
+    const film = (id: number) => ({
+      id, type: "movie" as const, title: "T", title_en: "T", original_title: null,
+      year: 2000, poster_path: null, current: id === 1,
+    });
+    const ld = movieJsonLd(
+      { ...MOVIE, certification: "PG-13", franchise: { id: 3, name: "Saga", movies: [film(1), film(2)] } },
+      "en",
+      "https://site.test",
+    );
+    expect(ld.contentRating).toBe("PG-13");
+    expect(ld.isPartOf).toEqual({ "@type": "MovieSeries", name: "Saga" });
+  });
+
   it("no aggregateRating below 10 ratings or without our rating", () => {
     const few = { ...MOVIE, cinemate: { like_percent: 100, ratings_count: 9 } };
     expect(movieJsonLd(few, "en", "https://site.test").aggregateRating).toBeUndefined();
