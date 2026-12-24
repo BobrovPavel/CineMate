@@ -1,11 +1,12 @@
 """SQLAlchemy 2.0 declarative models (see docs/VISION.md, data model)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     JSON,
     BigInteger,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -52,6 +53,10 @@ class Movie(Base):
     original_title: Mapped[str | None] = mapped_column(String(512))
     title_ru: Mapped[str | None] = mapped_column(String(512))
     year: Mapped[int | None] = mapped_column(Integer)
+    # TMDB release_date (movie) / first_air_date (tv); NULL = unknown or not given by TMDB
+    release_date: Mapped[date | None] = mapped_column(Date)
+    # when TMDB was last asked for the date: a NULL date with this set is not asked again
+    release_date_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     overview: Mapped[str | None] = mapped_column(Text)
     poster_path: Mapped[str | None] = mapped_column(String(512))
     genres: Mapped[list[str]] = mapped_column(JSON, default=list)

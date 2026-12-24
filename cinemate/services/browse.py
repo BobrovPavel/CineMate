@@ -14,6 +14,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 from functools import cached_property
 
 from sqlalchemy import Select, case, func, select
@@ -102,6 +103,7 @@ class _Entry:
     type: str | None
     imdb: float | None  # IMDb rating with at least ``IMDB_MIN_VOTES`` votes
     imdb_votes: int = 0
+    release_date: date | None = None
 
 
 @dataclass(frozen=True)
@@ -132,7 +134,7 @@ def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogS
     """Read the public set of size ``limit`` and the likes of its movies, per pool."""
     ids = _public_ids(limit).subquery()
     rows = session.execute(
-        select(Movie.id, Movie.year, Movie.countries, Movie.tmdb_type)
+        select(Movie.id, Movie.year, Movie.countries, Movie.tmdb_type, Movie.release_date)
         .where(Movie.id.in_(select(ids.c.id)))
         .order_by(*POPULARITY_ORDER)
     ).all()
@@ -176,8 +178,9 @@ def build_snapshot(session: Session, limit: int, clock: float = 0.0) -> CatalogS
             type=tmdb_type,
             imdb=imdb[movie_id][0] if movie_id in imdb else None,
             imdb_votes=imdb[movie_id][1] if movie_id in imdb else 0,
+            release_date=release_date,
         )
-        for movie_id, year, countries, tmdb_type in rows
+        for movie_id, year, countries, tmdb_type, release_date in rows
     )
     return CatalogSnapshot(entries, likes, clock)
 
@@ -250,6 +253,18 @@ class CatalogCache:
             self._snapshots.clear()
 
 
+def new_key(entry: _Entry, today: date) -> tuple:
+    """Sort key of the ``new`` order: released newest first, no year, then not yet released."""
+    when = entry.release_date
+    year = when.year if when is not None else entry.year
+    if year is None:
+        return (1,)
+    if (when is not None and when > today) or (when is None and year > today.year):
+        return (2, year, when.toordinal() if when is not None else 0)  # soonest first
+    # a year-only movie follows the dated movies of its year
+    return (0, -year, when is None, -(when.toordinal() if when is not None else 0))
+
+
 def _matches(entry: _Entry, flt: CatalogFilter) -> bool:
     if flt.genre_id is not None and flt.genre_id not in entry.genres:
         return False
@@ -274,12 +289,16 @@ def query_catalog(
     page_size: int = PAGE_SIZE,
     limit: int | None = None,
     cache: CatalogCache | None = None,
+    today: date | None = None,
 ) -> CatalogPage:
     """One page of the selection. ``sort``: ``liked`` (default), ``popular``, ``new``, ``imdb``.
 
     ``liked`` ranks by the lower Wilson bound of the share of likes; ``imdb`` by the weighted
     rating. When no movie of the selection has enough ratings in the pool, ``liked`` is not
     offered and is applied as ``popular`` (``CatalogPage.sort`` / ``sorts`` say what happened).
+    ``new`` puts released movies first, newest date first (those with only a year follow the dated
+    ones of that year), then movies with no year at all, and last those not released yet (date or
+    year after ``today``, default the current UTC date).
 
     With ``cache`` the public set and likes come from its snapshot (no table scan); without it
     a fresh snapshot is read from ``session``.
@@ -309,7 +328,8 @@ def query_catalog(
 
         selected.sort(key=key)  # stable: ties keep the popularity order
     elif sort == "new":
-        selected.sort(key=lambda e: (e.year is None, -(e.year or 0)))
+        now = today or datetime.now(UTC).date()
+        selected.sort(key=lambda e: new_key(e, now))  # stable: ties keep the popularity order
     elif sort == "imdb":
         rated = [e.imdb for e in selected if e.imdb is not None]
         mean = sum(rated) / len(rated) if rated else 0.0
