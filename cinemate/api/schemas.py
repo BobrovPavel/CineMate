@@ -561,3 +561,32 @@ class CatalogFacetsOut(BaseModel):
     countries: list[tuple[str, int]]
     genre_year: list[tuple[int, int, int]]
     genre_country: list[tuple[int, str, int]]
+
+
+class OverviewShelfOut(BaseModel):
+    """A shelf of the collections page; ``key`` is also the ``sort`` of its "show all" list."""
+
+    key: Literal["new", "liked", "imdb", "popular"]
+    items: list[CatalogItemOut]
+
+
+class OverviewPosterOut(BaseModel):
+    id: int
+    poster_path: str
+
+
+class OverviewGenreOut(BaseModel):
+    id: int
+    name_en: str
+    name_ru: str
+    count: int
+    posters: list[OverviewPosterOut]  # up to two well-known movies, never shown on another tile
+
+
+class CatalogOverviewOut(BaseModel):
+    """Shelves and genre tiles of ``/movies`` or ``/series`` in one answer."""
+
+    lang: Literal["en", "ru"]
+    type: Literal["movie", "tv"]
+    shelves: list[OverviewShelfOut]
+    genres: list[OverviewGenreOut]

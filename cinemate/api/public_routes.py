@@ -23,7 +23,11 @@ from cinemate.api.schemas import (
     CatalogGenreOut,
     CatalogItemOut,
     CatalogKeywordOut,
+    CatalogOverviewOut,
     CatalogPageOut,
+    OverviewGenreOut,
+    OverviewPosterOut,
+    OverviewShelfOut,
     PublicCinemate,
     PublicKeyword,
     PublicKeywordSitemapItem,
@@ -55,6 +59,7 @@ from cinemate.services.browse import (
     query_catalog,
     valid_country,
 )
+from cinemate.services.catalog_overview import catalog_overview
 from cinemate.services.franchise import franchise_of
 from cinemate.services.people import PeopleCache, PersonMovie, filmography, is_indexable
 from cinemate.services.public_movies import (
@@ -309,6 +314,7 @@ def sitemap_similar(
 
 
 FACETS_TTL_SECONDS = 600
+OVERVIEW_TTL_SECONDS = 600
 HIGHLIGHTS = 3
 
 
@@ -444,6 +450,55 @@ def public_catalog_facets(
         genre_country=data.genre_country,
     )
     cache[type] = (limit, now, out)
+    return out
+
+
+@router.get("/catalog/overview", response_model=CatalogOverviewOut)
+def public_catalog_overview(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
+    lang: Literal["en", "ru"] | None = None,
+    type: Annotated[Literal["movie", "tv"], Query()] = "movie",
+) -> CatalogOverviewOut:
+    """Everything the collections page of a section needs in one answer: up to four shelves of
+    twelve released movies (``new``, ``liked``, ``imdb``, ``popular``; a shelf without data is
+    left out) and a tile per genre with two well-known movies. Picked from the catalogue
+    snapshot in memory; the answer is cached briefly per language and section."""
+    language = lang or language_from_request(request)
+    limit = public_limit()
+    cache = getattr(request.app.state, "catalog_overview", None)
+    if not isinstance(cache, dict):
+        cache = request.app.state.catalog_overview = {}
+    now = time.monotonic()
+    cached = cache.get((type, language))
+    if cached and cached[0] == limit and now - cached[1] < OVERVIEW_TTL_SECONDS:
+        return cached[2]
+    data = catalog_overview(
+        session, pool=pool_for_language(language), type=type, limit=limit, cache=catalog
+    )
+    out = CatalogOverviewOut(
+        lang=language,  # type: ignore[arg-type]
+        type=type,
+        shelves=[
+            OverviewShelfOut(
+                key=shelf.key,  # type: ignore[arg-type]
+                items=_catalog_items(session, shelf.rows, language),
+            )
+            for shelf in data.shelves
+        ],
+        genres=[
+            OverviewGenreOut(
+                id=g.genre.id,
+                name_en=g.genre.name_en,
+                name_ru=g.genre.name_ru,
+                count=g.count,
+                posters=[OverviewPosterOut(id=i, poster_path=p) for i, p in g.posters],
+            )
+            for g in data.genres
+        ],
+    )
+    cache[(type, language)] = (limit, now, out)
     return out
 
 
