@@ -40,6 +40,7 @@ import { WANT_LIST_HREF } from "@/lib/profile";
 import { wantTooltip } from "@/lib/tooltip";
 import { displayGenres, displayTitle } from "@/lib/titles";
 import { cx } from "@/lib/cx";
+import { textLangAttr } from "@/lib/publicMovie";
 
 type Status = "loading" | "ready" | "error" | "notFound" | "guest";
 
@@ -297,7 +298,12 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
               )}
               {meta && <p className="text-small text-ink-2">{meta}</p>}
               {movie.tagline && (
-                <p className="text-small text-ink-2 italic">{movie.tagline}</p>
+                <p
+                  className="text-small text-ink-2 italic"
+                  lang={textLangAttr(movie.tagline_lang, lang)}
+                >
+                  {movie.tagline}
+                </p>
               )}
             </header>
 
@@ -346,7 +352,9 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
             {movie.overview && (
               <section className="flex flex-col gap-1">
                 <h2 className="text-h2 font-semibold">{t("movie.overview")}</h2>
-                <ClampedText text={movie.overview} className="text-body-lg" />
+                <div lang={textLangAttr(movie.overview_lang, lang)}>
+                  <ClampedText text={movie.overview} className="text-body-lg" />
+                </div>
               </section>
             )}
 

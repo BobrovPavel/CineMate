@@ -50,7 +50,8 @@ def apply_details(session: Session, movie: Movie, details: TmdbDetails) -> None:
         ("original_title", details.original_title),
         ("title_ru", details.title_ru),
         ("year", details.year),
-        ("overview", details.overview_ru or details.overview),
+        ("overview", details.overview),
+        ("overview_ru", details.overview_ru),
         ("poster_path", details.poster_path),
         ("runtime", details.runtime),
     ):
@@ -58,6 +59,7 @@ def apply_details(session: Session, movie: Movie, details: TmdbDetails) -> None:
             setattr(movie, field, fit(getattr(Movie, field), value))
     movie.tmdb_fetched_at = datetime.now(UTC)
     movie.release_date_checked_at = movie.tmdb_fetched_at
+    movie.overview_checked_at = movie.tmdb_fetched_at
     if details.release_date is not None:
         movie.release_date = details.release_date
     apply_features(session, movie, details)
@@ -68,6 +70,7 @@ def apply_details(session: Session, movie: Movie, details: TmdbDetails) -> None:
             ("budget", details.budget),
             ("revenue", details.revenue),
             ("tagline", details.tagline),
+            ("tagline_ru", details.tagline_ru),
             ("number_of_seasons", details.number_of_seasons),
             ("number_of_episodes", details.number_of_episodes),
         ):
@@ -135,6 +138,14 @@ def _passes(
             # checked and not requested again): the public set, the most popular first
             _Pass(
                 public & Movie.release_date.is_(None) & Movie.release_date_checked_at.is_(None),
+                popular_first,
+            ),
+            # no English overview, TMDB was never asked for it (one it has none for is marked
+            # checked and not requested again): the public set, the most popular first
+            _Pass(
+                public
+                & (func.length(func.trim(func.coalesce(Movie.overview, ""))) == 0)
+                & Movie.overview_checked_at.is_(None),
                 popular_first,
             ),
         ]
@@ -218,7 +229,8 @@ def enrich_movies(
     extended data first, the most popular first, then the stale ones (rated by ``stale_days``,
     the rest by ``catalog_stale_days``). A last pass fills the release date of the public set
     movies it was never asked for (the most popular first); a movie TMDB gives no date for
-    is marked (``release_date_checked_at``) and not requested again. It excludes
+    is marked (``release_date_checked_at``) and not requested again. The same for the English
+    overview (``overview_checked_at``). It excludes
     ``refresh_titles`` and ``missing_features``. Without it, movies that already have extended
     data are refreshed with it when it is stale; the others get the basic data only.
     A 404 leaves the movie untouched (``not_found``). ``skipped`` counts movies without a TMDB
@@ -337,6 +349,8 @@ class PublicCoverage:
     keywords: int
     certification: int
     collection: int
+    overview_en: int = 0
+    overview_ru: int = 0
 
 
 def public_coverage(session: Session, public_limit: int | PublicLimit) -> PublicCoverage:
@@ -360,4 +374,6 @@ def public_coverage(session: Session, public_limit: int | PublicLimit) -> Public
         ),
         certification=count(Movie.certification.is_not(None)),
         collection=count(Movie.collection_id.is_not(None)),
+        overview_en=count(func.length(func.trim(func.coalesce(Movie.overview, ""))) > 0),
+        overview_ru=count(func.length(func.trim(func.coalesce(Movie.overview_ru, ""))) > 0),
     )

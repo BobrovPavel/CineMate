@@ -77,7 +77,7 @@ def test_enrich_writes_fields_and_fetched_at():
     enrich_movies(session, FakeClient({("movie", 1): details}))
     movie = _movie(session, "Alien")
     assert (movie.original_title, movie.title_ru, movie.year) == ("Alien orig", "Чужой", 1979)
-    assert (movie.overview, movie.poster_path, movie.runtime) == ("рус", "/a.jpg", 117)
+    assert (movie.overview, movie.overview_ru, movie.runtime) == ("eng", "рус", 117)
     assert movie.genres == ["Drama"]
     assert abs(_aware(movie.tmdb_fetched_at) - datetime.now(UTC)) < timedelta(minutes=1)
     assert session.get(MovieExternalId, ("imdb", "tt0078748")).movie_id == movie.id

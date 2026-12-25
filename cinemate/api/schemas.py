@@ -114,6 +114,7 @@ class MovieCard(BaseModel):
     original_title: str | None
     year: int | None
     overview: str | None
+    overview_lang: Literal["en", "ru"] | None = None  # language of ``overview``
     poster_path: str | None
     genres: list[str]
     genres_ru: list[str]
@@ -175,6 +176,7 @@ class MovieDetail(MovieCard):
     number_of_seasons: int | None
     number_of_episodes: int | None
     tagline: str | None
+    tagline_lang: Literal["en", "ru"] | None = None  # language of ``tagline``
     certification: str | None
     keywords: list[str]
     studios: list[str]
@@ -425,7 +427,9 @@ class PublicMovieOut(BaseModel):
     cast: list[PublicPerson]
     poster_path: str | None
     overview: str | None
+    overview_lang: Literal["en", "ru"] | None = None  # language of ``overview``
     tagline: str | None
+    tagline_lang: Literal["en", "ru"] | None = None  # language of ``tagline``
     ratings: list[RatingSourceOut]
     cinemate: PublicCinemate | None
     imdb_id: str | None

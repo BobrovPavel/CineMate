@@ -107,4 +107,21 @@ describe("public movie page franchise and age rating", () => {
       "All movies in the series",
     );
   });
+
+  it("marks an English text on the Russian page with lang=en and shows no block when empty", () => {
+    const english = {
+      ...movie,
+      overview: "English text",
+      overview_lang: "en",
+      tagline: "Tag",
+      tagline_lang: "en",
+    } as PublicMovie;
+    const ru = renderToStaticMarkup(<PublicMovieView movie={english} lang="ru" />);
+    expect(ru).toContain('lang="en"');
+    expect(ru).toContain("English text");
+    const same = renderToStaticMarkup(<PublicMovieView movie={english} lang="en" />);
+    expect(same).not.toContain('lang="en"');
+    const none = renderToStaticMarkup(<PublicMovieView movie={movie} lang="en" />);
+    expect(none).not.toContain("Overview");
+  });
 });

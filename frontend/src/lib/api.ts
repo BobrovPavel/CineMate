@@ -482,6 +482,9 @@ export type MovieDetail = {
   original_title: string | null;
   year: number | null;
   overview: string | null;
+  /** Language of `overview` and `tagline`: the Russian page may get English text (`lang="en"`). */
+  overview_lang?: "en" | "ru" | null;
+  tagline_lang?: "en" | "ru" | null;
   poster_path: string | null;
   genres: string[];
   /** Russian names, same order as `genres` (see `displayGenres`); absent in answers cached earlier. */

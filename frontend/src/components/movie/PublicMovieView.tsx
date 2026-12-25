@@ -13,7 +13,7 @@ import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
 import { countryNames, formatRuntime } from "@/lib/movie";
 import { moviePath } from "@/lib/movieSlug";
-import { jsonLdScript } from "@/lib/publicMovie";
+import { jsonLdScript, textLangAttr } from "@/lib/publicMovie";
 import { similarPath } from "@/lib/similarPage";
 import type { PublicMovie } from "@/lib/publicMovie";
 import { tmdbImage } from "@/lib/tmdbImage";
@@ -94,7 +94,14 @@ export function PublicMovieView({
               <p className="text-body break-words text-ink-2">{movie.second_title}</p>
             )}
             {meta && <p className="text-small text-ink-2">{meta}</p>}
-            {movie.tagline && <p className="text-small text-ink-2 italic">{movie.tagline}</p>}
+            {movie.tagline && (
+              <p
+                className="text-small text-ink-2 italic"
+                lang={textLangAttr(movie.tagline_lang, lang)}
+              >
+                {movie.tagline}
+              </p>
+            )}
           </header>
 
           {movie.ratings.length > 0 && (
@@ -202,7 +209,9 @@ export function PublicMovieView({
           {movie.overview && (
             <section className="flex flex-col gap-1">
               <h2 className="text-h2 font-semibold">{t("movie.overview")}</h2>
-              <p className="text-body-lg">{movie.overview}</p>
+              <p className="text-body-lg" lang={textLangAttr(movie.overview_lang, lang)}>
+                {movie.overview}
+              </p>
             </section>
           )}
 

@@ -1299,7 +1299,8 @@ def _run_enrich(args: argparse.Namespace) -> int:
         print(
             f"public set coverage: {cov.total} movies, with credits: {cov.credits}, "
             f"keywords: {cov.keywords}, age rating: {cov.certification}, "
-            f"franchise: {cov.collection}"
+            f"franchise: {cov.collection}, "
+            f"English overview: {cov.overview_en}, Russian overview: {cov.overview_ru}"
         )
     return 0
 

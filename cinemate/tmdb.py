@@ -112,6 +112,7 @@ class TmdbDetails:
     budget: int | None = None
     revenue: int | None = None
     tagline: str | None = None
+    tagline_ru: str | None = None
     number_of_seasons: int | None = None
     number_of_episodes: int | None = None
     # Filled only by ``fetch_details(extended=True)``; ``extended`` tells "asked" from "empty".
@@ -450,7 +451,7 @@ class TmdbClient:
             for g in data.get("genres") or []
             if isinstance(g, dict) and _int_or_none(g.get("id")) is not None
         ]
-        title_ru, overview_ru = self._russian(data.get("translations"), tv)
+        title_ru, overview_ru, tagline_ru = self._russian(data.get("translations"), tv)
         return TmdbDetails(
             tmdb_type=tmdb_type,
             tmdb_id=int(tmdb_id),
@@ -480,6 +481,7 @@ class TmdbClient:
             budget=_int_or_none(data.get("budget")) or None,
             revenue=_int_or_none(data.get("revenue")) or None,
             tagline=data.get("tagline") or None,
+            tagline_ru=tagline_ru,
             number_of_seasons=_int_or_none(data.get("number_of_seasons")),
             number_of_episodes=_int_or_none(data.get("number_of_episodes")),
             **(self._extended(data, tv, certification_country) if extended else {}),
@@ -663,16 +665,21 @@ class TmdbClient:
         return [code for code in codes if isinstance(code, str) and code]
 
     @staticmethod
-    def _russian(translations: object, tv: bool) -> tuple[str | None, str | None]:
-        """Title and overview from the ``ru`` entry of ``translations``; ``None`` if empty."""
+    def _russian(translations: object, tv: bool) -> tuple[str | None, str | None, str | None]:
+        """Title, overview and tagline from the ``ru`` entry of ``translations``; ``None`` for
+        an empty one."""
         entries = translations.get("translations") if isinstance(translations, dict) else None
         for entry in entries or []:
             if isinstance(entry, dict) and entry.get("iso_639_1") == "ru":
                 data = entry.get("data")
                 if not isinstance(data, dict):
-                    return None, None
-                return (data.get("name" if tv else "title") or None, data.get("overview") or None)
-        return None, None
+                    return None, None, None
+                return (
+                    data.get("name" if tv else "title") or None,
+                    data.get("overview") or None,
+                    data.get("tagline") or None,
+                )
+        return None, None, None
 
 
 def fetch_many(

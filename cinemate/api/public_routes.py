@@ -61,6 +61,7 @@ from cinemate.services.browse import (
 )
 from cinemate.services.catalog_overview import catalog_overview
 from cinemate.services.franchise import franchise_of
+from cinemate.services.localized import pick_text
 from cinemate.services.people import PeopleCache, PersonMovie, filmography, is_indexable
 from cinemate.services.public_movies import (
     SITEMAP_MAX,
@@ -104,6 +105,8 @@ def public_movie(
     pool = pool_for_language(language)
     genres = _genre_names(session, [movie.id]).get(movie.id, NO_GENRES)
     primary, second = _titles(movie, language)
+    overview, overview_lang = pick_text(movie.overview, movie.overview_ru, language)
+    tagline, tagline_lang = pick_text(movie.tagline, movie.tagline_ru, language)
     credits = _credits(session, movie.id)
     own = cinemate_rating(session, movie.id, pool)
     ratings = [
@@ -151,8 +154,10 @@ def public_movie(
             for p in credits["cast"][:PUBLIC_CAST]
         ],
         poster_path=movie.poster_path,
-        overview=movie.overview,
-        tagline=movie.tagline or None,
+        overview=overview,
+        overview_lang=overview_lang,
+        tagline=tagline,
+        tagline_lang=tagline_lang,
         ratings=ratings,
         cinemate=PublicCinemate(like_percent=own[0], ratings_count=own[1]) if own else None,
         imdb_id=movie.imdb_id,

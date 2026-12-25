@@ -59,7 +59,12 @@ class Movie(Base):
     release_date: Mapped[date | None] = mapped_column(Date)
     # when TMDB was last asked for the date: a NULL date with this set is not asked again
     release_date_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # ``overview`` and ``tagline`` are English; the ``_ru`` columns hold the Russian translation
     overview: Mapped[str | None] = mapped_column(Text)
+    overview_ru: Mapped[str | None] = mapped_column(Text)
+    # when TMDB was last asked for the overview: a movie it has no English one for is not asked
+    # again every day (see ``enrich-movies --extended``)
+    overview_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     poster_path: Mapped[str | None] = mapped_column(String(512))
     genres: Mapped[list[str]] = mapped_column(JSON, default=list)
     runtime: Mapped[int | None] = mapped_column(Integer)
@@ -81,6 +86,7 @@ class Movie(Base):
     budget: Mapped[int | None] = mapped_column(Integer)
     revenue: Mapped[int | None] = mapped_column(BigInteger)
     tagline: Mapped[str | None] = mapped_column(String(512))
+    tagline_ru: Mapped[str | None] = mapped_column(String(512))
     number_of_seasons: Mapped[int | None] = mapped_column(Integer)
     number_of_episodes: Mapped[int | None] = mapped_column(Integer)
     # NULL = credits, keywords and age rating were never fetched (see ``enrich-movies --extended``)
