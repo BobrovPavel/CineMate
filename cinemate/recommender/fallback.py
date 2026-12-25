@@ -16,6 +16,8 @@ def popular(
     min_ratings: int = DEFAULT_MIN_RATINGS,
     pool_factor: int = DEFAULT_POOL_FACTOR,
     rng: random.Random | None = None,
+    allowed: np.ndarray | None = None,
+    exclude: set[int] | None = None,
 ) -> list[tuple[int, float]]:
     """Pick up to ``n`` popular movies for ``user_index``, ranked by number of likes.
 
@@ -30,6 +32,9 @@ def popular(
     ascending), where the score is the movie's likes divided by the largest like count among
     all movies (in ``[0, 1]``; ``0.0`` if nobody liked anything). Returns an empty list if
     ``n <= 0``, ``pool_factor <= 0`` or nothing qualifies.
+
+    ``allowed`` (a boolean mask over the columns) and ``exclude`` (column indices) narrow the
+    candidates before the pool is taken, so a filter still gets a full pool.
     """
     if n <= 0:
         return []
@@ -43,6 +48,10 @@ def popular(
     rated = values[user_index].indices
     candidates = np.flatnonzero(totals >= min_ratings)
     candidates = candidates[~np.isin(candidates, rated)]
+    if allowed is not None:
+        candidates = candidates[allowed[candidates]]
+    if exclude:
+        candidates = candidates[~np.isin(candidates, list(exclude))]
     shares = likes[candidates] / totals[candidates]
     max_likes = int(likes.max()) if likes.size else 0
 

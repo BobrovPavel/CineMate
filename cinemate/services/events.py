@@ -21,8 +21,10 @@ def log_impressions(
     movie_ids: Iterable[int],
     strategy: str | None,
     variant: str | None = None,
+    filters: str | None = None,
 ) -> list[Event]:
-    """Record one ``impression`` event per shown movie, with the A/B ``variant`` if any.
+    """Record one ``impression`` event per shown movie, with the A/B ``variant`` if any and
+    the chosen feed ``filters`` (``FeedFilters.encode()``; ``None`` for the plain feed).
 
     Empty ``movie_ids`` writes nothing.
 
@@ -38,6 +40,7 @@ def log_impressions(
             movie_id=movie_id,
             strategy=strategy,
             variant=variant,
+            filters=filters,
         )
         for movie_id in movie_ids
     ]

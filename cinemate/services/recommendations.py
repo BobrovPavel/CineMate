@@ -50,6 +50,7 @@ from cinemate.recommender.taste import (
     rerank_candidates,
     taste_reason,
 )
+from cinemate.services.feed_filters import FeedFilters, allowed_mask
 
 # Taste features worth telling the user about: type, decade and language would be
 # the same line under almost every movie.
@@ -263,6 +264,7 @@ def get_recommendations(
     limit: int = 20,
     rng: random.Random | None = None,
     settings: RecommenderSettings | None = None,
+    filters: FeedFilters | None = None,
 ) -> RecommendationsResult:
     """Recommend up to ``limit`` movies to ``user`` using the matrix cached in ``store``.
 
@@ -281,6 +283,11 @@ def get_recommendations(
     cached in the store), limits
     genre and franchise runs and cuts the list to ``limit``. ``because_taste`` names the
     feature behind the movie when the profile is sure about it (in both languages).
+
+    ``filters`` (see :class:`FeedFilters`) narrow the candidates *before* the list is cut to
+    ``CANDIDATES`` / ``limit``; order and explanations inside the filter are those of the usual
+    feed. If fewer than 10 personal items pass, the list is topped up with popular movies of the
+    same filter.
     """
     settings = settings or RecommenderSettings()
     if limit <= 0:
@@ -339,6 +346,10 @@ def get_recommendations(
     # Over-fetch so that filtering excluded movies still leaves ``limit`` items.
     collapse_on = taste is not None and any(c is not None for c in taste.collection)
     wanted = max(limit, CANDIDATES) if rerank_on or hidden or collapse_on else limit
+    allowed = None
+    if filters is not None and filters.active:
+        allowed = allowed_mask(session, data, filters)
+        allowed[list(excluded_cols)] = False
     rec = recommend_with_strategy(
         matrix,
         user_index,
@@ -356,6 +367,7 @@ def get_recommendations(
         blend_full_at=settings.blend_full_at,
         rng=rng,
         neighbors=neighbors,
+        allowed=allowed,
     )
     candidates = [(j, s) for j, s in rec.items if j not in excluded_cols][:wanted]
 

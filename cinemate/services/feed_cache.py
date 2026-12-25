@@ -18,11 +18,17 @@ MAX_SNAPSHOTS = 2000
 
 @dataclass(frozen=True)
 class FeedSnapshot:
-    """A ranked feed: ``strategy``, A/B ``variant`` and ``entries`` as (movie id, payload)."""
+    """A ranked feed: ``strategy``, A/B ``variant`` and ``entries`` as (movie id, payload).
+
+    ``filters`` is the encoded feed filter the session was started with (``None`` without one);
+    ``options`` are the filter values offered to the user (any payload the route chooses).
+    """
 
     strategy: str
     variant: str | None
     entries: list[tuple[int, Any]]
+    filters: str | None = None
+    options: Any = None
 
 
 class FeedCache:

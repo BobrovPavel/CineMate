@@ -85,6 +85,7 @@ def recommend(
     sim_power: float = 1.0,
     shrink: Shrink = "count",
     mass_lambda: float = 0.5,
+    allowed: np.ndarray | None = None,
 ) -> list[tuple[int, float]]:
     """Recommend up to ``n`` movies for ``user_index``.
 
@@ -102,6 +103,9 @@ def recommend(
     ``significance`` is passed to ``find_neighbors``; precomputed ``neighbors`` (its output) skip
     that call. Dislikes of neighbours lower the score. Movies the user has already rated are
     excluded.
+
+    ``allowed`` is an optional boolean mask over the columns: only those movies are candidates,
+    and the cut to ``n`` happens after it (a filter does not shrink the list it is applied to).
 
     Returns ``(movie_index, score)`` pairs sorted by score descending (ties by movie index
     ascending). Returns an empty list if there are no neighbours or ``n <= 0``. Raises
@@ -126,6 +130,15 @@ def recommend(
         return []
 
     stats = candidate_stats(matrix, user_index, neighbors, sim_power)
+    if allowed is not None:
+        keep = allowed[stats.candidates]
+        stats = CandidateStats(
+            candidates=stats.candidates[keep],
+            norm=stats.norm[keep],
+            c=stats.c[keep],
+            likes=stats.likes[keep],
+            mass=stats.mass[keep],
+        )
     candidates = stats.candidates
 
     factor = shrink_factor(stats, lam, shrink, mass_lambda)

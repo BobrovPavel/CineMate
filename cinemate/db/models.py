@@ -412,6 +412,8 @@ class Event(Base):
     movie_id: Mapped[int | None] = mapped_column(ForeignKey("movies.id"))
     strategy: Mapped[str | None] = mapped_column(String(16))
     variant: Mapped[str | None] = mapped_column(String(32))
+    # feed filters of an impression as text (``type=tv;genre=35``), ``None`` without filters
+    filters: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     # counters of an event that has no movie (``ratings_imported``) or the reason of a
     # ``save_prompt_*`` event; never personal data

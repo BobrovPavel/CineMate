@@ -87,6 +87,7 @@ from cinemate.recommender.taste import MovieFeatures
 from cinemate.services.metrics import (
     LIKE_ONLY,
     good_session_rate,
+    good_session_rate_by_filters,
     good_session_rate_by_strategy,
     metrics_by_variant,
     retention_7d,
@@ -979,6 +980,7 @@ def _run_metrics(args: argparse.Namespace) -> int:
         like_only = good_session_rate(session, args.since, LIKE_ONLY)
         wants = want_share(session, args.since)
         by_strategy = good_session_rate_by_strategy(session, args.since)
+        by_filters = good_session_rate_by_filters(session, args.since)
         retention = retention_7d(session)
         variants = metrics_by_variant(session, args.since) if args.by_variant else {}
         prompts = save_prompt_stats(session, args.since)
@@ -990,6 +992,8 @@ def _run_metrics(args: argparse.Namespace) -> int:
     print(f"  watchlist share of reactions: {wants:.4f}")
     for strategy, rate in by_strategy.items():
         print(f"  {strategy}: {rate.rate:.4f} ({rate.good}/{rate.total})")
+    for name, rate in by_filters.items():
+        print(f"  {name}: {rate.rate:.4f} ({rate.good}/{rate.total})")
     print(f"7-day retention: {retention:.4f}")
     if prompts:
         print("save prompts by reason:")

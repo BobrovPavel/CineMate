@@ -238,12 +238,26 @@ class RecommendationItem(BaseModel):
     type: Literal["movie", "tv"] = "movie"
 
 
+class GenreOptionOut(BaseModel):
+    id: int
+    name: str
+    name_ru: str
+
+
+class FeedOptionsOut(BaseModel):
+    """Filter values offered to the user: genres and types with at least 10 movies left."""
+
+    genres: list[GenreOptionOut] = []
+    types: list[Literal["movie", "tv"]] = []
+
+
 class RecommendationsOut(BaseModel):
     strategy: Literal["collaborative", "fallback"]
     session_id: str
     items: list[RecommendationItem]
     next_offset: int = 0
     has_more: bool = False
+    options: FeedOptionsOut = FeedOptionsOut()
 
 
 class RatingIn(BaseModel):

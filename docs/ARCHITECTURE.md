@@ -59,7 +59,15 @@ code and docstrings stay the source of truth.
   `get_ratings`; flush only, the caller commits.
 - `services/recommendations.py`: `get_recommendations` excludes `watched` and `not_interested`
   marks and returns `RecommendedMovie` items with `liked_by`/`because_of`.
-- `services/metrics.py`: `good_session_rate`, `good_session_rate_by_strategy`, `retention_7d`
+- `services/feed_filters.py`: filters of the feed (`type`, `genre`, `max_runtime`, `year_from` of
+  `GET /api/recommendations`). The filter becomes a boolean column mask (`allowed`) passed to
+  `recommend` / `popular` / the hybrid, so it narrows the candidates *before* the cut to
+  `CANDIDATES` / `MAX_FEED`; a list shorter than 10 is topped up with popular movies of the same
+  filter. `feed_options` gives the genres and types with at least 10 movies left for the user
+  (the `options` of the answer). A new set of filters is a new feed session (a mismatch with the
+  snapshot is `409`); `impression` events carry them in `events.filters`.
+- `services/metrics.py`: `good_session_rate`, `good_session_rate_by_strategy`,
+  `good_session_rate_by_filters` (sessions with and without feed filters), `retention_7d`
   from the `Event` log (`cinemate metrics`).
 
 ## Open pages and catalogue

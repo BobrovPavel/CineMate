@@ -33,8 +33,10 @@ from cinemate.api.schemas import (
     CategoryPrefOut,
     ClearRatingIn,
     CollectionOut,
+    FeedOptionsOut,
     FranchiseMovieOut,
     FranchiseOut,
+    GenreOptionOut,
     ImportJobOut,
     LanguageIn,
     LinkOut,
@@ -103,6 +105,7 @@ from cinemate.services.categories import (
 from cinemate.services.email_login import POOL as EMAIL_POOL
 from cinemate.services.events import log_impressions, log_reaction
 from cinemate.services.feed_cache import MAX_FEED, FeedCache, FeedSnapshot, take_page
+from cinemate.services.feed_filters import FeedFilters, feed_options
 from cinemate.services.franchise import Franchise, franchise_of
 from cinemate.services.history_import import (
     MAX_BYTES,
@@ -663,13 +666,25 @@ def recommendations(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     session_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
+    type: Annotated[Literal["movie", "tv"] | None, Query()] = None,
+    genre: Annotated[int | None, Query(ge=1)] = None,
+    max_runtime: Annotated[int | None, Query(ge=1, le=1000)] = None,
+    year_from: Annotated[int | None, Query(ge=1850, le=2100)] = None,
 ) -> RecommendationsOut:
     """A page of the feed. Without ``session_id`` a new feed session starts: up to ``MAX_FEED``
     movies are ranked once and kept as a snapshot. With ``session_id`` the next page is taken
     from the snapshot at ``offset``, skipping movies rated or marked since. If the snapshot is
     gone the feed is recomputed without the movies already shown in that session (their
     ``impression`` events); a ``session_id`` of another user is ``404``. Every page logs
-    impressions under the same ``session_id``."""
+    impressions under the same ``session_id``.
+
+    The optional ``type`` (``movie`` / ``tv``), ``genre`` (id), ``max_runtime`` (minutes) and
+    ``year_from`` narrow the candidates before the list is cut; a new set of filters is a new feed
+    session, so later pages must repeat the filters of the first one (otherwise ``409``). The
+    answer carries ``options``: the genres and types with at least 10 movies left for the user.
+    The filters are written to the ``impression`` events."""
+    filters = FeedFilters(type=type, genre=genre, max_runtime=max_runtime, year_from=year_from)
+    encoded = filters.encode()
     settings = request.app.state.recommender_settings
     variant = assign_variant(settings, user.id)
     snapshot = None
@@ -678,6 +693,8 @@ def recommendations(
         session_id = uuid.uuid4().hex
     else:
         snapshot = cache.get(user.id, session_id)
+        if snapshot is not None and snapshot.filters != encoded:
+            raise HTTPException(status_code=409, detail="filters changed: start a new feed session")
         if snapshot is None:
             owners = set(
                 session.scalars(select(Event.user_id).where(Event.session_id == session_id))
@@ -701,13 +718,25 @@ def recommendations(
             user,
             limit=MAX_FEED,
             settings=settings_for_variant(settings, variant),
+            filters=filters,
         )
         entries = [
             entry
             for entry in _recommendation_items(session, request, result)
             if entry[0] not in shown
         ]
-        snapshot = FeedSnapshot(strategy=result.strategy, variant=variant, entries=entries)
+        found = feed_options(session, store, user)
+        options = FeedOptionsOut(
+            genres=[GenreOptionOut(id=g.id, name=g.name, name_ru=g.name_ru) for g in found.genres],
+            types=found.types,
+        )
+        snapshot = FeedSnapshot(
+            strategy=result.strategy,
+            variant=variant,
+            entries=entries,
+            filters=encoded,
+            options=options,
+        )
         cache.put(user.id, session_id, snapshot)
 
     # Rated or marked after the snapshot was taken (or, for the first page, nothing).
@@ -727,6 +756,7 @@ def recommendations(
         [i.movie.id for i in items],
         snapshot.strategy,
         snapshot.variant,
+        snapshot.filters,
     )
     return RecommendationsOut(
         strategy=snapshot.strategy,  # type: ignore[arg-type]
@@ -734,6 +764,7 @@ def recommendations(
         items=items,
         next_offset=next_offset,
         has_more=has_more,
+        options=snapshot.options,
     )
 
 
