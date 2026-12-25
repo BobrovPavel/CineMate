@@ -78,10 +78,29 @@ type Entry = {
 export default function RecommendationsPage() {
   return (
     <ToastProvider>
-      <Suspense>
+      <Suspense fallback={<FeedPlaceholder />}>
         <Feed />
       </Suspense>
     </ToastProvider>
+  );
+}
+
+/** The feed before the address is read (`useSearchParams` makes it a streamed block): the same
+ *  heading, row of chips and cards at the same places. Without it the footer is painted first at
+ *  the top of the page and then pushed down. */
+function FeedPlaceholder() {
+  const t = useT();
+  return (
+    <main className="mx-auto w-full max-w-300 px-4 py-6 md:px-6 xl:px-8">
+      <h1 className="text-h1 font-semibold">{t("recommendations.title")}</h1>
+      <div className="mb-4" />
+      <FeedFilters state={{}} options={null} onChange={() => {}} />
+      <div className={cx(GRID, "gap-y-3 md:gap-y-6")}>
+        {Array.from({ length: 4 }, (_, i) => (
+          <MovieCardSkeleton key={i} />
+        ))}
+      </div>
+    </main>
   );
 }
 
