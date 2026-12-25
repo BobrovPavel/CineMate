@@ -4,6 +4,7 @@ import base64
 import contextlib
 import http.client
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -87,6 +88,37 @@ class TmdbCredit:
     order: int  # position within the role
 
 
+#: TMDB's kinds of access (``flatrate`` ...) -> the names we keep; any other kind is dropped.
+WATCH_KINDS = {
+    "flatrate": "subscription",
+    "free": "free",
+    "ads": "ads",
+    "rent": "rent",
+    "buy": "buy",
+}
+
+
+@dataclass(frozen=True)
+class TmdbWatchProvider:
+    """A streaming service of a ``watch/providers`` answer."""
+
+    id: int
+    name: str
+    logo_path: str | None
+    display_priority: int
+
+
+@dataclass(frozen=True)
+class TmdbWatch:
+    """``watch/providers`` of one title: ``countries[CC][kind]`` is the service ids in TMDB's order.
+
+    Countries without any service are left out; an empty ``countries`` is "TMDB has nothing".
+    """
+
+    countries: dict[str, dict[str, list[int]]] = field(default_factory=dict)
+    providers: list[TmdbWatchProvider] = field(default_factory=list)
+
+
 @dataclass(frozen=True)
 class TmdbDetails:
     tmdb_type: str
@@ -123,6 +155,8 @@ class TmdbDetails:
     certification_us: str | None = None
     certification_ru: str | None = None
     release_date: date | None = None  # TMDB release_date (movie) / first_air_date (tv)
+    # Filled only by ``fetch_details(watch=True)``; ``None`` = not asked
+    watch: TmdbWatch | None = None
 
 
 def _parse_retry_after(value: str | None) -> float:
@@ -410,6 +444,7 @@ class TmdbClient:
         tmdb_id: int,
         extended: bool = False,
         certification_country: str = DEFAULT_CERTIFICATION_COUNTRY,
+        watch: bool = False,
     ) -> TmdbDetails | None:
         """English details plus the Russian translation of title and overview, if any.
 
@@ -417,7 +452,9 @@ class TmdbClient:
         With ``extended`` the same request also asks for the credits (``aggregate_credits`` for
         TV), keywords and age ratings (``release_dates`` / ``content_ratings``); they are parsed
         into ``credits``, ``keywords`` and ``certification`` (``certification_country`` first,
-        then US). ``None`` if TMDB does not know the pair.
+        then US). With ``watch`` the same request also asks for ``watch/providers`` (where to
+        watch, JustWatch data) and ``details.watch`` is filled. ``None`` if TMDB does not know
+        the pair.
         """
         if tmdb_type not in MEDIA_TYPES:
             raise ValueError(f"unknown tmdb_type: {tmdb_type!r}")
@@ -426,6 +463,8 @@ class TmdbClient:
         if extended:
             append += ",aggregate_credits" if tv else ",credits"
             append += ",keywords," + ("content_ratings" if tv else "release_dates")
+        if watch:
+            append += ",watch/providers"
         data = self._get_json(
             f"/{tmdb_type}/{int(tmdb_id)}", language="en-US", append_to_response=append
         )
@@ -484,8 +523,52 @@ class TmdbClient:
             tagline_ru=tagline_ru,
             number_of_seasons=_int_or_none(data.get("number_of_seasons")),
             number_of_episodes=_int_or_none(data.get("number_of_episodes")),
+            watch=self._watch(data.get("watch/providers")) if watch else None,
             **(self._extended(data, tv, certification_country) if extended else {}),
         )
+
+    @staticmethod
+    def _watch(raw: object) -> TmdbWatch:
+        """Parse ``watch/providers``: ``results[CC]`` holds ``flatrate``/``free``/``ads``/``rent``/
+        ``buy`` lists of services. Unknown kinds, malformed entries and countries without a
+        service are skipped; a service listed twice in one kind counts once."""
+        results = raw.get("results") if isinstance(raw, dict) else None
+        countries: dict[str, dict[str, list[int]]] = {}
+        providers: dict[int, TmdbWatchProvider] = {}
+        for code, entry in results.items() if isinstance(results, dict) else ():
+            if not isinstance(entry, dict) or not isinstance(code, str):
+                continue
+            if not re.fullmatch(r"[A-Z]{2}", code):
+                continue
+            kinds: dict[str, list[int]] = {}
+            for tmdb_kind, kind in WATCH_KINDS.items():
+                ids: list[int] = []
+                for item in entry.get(tmdb_kind) or []:
+                    if not isinstance(item, dict):
+                        continue
+                    pid = _int_or_none(item.get("provider_id"))
+                    name = item.get("provider_name")
+                    if pid is None or not isinstance(name, str) or not name.strip():
+                        continue
+                    if pid not in ids:
+                        ids.append(pid)
+                    priority = _int_or_none(item.get("display_priority"))
+                    known = providers.get(pid)
+                    if known is None or (
+                        priority is not None and priority < known.display_priority
+                    ):
+                        logo = item.get("logo_path")
+                        providers[pid] = TmdbWatchProvider(
+                            id=pid,
+                            name=name.strip(),
+                            logo_path=logo if isinstance(logo, str) and logo else None,
+                            display_priority=priority if priority is not None else 1000,
+                        )
+                if ids:
+                    kinds[kind] = ids
+            if kinds:
+                countries[code] = kinds
+        return TmdbWatch(countries=countries, providers=list(providers.values()))
 
     @classmethod
     def _extended(cls, data: dict, tv: bool, country: str) -> dict:
@@ -687,10 +770,12 @@ def fetch_many(
     items: Iterable[tuple[str, int]],
     workers: int = DEFAULT_WORKERS,
     extended: Container[tuple[str, int]] = (),
+    watch: bool = False,
 ) -> Iterator[tuple[tuple[str, int], TmdbDetails | None]]:
     """``client.fetch_details`` for each ``(tmdb_type, tmdb_id)``, ``workers`` at a time.
 
-    Pairs in ``extended`` are requested with ``extended=True``.
+    Pairs in ``extended`` are requested with ``extended=True``; with ``watch`` every request
+    also asks for ``watch/providers``.
 
     Yields ``((tmdb_type, tmdb_id), details)`` in completion order, in the calling thread (so the
     caller may use a database session there); ``details`` is ``None`` for a 404. At most
@@ -703,9 +788,10 @@ def fetch_many(
         raise ValueError("workers must be >= 1")
 
     def fetch(pair: tuple[str, int]) -> TmdbDetails | None:
-        if pair in extended:
-            return client.fetch_details(*pair, extended=True)
-        return client.fetch_details(*pair)
+        options = {"extended": True} if pair in extended else {}
+        if watch:
+            options["watch"] = True
+        return client.fetch_details(*pair, **options)
 
     if workers == 1:
         for pair in items:

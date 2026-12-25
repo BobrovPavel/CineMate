@@ -58,7 +58,9 @@ def test_crontab_schedule():
     assert schedule[("cinemate", "import-imdb-ratings")] == "0 5 * * 0"
     assert schedule[("cinemate", "sync-kinopoisk-ratings")] == "0 5 * * 0"
     assert schedule[("cinemate", "sync-kinopoisk-ratings", "--resume-only")] == "0 6 * * 1-6"
-    assert len(schedule) == 8
+    watch = ("cinemate", "sync-watch-providers", "--workers", "8", "--rps", "30")
+    assert schedule[watch] == "0 1 * * *"
+    assert len(schedule) == 9
 
 
 def test_kinopoisk_runs_after_imdb_in_one_line_and_share_one_lock():

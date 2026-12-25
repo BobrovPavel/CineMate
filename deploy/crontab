@@ -3,6 +3,9 @@
 
 # every day 02:00 - database backup with rotation
 0 2 * * * flock -n /tmp/backup.lock bash /app/deploy/backup.sh
+# every day 01:00 - where to watch (TMDB, JustWatch data) for the public set: movies checked less
+# than 7 days ago are skipped, the most popular go first, a stopped run goes on the next night
+0 1 * * * flock -n /tmp/sync-watch-providers.lock cinemate sync-watch-providers --workers 8 --rps 30
 # every day 03:00 - TMDB catalog changes
 0 3 * * * flock -n /tmp/sync-catalog.lock cinemate sync-catalog --changes --workers 8 --rps 30
 # Sundays 04:00 - refresh TMDB movie data
