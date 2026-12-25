@@ -1,8 +1,14 @@
 import { localePath } from "./langPath";
 import type { Lang } from "./locale";
 
-/** Titles the address slug is built from. */
-export type SlugNames = { title: string; original_title?: string | null };
+/** Titles the address slug is built from; `title` is the English one. An API object with `title_en`
+ *  has its `title` in the page language, so the type refuses it as it is: see `slugNames`. */
+export type SlugNames = { title: string; original_title?: string | null; title_en?: never };
+
+/** The slug titles of an API object whose `title` is in the page language. */
+export function slugNames(item: { title_en: string; original_title?: string | null }): SlugNames {
+  return { title: item.title_en, original_title: item.original_title };
+}
 
 const MAX_SLUG_LENGTH = 60;
 

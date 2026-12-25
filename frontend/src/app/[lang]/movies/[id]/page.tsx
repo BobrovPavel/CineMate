@@ -8,7 +8,7 @@ import { breadcrumbJsonLd } from "../../../../lib/catalog";
 import { movieBreadcrumbs } from "../../../../lib/internalLinks";
 import { translate } from "../../../../lib/i18n";
 import { isLang } from "../../../../lib/locale";
-import { canonicalRedirect, parseMovieSegment } from "../../../../lib/movieSlug";
+import { canonicalRedirect, parseMovieSegment, slugNames } from "../../../../lib/movieSlug";
 import { movieJsonLd, movieMetadata } from "../../../../lib/publicMovie";
 import { fetchCatalogFacets, fetchPublicMovie } from "../../../../lib/serverApi";
 
@@ -47,7 +47,7 @@ export default async function MoviePage({ params }: Props) {
   if (result.status === "missing") notFound();
   if (result.status === "error") return <MovieView movieId={id} />;
   // A wrong slug is normally redirected (301) by the middleware; this is the safety net.
-  const target = canonicalRedirect(lang, segment, id, result.movie);
+  const target = canonicalRedirect(lang, segment, id, slugNames(result.movie));
   if (target) permanentRedirect(target);
   const origin = siteUrl().origin;
   const jsonLd = movieJsonLd(result.movie, lang, origin);

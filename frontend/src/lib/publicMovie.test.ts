@@ -51,6 +51,13 @@ const MOVIE: PublicMovie = {
 };
 
 const RU: PublicMovie = { ...MOVIE, lang: "ru", title: "Интерстеллар", second_title: "Interstellar" };
+/** «Интерстеллар» transliterates to its English title; this one does not (`forrest-gamp`). */
+const RU_GUMP: PublicMovie = {
+  ...RU,
+  title: "Форрест Гамп",
+  title_en: "Forrest Gump",
+  original_title: "Forrest Gump",
+};
 
 describe("title and description", () => {
   it("title has the year and the promise", () => {
@@ -97,6 +104,16 @@ describe("metadata", () => {
     expect(en.robots).toBeUndefined();
   });
 
+  it("the Russian page is announced at the address with the English title", () => {
+    const head = movieMetadata(RU_GUMP, "ru");
+    expect(head.alternates?.canonical).toBe("/ru/movies/7-forrest-gump");
+    expect(head.alternates?.languages).toMatchObject({
+      en: "/movies/7-forrest-gump",
+      ru: "/ru/movies/7-forrest-gump",
+    });
+    expect(head.openGraph?.url).toBe("/ru/movies/7-forrest-gump");
+  });
+
   it("a movie outside the public set is noindex", () => {
     expect(movieMetadata({ ...MOVIE, public: false }, "en").robots).toEqual({
       index: false,
@@ -107,6 +124,13 @@ describe("metadata", () => {
 
 describe("JSON-LD", () => {
   const ld = movieJsonLd(MOVIE, "en", "https://site.test");
+
+  it("names the Russian page by the address with the English title", () => {
+    expect(movieJsonLd(RU_GUMP, "ru", "https://site.test")).toMatchObject({
+      name: "Форрест Гамп",
+      url: "https://site.test/ru/movies/7-forrest-gump",
+    });
+  });
 
   it("describes the movie", () => {
     expect(ld).toMatchObject({

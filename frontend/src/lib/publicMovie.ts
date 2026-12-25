@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { MIN_FRANCHISE_MOVIES, type Franchise } from "./franchise";
 import { localePath } from "./langPath";
 import type { Lang } from "./locale";
-import { moviePath } from "./movieSlug";
+import { moviePath, slugNames } from "./movieSlug";
 import { buildAlternates } from "./siteMetadata";
 
 export type PublicRating = {
@@ -137,7 +137,7 @@ export function movieDescription(movie: PublicMovie, lang: Lang): string {
 /** Head of a movie page: title, description, canonical and `hreflang`, `noindex` outside the
  *  public set. The social image comes from the route's `opengraph-image`. */
 export function movieMetadata(movie: PublicMovie, lang: Lang): Metadata {
-  const path = moviePath(movie.id, movie);
+  const path = moviePath(movie.id, slugNames(movie));
   const title = movieTitleTag(movie, lang);
   const description = movieDescription(movie, lang);
   return {
@@ -179,7 +179,7 @@ export function movieJsonLd(movie: PublicMovie, lang: Lang, origin: string): Rec
     "@type": movie.type === "tv" ? "TVSeries" : "Movie",
     name: movie.title,
     ...(movie.second_title ? { alternateName: movie.second_title } : {}),
-    url: `${origin}${localePath(lang, moviePath(movie.id, movie))}`,
+    url: `${origin}${localePath(lang, moviePath(movie.id, slugNames(movie)))}`,
     ...(movie.poster_path ? { image: `${POSTER_BASE}${movie.poster_path}` } : {}),
     ...(movie.year ? { datePublished: String(movie.year) } : {}),
     ...(movie.directors.length > 0
