@@ -5,7 +5,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cinemate.db.kinopoisk_sync import sync_kinopoisk_ratings
-from cinemate.db.models import ExternalRating, KinopoiskSyncRun, Movie, MovieExternalId
+from cinemate.db.models import (
+    ExternalRating,
+    KinopoiskReview,
+    KinopoiskSyncRun,
+    Movie,
+    MovieExternalId,
+)
 from cinemate.db.session import create_all, make_engine
 from cinemate.kinopoisk import KinopoiskStop, KpItem
 from cinemate.wikidata import WikidataEntry
@@ -47,6 +53,8 @@ def add_movie(session, title="Название", original=None, year=2000, tmdb=
         year=year,
         tmdb_type=tmdb[0] if tmdb else kw.pop("tmdb_type", "movie"),
         tmdb_id=tmdb[1] if tmdb else None,
+        title_ru=kw.get("title_ru"),
+        runtime=kw.get("runtime"),
     )
     session.add(movie)
     session.flush()
@@ -420,3 +428,213 @@ def test_progress_is_reported_after_each_page(session):
         session, FakeClient(pages_with(3)), max_pages=3, progress=lambda r: seen.append(r.last_page)
     )
     assert seen == [1, 2, 3]
+
+
+# ---------------------------------------------------------------- title steps (#470)
+
+
+def kp_link(session, kp):
+    link = session.get(MovieExternalId, ("kinopoisk", str(kp)))
+    return link.movie_id if link else None
+
+
+def test_russian_title_when_kinopoisk_original_is_latin_and_ours_is_not(session):
+    movie = add_movie(
+        session,
+        title="よふかしのうた",
+        original="よふかしのうた",
+        year=2022,
+        title_ru="Песнь ночных сов",
+    )
+    card = item(1, 8.0, 900, title="Песнь ночных сов", original="Yofukashi no uta", year=2022)
+    outcome = run_sync(session, FakeClient({1: [card]}), max_pages=1)
+    assert ratings(session) == {movie.id: (8.0, 900)}
+    assert outcome.steps["title_ru"] == 1
+
+
+def test_russian_title_without_kinopoisk_original_uses_title_ru(session):
+    movie = add_movie(session, title="Foreign", original="Foreign", year=2020, title_ru="Мой фильм")
+    run_sync(session, FakeClient({1: [item(1, title="Мой фильм", year=2020)]}), max_pages=1)
+    assert kp_link(session, 1) == movie.id
+
+
+def test_originals_in_one_script_that_differ_are_different_movies(session):
+    add_movie(session, title="Туысқан", original="Туысқан", year=2020, title_ru="Родня")
+    card = item(1, title="Родня", original="Родня", year=2020)
+    outcome = run_sync(session, FakeClient({1: [card]}), max_pages=1)
+    assert outcome.run.unmatched == 1 and kp_link(session, 1) is None
+
+
+def test_russian_title_step_needs_the_same_year_and_type(session):
+    add_movie(session, title="日本", original="日本", year=2021, title_ru="Название")
+    add_movie(
+        session, title="日本", original="日本", year=2020, title_ru="Название", tmdb_type="tv"
+    )
+    card = item(1, title="Название", original="Nihon", year=2020)
+    assert run_sync(session, FakeClient({1: [card]}), max_pages=1).run.unmatched == 1
+
+
+def test_year_off_by_one_matches_the_original_title(session):
+    movie = add_movie(session, title="Нахимовцы", original="Nakhimovtsy", year=2022)
+    card = item(1, title="Нахимовцы", original="Nakhimovtsy", year=2021)
+    outcome = run_sync(session, FakeClient({1: [card]}), max_pages=1)
+    assert kp_link(session, 1) == movie.id and outcome.steps["title_year"] == 1
+
+
+def test_exact_year_wins_over_year_off_by_one(session):
+    exact = add_movie(session, title="Дубль", original="Twin", year=2000)
+    add_movie(session, title="Дубль", original="Twin", year=2001, tmdb=("movie", 7))
+    run_sync(session, FakeClient({1: [item(1, original="Twin", year=2000)]}), max_pages=1)
+    assert kp_link(session, 1) == exact.id
+
+
+def test_two_candidates_a_year_off_are_ambiguous(session):
+    add_movie(session, title="Дубль", original="Twin", year=1999, tmdb=("movie", 1))
+    add_movie(session, title="Дубль", original="Twin", year=2001, tmdb=("movie", 2))
+    outcome = run_sync(session, FakeClient({1: [item(1, original="Twin", year=2000)]}), max_pages=1)
+    assert outcome.run.ambiguous == 1 and kp_link(session, 1) is None
+
+
+def test_short_film_is_not_taken_by_a_year_off_by_one(session):
+    add_movie(session, title="Заложница", original="Blunt", year=2011, runtime=13)
+    card = item(1, title="Заложница", original="Blunt", year=2010)
+    outcome = run_sync(session, FakeClient({1: [card]}), max_pages=1)
+    assert outcome.run.unmatched == 1 and kp_link(session, 1) is None
+    review = session.get(KinopoiskReview, 1)
+    assert review.kind == "unmatched"  # the review export still lists it as a year hint
+
+
+def test_short_film_with_the_exact_year_matches(session):
+    movie = add_movie(session, title="Короткий", original="Short", year=2010, runtime=13)
+    run_sync(session, FakeClient({1: [item(1, original="Short", year=2010)]}), max_pages=1)
+    assert kp_link(session, 1) == movie.id
+
+
+def test_yo_and_e_are_the_same_letter(session):
+    movie = add_movie(session, title="Звёзды в Африке", year=2015)
+    run_sync(session, FakeClient({1: [item(1, title="Звезды в Африке", year=2015)]}), max_pages=1)
+    assert kp_link(session, 1) == movie.id
+
+
+def test_dotless_i_and_diacritics_are_ignored_but_y_breve_stays(session):
+    movie = add_movie(session, title="X", original="Işık Café", year=2000)
+    add_movie(session, title="Y", original="Тайна", year=2001, tmdb=("movie", 9))
+    cards = [
+        item(1, original="ısık cafe", year=2000),
+        item(2, original="Таина", year=2001),
+    ]
+    outcome = run_sync(session, FakeClient({1: cards}), max_pages=1)
+    assert kp_link(session, 1) == movie.id
+    assert kp_link(session, 2) is None and outcome.run.unmatched == 1
+
+
+def test_wikidata_for_another_kp_id_blocks_the_title_match(session):
+    movie = add_movie(session, title="Мулан", original="Mulan", year=2020, tmdb=("movie", 5))
+    wikidata = {200: WikidataEntry("movie", 5, None)}
+    wrong = item(100, 5.6, 956, title="Мулан", original="Mulan", year=2020)
+    outcome = run_sync(session, FakeClient({1: [wrong]}), max_pages=1, wikidata=wikidata)
+    assert outcome.run.unmatched == 1 and kp_link(session, 100) is None and ratings(session) == {}
+    assert movie.id
+
+
+def test_wikidata_replaces_a_title_link_and_its_rating(session):
+    movie = add_movie(session, title="Мулан", original="Mulan", year=2020, tmdb=("movie", 5))
+    # the wrong card took the place before Wikidata was known
+    run_sync(
+        session,
+        FakeClient({1: [item(100, 5.6, 956, title="Мулан", original="Mulan", year=2020)]}),
+        max_pages=1,
+    )
+    assert kp_link(session, 100) == movie.id
+    wikidata = {200: WikidataEntry("movie", 5, None)}
+    right = item(200, 6.5, 160000, title="Мулан", original="Mulan", year=2020)
+    outcome = run_sync(
+        session, FakeClient({1: [right]}), max_pages=1, restart=True, wikidata=wikidata
+    )
+    assert kp_link(session, 200) == movie.id and kp_link(session, 100) is None
+    assert ratings(session) == {movie.id: (6.5, 160000)}
+    assert outcome.run.duplicates == 0 and outcome.steps["wikidata"] == 1
+
+
+def test_replacement_wins_even_if_the_wrong_card_has_more_votes_on_the_page(session):
+    movie = add_movie(session, title="Мулан", original="Mulan", year=2020, tmdb=("movie", 5))
+    add_kp = MovieExternalId(source="kinopoisk", external_id="100", movie_id=movie.id)
+    session.add(add_kp)
+    session.commit()
+    wikidata = {200: WikidataEntry("movie", 5, None)}
+    page = [item(200, 6.5, 10, title="Мулан", original="Mulan", year=2020)]
+    run_sync(session, FakeClient({1: page}), max_pages=1, wikidata=wikidata)
+    assert ratings(session) == {movie.id: (6.5, 10)}
+
+
+def test_wikidata_does_not_replace_a_link_decided_by_hand(session):
+    movie = add_movie(
+        session, title="Мулан", original="Mulan", year=2020, tmdb=("movie", 5), kp=100
+    )
+    session.add(
+        KinopoiskReview(
+            kp_id=100, kind="duplicate", first_seen_at=NOW, last_seen_at=NOW, decision="movie:1"
+        )
+    )
+    session.commit()
+    wikidata = {200: WikidataEntry("movie", 5, None)}
+    right = item(200, 6.5, 100, title="Мулан", original="Mulan", year=2020)
+    outcome = run_sync(session, FakeClient({1: [right]}), max_pages=1, wikidata=wikidata)
+    assert kp_link(session, 100) == movie.id and kp_link(session, 200) is None
+    assert outcome.run.duplicates == 1
+
+
+def test_wikidata_does_not_replace_a_link_wikidata_confirms(session):
+    movie = add_movie(session, title="Мулан", year=2020, tmdb=("movie", 5), kp=100)
+    wikidata = {100: WikidataEntry("movie", 5, None), 200: WikidataEntry("movie", 5, None)}
+    right = item(200, 6.5, 100, title="Мулан", year=2020)
+    outcome = run_sync(session, FakeClient({1: [right]}), max_pages=1, wikidata=wikidata)
+    assert kp_link(session, 100) == movie.id and outcome.run.duplicates == 1
+
+
+def test_second_run_changes_nothing(session):
+    add_movie(session, title="Нахимовцы", original="Nakhimovtsy", year=2022)
+    add_movie(session, title="よる", original="よる", year=2022, title_ru="Ночь", tmdb=("movie", 3))
+    movie = add_movie(
+        session, title="Мулан", original="Mulan", year=2020, tmdb=("movie", 5), kp=100
+    )
+    wikidata = {200: WikidataEntry("movie", 5, None)}
+    cards = [
+        item(200, 6.5, 500, title="Мулан", original="Mulan", year=2020),
+        item(1, 7.0, 400, title="Нахимовцы", original="Nakhimovtsy", year=2021),
+        item(2, 8.0, 300, title="Ночь", original="Yoru", year=2022),
+        item(100, 5.6, 50, title="Мулан", original="Mulan", year=2020),
+    ]
+    run_sync(session, FakeClient({1: cards}), max_pages=1, restart=True, wikidata=wikidata)
+
+    def state():
+        links = {
+            (link.external_id, link.movie_id) for link in session.scalars(select(MovieExternalId))
+        }
+        return links, ratings(session)
+
+    first = state()
+    run_sync(session, FakeClient({1: cards}), max_pages=1, restart=True, wikidata=wikidata)
+    assert state() == first
+    assert kp_link(session, 200) == movie.id and kp_link(session, 100) is None
+
+
+def test_dry_run_reports_steps_and_writes_nothing(session):
+    movie = add_movie(session, title="Нахимовцы", original="Nakhimovtsy", year=2022)
+    card = item(1, title="Нахимовцы", original="Nakhimovtsy", year=2021)
+    outcome = run_sync(session, FakeClient({1: [card]}), max_pages=1, dry_run=True)
+    session.rollback()
+    assert outcome.steps["title_year"] == 1
+    assert kp_link(session, 1) is None and ratings(session) == {} and runs(session) == []
+    assert movie.id
+
+
+def test_dry_run_does_not_replace_a_link(session):
+    movie = add_movie(
+        session, title="Мулан", original="Mulan", year=2020, tmdb=("movie", 5), kp=100
+    )
+    wikidata = {200: WikidataEntry("movie", 5, None)}
+    right = item(200, 6.5, 100, title="Мулан", original="Mulan", year=2020)
+    run_sync(session, FakeClient({1: [right]}), max_pages=1, dry_run=True, wikidata=wikidata)
+    session.rollback()
+    assert kp_link(session, 100) == movie.id and kp_link(session, 200) is None

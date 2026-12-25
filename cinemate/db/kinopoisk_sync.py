@@ -9,6 +9,14 @@ process) is continued from the page after the last finished one.
 Cards that cannot be placed (not found, ambiguous, a second ``kp_id`` for a movie that already has
 one) go to ``kinopoisk_review`` for a manual decision (``cinemate kinopoisk-review``); a duplicate
 never overwrites the rating. A ``kp_id`` decided as ``skip`` is ignored.
+
+Matching without a ``kp_id`` link goes by steps (the type always has to match and only a single
+candidate fits): Wikidata; the original title and the exact year; the original title and a year
+±1 (not for a movie shorter than 40 minutes: that stays a hint in the review); the Russian title
+against ``title_ru`` with the exact year, when Kinopoisk has no original or writes it in Latin
+and ours is in another script. Wikidata beats titles: a movie that Wikidata ties to another
+``kp_id`` is never taken by title, and the card Wikidata names replaces a link (and rating) that
+was made by title; a link confirmed by Wikidata or decided by hand is left alone.
 """
 
 from collections.abc import Callable, Mapping
@@ -26,14 +34,17 @@ from cinemate.db.kinopoisk_review import (
     load_reviews,
     record_case,
     record_duplicate_peer,
+    unlink_kp,
 )
-from cinemate.db.match import TitleIndex, normalize_title, title_year_index
-from cinemate.db.models import KinopoiskSyncRun, Movie, MovieExternalId
+from cinemate.db.match import TitleIndex, is_latin, normalize_title, title_year_index
+from cinemate.db.models import KinopoiskReview, KinopoiskSyncRun, Movie, MovieExternalId
 from cinemate.kinopoisk import KinopoiskClient, KinopoiskStop, KpItem
 from cinemate.wikidata import WikidataEntry
 
 DEFAULT_MAX_PAGES = 4000
 EMPTY_PAGES_TO_END = 5
+MIN_YEAR_SHIFT_RUNTIME = 40  # minutes: a shorter movie is never taken by a year off by one
+STEPS = ("known", "wikidata", "title", "title_year", "title_ru")
 RESUME_WINDOW = timedelta(hours=24)
 RESUME_ONLY_WINDOW = timedelta(days=7)
 ABANDONED_MESSAGE = "прогон оборван (контейнер пересоздан или процесс убит)"
@@ -58,6 +69,8 @@ class Match:
     movie_id: int | None = None
     candidates: tuple[int, ...] = ()  # ambiguous: the movies; duplicate: the one movie
     peers: tuple[int, ...] = ()  # duplicate: the other kp_ids of that movie
+    step: str = ""  # matched: which of ``STEPS`` found the movie
+    replaced: bool = False  # matched: a link made by title was replaced, the rating is the new one
 
 
 @dataclass(frozen=True)
@@ -66,6 +79,7 @@ class SyncOutcome:
     run: KinopoiskSyncRun | None  # ``None``: nothing was started
     message: str | None = None
     resumed: bool = False
+    steps: Mapping[str, int] | None = None  # matched cards of this process per step of ``STEPS``
 
 
 def _aware(moment: datetime) -> datetime:
@@ -80,6 +94,8 @@ class _Matcher:
         self.wikidata = wikidata
         self._index: TitleIndex | None = None
         self._multi_cache: dict[int, list[int]] | None = None
+        self._ru_index: TitleIndex = {}
+        self._owners: dict[tuple[str, int], set[int]] | None = None
 
     def match(self, item: KpItem) -> Match:
         """Matched movies found by Wikidata or by title get the ``kinopoisk`` link.
@@ -91,16 +107,17 @@ class _Matcher:
         if known is not None:
             group = self._multi().get(known.movie_id)
             if group is None:
-                return Match("matched", known.movie_id)
+                return Match("matched", known.movie_id, step="known")
             return Match(
                 "duplicate",
                 known.movie_id,
                 (known.movie_id,),
                 tuple(i for i in group if i != item.kp_id),
             )
+        step = "wikidata"
         movie = self._by_wikidata(item)
         if movie is None:
-            candidates = self._by_title(item)
+            step, candidates = self._by_title(item)
             if len(candidates) > 1:
                 return Match("ambiguous", None, tuple(sorted(candidates)))
             if not candidates:
@@ -117,6 +134,12 @@ class _Matcher:
                 )
             )
         ]
+        replaced = False
+        if taken and step == "wikidata" and all(self._by_title_only(t, movie) for t in taken):
+            for other in taken:
+                unlink_kp(self.session, str(other), movie.id)
+            taken, replaced = [], True
+            self._multi_cache = None
         if taken:
             return Match("duplicate", movie.id, (movie.id,), tuple(taken))
         try:
@@ -124,7 +147,19 @@ class _Matcher:
                 link(self.session, movie, "kinopoisk", item.kp_id)
         except CatalogConflict:
             return Match("conflict")
-        return Match("matched", movie.id)
+        return Match("matched", movie.id, step=step, replaced=replaced)
+
+    def _by_title_only(self, kp_id: int, movie: Movie) -> bool:
+        """The ``kinopoisk`` link of ``movie`` was made by title: neither Wikidata nor a human
+        confirmed it."""
+        entry = self.wikidata.get(kp_id)
+        if entry is not None and (entry.tmdb_type, entry.tmdb_id) == (
+            movie.tmdb_type,
+            movie.tmdb_id,
+        ):
+            return False
+        review = self.session.get(KinopoiskReview, kp_id)
+        return review is None or review.decision is None
 
     def _multi(self) -> dict[int, list[int]]:
         """Movies that already have several ``kinopoisk`` ids (from earlier runs): id -> kp_ids."""
@@ -151,20 +186,65 @@ class _Matcher:
             return None
         return find_movie(self.session, tmdb=(entry.tmdb_type, entry.tmdb_id))
 
-    def _by_title(self, item: KpItem) -> set[int]:
+    def _wikidata_owners(self) -> dict[tuple[str, int], set[int]]:
+        """``(tmdb type, tmdb id)`` -> the ``kp_id``s Wikidata gives that movie."""
+        if self._owners is None:
+            owners: dict[tuple[str, int], set[int]] = {}
+            for kp_id, entry in self.wikidata.items():
+                if entry.tmdb_type is not None and entry.tmdb_id is not None:
+                    owners.setdefault((entry.tmdb_type, entry.tmdb_id), set()).add(kp_id)
+            self._owners = owners
+        return self._owners
+
+    def _fits(self, item: KpItem, ids: set[int], *, year_shift: bool = False) -> list[Movie]:
+        """The movies of ``ids`` that may take the card: same type, not Wikidata's for another
+        ``kp_id``, and (for a shifted year) not a short film."""
+        if not ids:
+            return []
+        owners = self._wikidata_owners()
+        found = []
+        for movie in self.session.scalars(
+            select(Movie).where(Movie.id.in_(ids), Movie.tmdb_type == item.media_type)
+        ):
+            kp_ids = owners.get((movie.tmdb_type, movie.tmdb_id))
+            if kp_ids and item.kp_id not in kp_ids:
+                continue
+            if year_shift and movie.runtime is not None and movie.runtime < MIN_YEAR_SHIFT_RUNTIME:
+                continue
+            found.append(movie)
+        return found
+
+    def _by_title(self, item: KpItem) -> tuple[str, set[int]]:
+        """``(step, movie ids)`` of the first title step that has candidates."""
         name = normalize_title(item.original_title or item.title)
         if not name or item.year is None:
-            return set()
+            return "", set()
         if self._index is None:
             self._index = title_year_index(self.session)
-        ids = self._index.get((name, item.year), set())
-        if not ids:
-            return set()
-        return set(
-            self.session.scalars(
-                select(Movie.id).where(Movie.id.in_(ids), Movie.tmdb_type == item.media_type)
-            )
+            self._ru_index = {}
+            rows = select(Movie.id, Movie.title_ru, Movie.year)
+            for movie_id, title_ru, year in self.session.execute(
+                rows.where(Movie.year.is_not(None), Movie.title_ru.is_not(None))
+            ):
+                self._ru_index.setdefault((normalize_title(title_ru), year), set()).add(movie_id)
+        found = self._fits(item, self._index.get((name, item.year), set()))
+        if found:
+            return "title", {m.id for m in found}
+        near = self._index.get((name, item.year - 1), set()) | self._index.get(
+            (name, item.year + 1), set()
         )
+        found = self._fits(item, near, year_shift=True)
+        if found:
+            return "title_year", {m.id for m in found}
+        original = item.original_title
+        if original is None or is_latin(original):
+            ru_name = normalize_title(item.title)
+            found = self._fits(item, self._ru_index.get((ru_name, item.year), set()))
+            if original is not None:  # same script originals that differ are different movies
+                found = [m for m in found if m.original_title and not is_latin(m.original_title)]
+            if found:
+                return "title_ru", {m.id for m in found}
+        return "", set()
 
 
 def _select_run(
@@ -234,6 +314,7 @@ def sync_kinopoisk_ratings(
         )
 
     matcher = _Matcher(session, wikidata or {})
+    steps = dict.fromkeys(STEPS, 0)
     empty_streak = 0
     status, message, code = "done", None, 0
     try:
@@ -255,8 +336,9 @@ def sync_kinopoisk_ratings(
                 outcome = match.outcome
                 if outcome == "matched":
                     run.matched += 1
+                    steps[match.step] += 1
                     best = rated.get(match.movie_id)
-                    if best is None or (item.votes or 0) > (best[1] or 0):
+                    if match.replaced or best is None or (item.votes or 0) > (best[1] or 0):
                         rated[match.movie_id] = (item.rating, item.votes)
                     if write:
                         forget_case(session, reviews, item, match.movie_id, moment)
@@ -292,7 +374,7 @@ def sync_kinopoisk_ratings(
         raise
     if write:
         _finish(session, run, status, message, now())
-    return SyncOutcome(code, run, message, resumed)
+    return SyncOutcome(code, run, message, resumed, steps)
 
 
 def _dry_match(matcher: _Matcher, item: KpItem) -> Match:

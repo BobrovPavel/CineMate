@@ -1247,6 +1247,18 @@ def _run_sync_kinopoisk(args: argparse.Namespace) -> int:
                 f"duplicates (movie already has another kp_id, rating not overwritten): "
                 f"{run.duplicates}"
             )
+            if outcome.steps is not None:
+                names = {
+                    "known": "by stored kp_id",
+                    "wikidata": "by Wikidata",
+                    "title": "by original title and year",
+                    "title_year": "by original title, year ±1",
+                    "title_ru": "by Russian title and title_ru",
+                }
+                print(
+                    "matched per step: "
+                    + ", ".join(f"{names[k]}: {n}" for k, n in outcome.steps.items())
+                )
     if outcome.message:
         print(outcome.message, file=sys.stderr if outcome.exit_code else sys.stdout)
     return outcome.exit_code
