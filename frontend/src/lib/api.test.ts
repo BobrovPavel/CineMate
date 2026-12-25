@@ -69,3 +69,38 @@ describe("apiFetch", () => {
     await expect(apiFetch("/api/profile")).rejects.toThrow("Failed to fetch");
   });
 });
+
+describe("fetchRecommendations", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(jsonResponse({}));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the filters with every page and the signal of the request", async () => {
+    const { fetchRecommendations } = await loadApi("");
+    const controller = new AbortController();
+    await fetchRecommendations(
+      20,
+      { sessionId: "s1", offset: 20 },
+      { genre: 35, maxRuntime: 120 },
+      controller.signal,
+    );
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/recommendations?limit=20&session_id=s1&offset=20&genre=35&max_runtime=120");
+    expect(init.signal).toBe(controller.signal);
+  });
+
+  it("sends nothing extra without filters", async () => {
+    const { fetchRecommendations } = await loadApi("");
+    await fetchRecommendations();
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/recommendations?limit=20");
+  });
+});

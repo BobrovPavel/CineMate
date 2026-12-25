@@ -1,4 +1,5 @@
 import type { CatalogFacets } from "./catalog";
+import { feedQuery, type FeedFilterState, type FeedOptions } from "./feedFilters";
 import type { Franchise } from "./franchise";
 import { langFromPathname } from "./langPath";
 
@@ -152,22 +153,29 @@ export type RecommendationsResponse = {
   items: RecommendationItem[];
   next_offset: number;
   has_more: boolean;
+  /** The genres and types the user can filter by (at least 10 movies left in each). */
+  options?: FeedOptions;
 };
 
 export type SeenType = "not_seen" | "watched" | "not_interested";
 /** What `user_mark` of a movie can be: a seen mark or the "Буду смотреть" list. */
 export type MovieMark = SeenType | "want";
 
+/** Later pages repeat the filters of the first one (otherwise the API answers 409). */
 export function fetchRecommendations(
   limit = 20,
   page?: { sessionId: string; offset: number },
+  filters: FeedFilterState = {},
+  signal?: AbortSignal,
 ): Promise<RecommendationsResponse> {
   const query = new URLSearchParams({ limit: String(limit) });
   if (page) {
     query.set("session_id", page.sessionId);
     query.set("offset", String(page.offset));
   }
-  return apiFetch(`/api/recommendations?${query}`);
+  const chosen = feedQuery(filters);
+  const suffix = chosen ? `&${chosen}` : "";
+  return apiFetch(`/api/recommendations?${query}${suffix}`, { signal });
 }
 
 export function postReactionRating(

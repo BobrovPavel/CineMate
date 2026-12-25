@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  matchesFilters,
   canRequestPage,
   clearFeed,
   FEED_TTL_MS,
@@ -101,5 +102,14 @@ describe("saved feed state", () => {
     };
     expect(() => saveFeed(broken, state)).not.toThrow();
     expect(loadFeed(broken)).toBeNull();
+  });
+});
+
+describe("saved feed and filters", () => {
+  it("belongs to the filters it was made with", () => {
+    expect(matchesFilters({}, "")).toBe(true);
+    expect(matchesFilters({ filters: "genre=35" }, "genre=35")).toBe(true);
+    expect(matchesFilters({ filters: "genre=35" }, "")).toBe(false);
+    expect(matchesFilters({}, "genre=35")).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ export const GOALS = {
   onboardingFinish: "onboarding_finish",
   firstReaction: "first_reaction",
   searchMovieOpen: "search_movie_open",
+  feedFilter: "feed_filter",
 } as const;
 export type Goal = (typeof GOALS)[keyof typeof GOALS];
 
@@ -54,10 +55,11 @@ export function trackGoal(
   goal: Goal,
   lang: Lang,
   target: UmamiWindow | undefined = undefinedWindow(),
+  extra: Record<string, string | number> = {},
 ): boolean {
   try {
     if (!target?.umami) return false;
-    target.umami.track(goal, { lang });
+    target.umami.track(goal, { ...extra, lang });
     return true;
   } catch {
     return false; // analytics must never break the page
