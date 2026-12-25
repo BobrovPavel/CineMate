@@ -85,14 +85,17 @@ def search_variants(
 ) -> tuple[list[TmdbSearchItem], list[TmdbSearchItem]]:
     """``(variants, reliable)``: TMDB results with the card's title (any type and year, to show
     a human) and those of them that fit the card. The Russian title is tried only if the
-    original title gave no variants."""
+    original title gave no reliable variant."""
     title = (item.original_title or item.title or "").strip()
     variants: list[TmdbSearchItem] = []
     if title:
         variants = _unique(_variants(item, client.search(title, "en-US"), russian=False))
-    if not variants and item.title and (not item.original_title or is_latin(item.original_title)):
-        variants = _unique(_variants(item, client.search(item.title, "ru-RU"), russian=True))
-    return variants, [h for h in variants if _reliable(item, h)]
+    reliable = [h for h in variants if _reliable(item, h)]
+    if not reliable and item.title and (not item.original_title or is_latin(item.original_title)):
+        found = _variants(item, client.search(item.title, "ru-RU"), russian=True)
+        variants = _unique(variants + found)
+        reliable = [h for h in variants if _reliable(item, h)]
+    return variants, reliable
 
 
 def _dump(variants: list[TmdbSearchItem]) -> str | None:
