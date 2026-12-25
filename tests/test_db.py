@@ -55,6 +55,8 @@ def test_create_all_makes_tables():
         "passkey_challenges",
         "keywords",
         "movie_keywords",
+        "watch_providers",
+        "movie_watch",
     }
 
 

@@ -63,6 +63,8 @@ from cinemate.db.russian_names import (
 from cinemate.db.session import create_all, make_engine
 from cinemate.db.sync_catalog import DEFAULT_EXPORT_DIR, CatalogSyncError, sync_catalog
 from cinemate.db.sync_changes import ChangesPeriodTooLong, sync_changes
+from cinemate.db.watch import DEFAULT_STALE_DAYS as WATCH_STALE_DAYS
+from cinemate.db.watch import sync_watch_providers
 from cinemate.evaluation.features import movielens_features
 from cinemate.evaluation.metrics import split_ratings
 from cinemate.evaluation.runner import (
@@ -778,6 +780,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="where exports are stored (default: %(default)s)",
     )
     _add_tmdb_load_args(sc)
+    sw = sub.add_parser(
+        "sync-watch-providers",
+        help="fetch where to watch (TMDB, JustWatch data) for the public set; run nightly",
+    )
+    sw.add_argument("--database-url", default=None, help=_DATABASE_URL_HELP)
+    sw.add_argument(
+        "--limit", type=_positive_int, default=None, help="maximum number of movies to request"
+    )
+    sw.add_argument(
+        "--stale-days",
+        type=_positive_int,
+        default=WATCH_STALE_DAYS,
+        help=f"request movies checked more than this many days ago (default {WATCH_STALE_DAYS})",
+    )
+    _add_tmdb_load_args(sw)
     be = sub.add_parser(
         "bench-recommendations",
         help="time the matrix load and get_recommendations on a database",
@@ -1309,6 +1326,40 @@ def _run_enrich(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_sync_watch_providers(args: argparse.Namespace) -> int:
+    api_key = os.environ.get("TMDB_API_KEY")
+    if not api_key:
+        print("cinemate sync-watch-providers: error: TMDB_API_KEY is not set", file=sys.stderr)
+        return 2
+    engine = _open_engine(args)
+    if engine is None:
+        return 2
+    try:
+        public = public_limit()
+    except ValueError as exc:
+        print(f"cinemate sync-watch-providers: error: {exc}", file=sys.stderr)
+        return 2
+    with Session(engine) as session:
+        try:
+            stats = sync_watch_providers(
+                session,
+                _bulk_client(args, api_key),
+                public,
+                limit=args.limit,
+                stale_days=args.stale_days,
+                workers=args.workers,
+                report=lambda line: print(line, flush=True),
+            )
+        except TmdbError as exc:
+            print(f"cinemate sync-watch-providers: error: {exc}", file=sys.stderr)
+            return 1
+    print(
+        f"movies checked: {stats.updated}, with services: {stats.with_data}, "
+        f"not found: {stats.not_found}, failed: {stats.failed}"
+    )
+    return 0
+
+
 def _run_fill_russian_names(args: argparse.Namespace) -> int:
     command = "fill-russian-names"
     api_key = os.environ.get("TMDB_API_KEY")
@@ -1815,6 +1866,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_fill_russian_names(args)
     if args.command == "sync-catalog":
         return _run_sync_catalog(args)
+    if args.command == "sync-watch-providers":
+        return _run_sync_watch_providers(args)
     if args.command == "migrate":
         return _run_migrate(args)
     if args.command == "upload-backup":

@@ -530,6 +530,26 @@ class PublicNamesOut(BaseModel):
     original_title: str | None
 
 
+class WatchServiceOut(BaseModel):
+    id: int
+    name: str
+    logo_path: str | None
+
+
+class WatchOut(BaseModel):
+    """Where to watch a movie in a country; ``source`` must be shown next to the data."""
+
+    country: str
+    source: str
+    link: str | None
+    checked_at: datetime | None
+    subscription: list[WatchServiceOut]
+    free: list[WatchServiceOut]
+    ads: list[WatchServiceOut]
+    rent: list[WatchServiceOut]
+    buy: list[WatchServiceOut]
+
+
 class CatalogItemOut(BaseModel):
     id: int
     type: Literal["movie", "tv"]

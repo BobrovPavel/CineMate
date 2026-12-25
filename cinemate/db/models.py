@@ -141,6 +141,42 @@ class MovieCompany(Base):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), primary_key=True)
 
 
+class WatchProvider(Base):
+    """A streaming service of TMDB's watch-provider directory (the data is JustWatch's).
+
+    ``id`` is the TMDB provider id; ``display_priority`` (smaller shows first) is the value of the
+    last response that mentioned the service. Rows are never removed: a service that left every
+    movie just stays unused.
+    """
+
+    __tablename__ = "watch_providers"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(128))
+    logo_path: Mapped[str | None] = mapped_column(String(512))
+    display_priority: Mapped[int] = mapped_column(Integer, default=1000)
+
+
+class MovieWatch(Base):
+    """Where to watch a movie: one row per movie, the whole answer of TMDB as one JSON.
+
+    ``providers`` is ``{"US": {"subscription": [8, 9], "free": [], "ads": [], "rent": [2],
+    "buy": [2]}, ...}`` (country -> kind -> ``watch_providers.id`` in TMDB's order); a country with
+    nothing is left out. ``{}`` means "checked, nothing found", so a movie without data is not
+    requested every night: ``checked_at`` says when TMDB was asked, a movie is asked again after
+    7 days. The row of a movie is deleted with it.
+    """
+
+    __tablename__ = "movie_watch"
+    __table_args__ = (Index("ix_movie_watch_checked_at", "checked_at"),)
+
+    movie_id: Mapped[int] = mapped_column(
+        ForeignKey("movies.id", ondelete="CASCADE"), primary_key=True
+    )
+    providers: Mapped[dict] = mapped_column(JSON, default=dict)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class Person(Base):
     """A TMDB person (cast or crew); ``id`` is the TMDB person id."""
 

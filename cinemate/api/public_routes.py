@@ -42,6 +42,8 @@ from cinemate.api.schemas import (
     PublicSitemapItem,
     RatingSourceOut,
     SimilarMovieOut,
+    WatchOut,
+    WatchServiceOut,
 )
 from cinemate.db.details import certification_for
 from cinemate.db.matrix_store import MatrixStore
@@ -78,6 +80,8 @@ from cinemate.services.similar_pages import (
     similar_pages_limit,
 )
 from cinemate.services.users import pool_for_language
+from cinemate.services.watch import SOURCE as WATCH_SOURCE
+from cinemate.services.watch import normalize_country, watch_options
 
 router = APIRouter(prefix="/api/public")
 
@@ -268,6 +272,36 @@ def public_movie_names(
         public=is_public(session, movie, public_limit(), public_set),
         title=movie.title,
         original_title=movie.original_title,
+    )
+
+
+@router.get("/movies/{movie_id}/watch", response_model=WatchOut)
+def public_movie_watch(
+    movie_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    country: Annotated[str, Query(description="ISO 3166-1 alpha-2, e.g. US")] = "US",
+) -> WatchOut:
+    """Where to watch the movie in ``country``: services by kind of access (subscription, free,
+    with ads, rent, buy), the movie's page on TMDB and when the data was checked; ``source`` is
+    JustWatch (TMDB's condition: name it next to the data). No data gives empty lists.
+    ``422`` for an unknown country, ``404`` for an unknown movie."""
+    code = normalize_country(country)
+    if code is None:
+        raise HTTPException(status_code=422, detail="unknown country")
+    movie = session.get(Movie, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="movie not found")
+    options = watch_options(session, movie, code)
+    out = {
+        kind: [WatchServiceOut(id=s.id, name=s.name, logo_path=s.logo_path) for s in services]
+        for kind, services in options.kinds.items()
+    }
+    return WatchOut(
+        country=options.country,
+        source=WATCH_SOURCE,
+        link=options.link,
+        checked_at=options.checked_at,
+        **out,
     )
 
 
