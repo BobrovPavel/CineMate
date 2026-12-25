@@ -18,6 +18,7 @@ import { RatingBadge } from "@/components/ui/RatingBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { FranchiseBlock } from "@/components/movie/FranchiseBlock";
+import { WatchBlock } from "@/components/movie/WatchBlock";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ApiError, fetchMovie, type MovieDetail } from "@/lib/api";
 import { allExplanations, ratingSource } from "@/lib/feedCard";
@@ -355,6 +356,10 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
                   <ClampedText text={movie.overview} className="text-body-lg" />
                 </div>
               </section>
+            )}
+
+            {lang === "en" && (
+              <WatchBlock movieId={movieId} title={movie.display_title} />
             )}
 
             {cast.length > 0 && (

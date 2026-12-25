@@ -77,9 +77,13 @@ const POSTER_BASE = "https://image.tmdb.org/t/p/w500";
 const DESCRIPTION_FALLBACK_LENGTH = 155;
 
 /** `Interstellar (2014) — rating and similar movies`; the layout adds ` | CineMate`. */
-export function movieTitleTag(movie: PublicMovie, lang: Lang): string {
+export function movieTitleTag(movie: PublicMovie, lang: Lang, watch = false): string {
   const name = movie.year ? `${movie.title} (${movie.year})` : movie.title;
-  return lang === "ru" ? `${name} — рейтинг и похожие фильмы` : `${name} — rating and similar movies`;
+  if (lang === "ru") return `${name} — рейтинг и похожие фильмы`;
+  // With US services the page answers «where to watch …» too (English only).
+  return watch
+    ? `${name} — where to watch, rating and similar movies`
+    : `${name} — rating and similar movies`;
 }
 
 function similarCount(n: number, lang: Lang): string {
@@ -107,7 +111,13 @@ function percent(value: number, lang: Lang): string {
 
 /** `8,7 на IMDb · понравился 91 % зрителей CineMate · 20 похожих фильмов`: the numbers that exist.
  *  A movie without any of them gets the start of its overview. */
-export function movieDescription(movie: PublicMovie, lang: Lang): string {
+export function movieDescription(movie: PublicMovie, lang: Lang, watch = false): string {
+  const base = movieDescriptionBase(movie, lang);
+  if (!watch || lang !== "en") return base;
+  return base ? `Where to watch · ${base}` : "Where to watch";
+}
+
+function movieDescriptionBase(movie: PublicMovie, lang: Lang): string {
   const outside =
     movie.ratings.find((r) => r.source === "imdb") ?? movie.ratings.find((r) => r.source === "tmdb");
   const parts: string[] = [];
@@ -134,12 +144,12 @@ export function movieDescription(movie: PublicMovie, lang: Lang): string {
     : overview;
 }
 
-/** Head of a movie page: title, description, canonical and `hreflang`, `noindex` outside the
+/** Head of a movie page (`watch`: the English page has US services): title, description, canonical and `hreflang`, `noindex` outside the
  *  public set. The social image comes from the route's `opengraph-image`. */
-export function movieMetadata(movie: PublicMovie, lang: Lang): Metadata {
+export function movieMetadata(movie: PublicMovie, lang: Lang, watch = false): Metadata {
   const path = moviePath(movie.id, slugNames(movie));
-  const title = movieTitleTag(movie, lang);
-  const description = movieDescription(movie, lang);
+  const title = movieTitleTag(movie, lang, watch);
+  const description = movieDescription(movie, lang, watch);
   return {
     title,
     description,

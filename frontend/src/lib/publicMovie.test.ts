@@ -59,6 +59,29 @@ const RU_GUMP: PublicMovie = {
   original_title: "Forrest Gump",
 };
 
+describe("title and description with where to watch", () => {
+  it("English with US services: «where to watch» in the title and the description", () => {
+    expect(movieTitleTag(MOVIE, "en", true)).toBe(
+      "Interstellar (2014) — where to watch, rating and similar movies",
+    );
+    expect(movieDescription(MOVIE, "en", true)).toBe(
+      `Where to watch · ${movieDescription(MOVIE, "en")}`,
+    );
+    expect(movieMetadata(MOVIE, "en", true).title).toContain("where to watch");
+  });
+
+  it("without services they stay as before", () => {
+    expect(movieTitleTag(MOVIE, "en", false)).toBe(movieTitleTag(MOVIE, "en"));
+    expect(movieDescription(MOVIE, "en", false)).toBe(movieDescription(MOVIE, "en"));
+    expect(movieMetadata(MOVIE, "en").title).not.toContain("where to watch");
+  });
+
+  it("the Russian page is not changed even when services are passed", () => {
+    expect(movieTitleTag(RU, "ru", true)).toBe("Интерстеллар (2014) — рейтинг и похожие фильмы");
+    expect(movieDescription(RU, "ru", true)).toBe(movieDescription(RU, "ru"));
+  });
+});
+
 describe("title and description", () => {
   it("title has the year and the promise", () => {
     expect(movieTitleTag(MOVIE, "en")).toBe("Interstellar (2014) — rating and similar movies");

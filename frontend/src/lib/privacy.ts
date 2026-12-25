@@ -25,6 +25,10 @@ export const PRIVACY: Record<Lang, PrivacyContent> = {
         text: "Статистика хранится в базе данных на нашем сервере. Мы не передаём её сторонним сервисам аналитики и рекламы, а скрипт загружается с нашего же домена.",
       },
       {
+        heading: "Страна для «Где посмотреть»",
+        text: "Блок «Where to watch» на английских страницах фильмов показывает сервисы для вашей страны. Страну мы определяем по часовому поясу браузера, IP-адрес для этого не используется. Выбранную вами страну сайт запоминает только в вашем браузере (localStorage). На сервер уходит один двухбуквенный код страны, больше ничего. Данные о сервисах — JustWatch, через TMDB.",
+      },
+      {
         heading: "Как отказаться",
         text: "Включите в браузере запрет отслеживания (Do Not Track) или заблокируйте скрипт — сайт продолжит работать без изменений.",
       },
@@ -45,6 +49,10 @@ export const PRIVACY: Record<Lang, PrivacyContent> = {
       {
         heading: "Where the data is stored",
         text: "The statistics are kept in a database on our own server. We do not pass them to third-party analytics or advertising services, and the script is loaded from our own domain.",
+      },
+      {
+        heading: "Country for “Where to watch”",
+        text: "The “Where to watch” block on English movie pages shows services for your country. We take the country from your browser’s time zone; your IP address is not used for it. A country you choose is remembered only in your browser (localStorage). The server receives a two-letter country code and nothing else. The data about services is JustWatch’s, via TMDB.",
       },
       {
         heading: "How to opt out",

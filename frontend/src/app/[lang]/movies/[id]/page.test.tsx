@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { fetchPublicMovie } = vi.hoisted(() => ({ fetchPublicMovie: vi.fn() }));
+const { fetchPublicMovie, fetchWatchOnServer } = vi.hoisted(() => ({
+  fetchPublicMovie: vi.fn(),
+  fetchWatchOnServer: vi.fn(),
+}));
 vi.mock("../../../../lib/serverApi", () => ({
   fetchPublicMovie,
+  fetchWatchOnServer,
   fetchCatalogFacets: async () => null,
 }));
 vi.mock("../../../../components/MovieView", () => ({ MovieView: () => null }));
@@ -10,9 +14,23 @@ vi.mock("../../../../components/movie/PublicMovieView", () => ({ PublicMovieView
 
 import { decideMovieRedirect } from "../../../../lib/movieRedirect";
 
-import MoviePage from "./page";
+import MoviePage, { generateMetadata } from "./page";
 
-afterEach(() => fetchPublicMovie.mockReset());
+afterEach(() => {
+  fetchPublicMovie.mockReset();
+  fetchWatchOnServer.mockReset();
+});
+
+const US_WITH_SERVICES = {
+  country: "US",
+  link: "https://www.themoviedb.org/movie/5/watch?locale=US",
+  checked_at: "2026-12-01T00:00:00Z",
+  subscription: [{ id: 8, name: "Netflix", logo_path: null }],
+  free: [],
+  ads: [],
+  rent: [],
+  buy: [],
+};
 
 const params = (id: string, lang = "en") => Promise.resolve({ lang, id });
 const movie = {
@@ -76,5 +94,29 @@ describe("movie page", () => {
       MoviePage({ params: params("315-forrest-gump", "ru") }),
     ).resolves.toBeTruthy();
     vi.unstubAllGlobals();
+  });
+
+  it("the English head says «where to watch» only when the US has services", async () => {
+    fetchPublicMovie.mockResolvedValue({ status: "ok", movie });
+    fetchWatchOnServer.mockResolvedValue(US_WITH_SERVICES);
+    const withServices = await generateMetadata({ params: params("5-interstellar") });
+    expect(withServices.title).toBe("Interstellar (2014) — where to watch, rating and similar movies");
+    expect(String(withServices.description)).toContain("Where to watch");
+
+    fetchWatchOnServer.mockResolvedValue({ ...US_WITH_SERVICES, subscription: [] });
+    const without = await generateMetadata({ params: params("5-interstellar") });
+    expect(without.title).toBe("Interstellar (2014) — rating and similar movies");
+
+    fetchWatchOnServer.mockResolvedValue(null); // no data or a failure
+    const failed = await generateMetadata({ params: params("5-interstellar") });
+    expect(failed.title).toBe("Interstellar (2014) — rating and similar movies");
+  });
+
+  it("the Russian head is unchanged and asks no where-to-watch data", async () => {
+    fetchPublicMovie.mockResolvedValue({ status: "ok", movie: { ...movie, lang: "ru" } });
+    fetchWatchOnServer.mockResolvedValue(US_WITH_SERVICES);
+    const ru = await generateMetadata({ params: params("5-interstellar", "ru") });
+    expect(ru.title).toBe("Interstellar (2014) — рейтинг и похожие фильмы");
+    expect(fetchWatchOnServer).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@ import {
 import type { Lang } from "./locale";
 import type { PublicMovie } from "./publicMovie";
 import type { PublicPerson } from "./publicPerson";
+import type { WatchData } from "./watch";
 import type { PublicSimilarPage } from "./similarPage";
 import type { Showcase } from "./showcase";
 
@@ -41,6 +42,20 @@ export async function fetchPublicMovie(id: number, lang: Lang): Promise<PublicMo
     return { status: "ok", movie: (await response.json()) as PublicMovie };
   } catch {
     return { status: "error" };
+  }
+}
+
+/** Where to watch in the US for the English page (the same HTML for every visitor; other countries
+ *  are loaded by the browser). `null` on any failure: the page then has no block. */
+export async function fetchWatchOnServer(id: number): Promise<WatchData | null> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/movies/${id}/watch?country=US`, {
+      headers: publicHeaders("en"),
+      next: { revalidate: MOVIE_REVALIDATE_SECONDS },
+    });
+    return response.ok ? ((await response.json()) as WatchData) : null;
+  } catch {
+    return null;
   }
 }
 
