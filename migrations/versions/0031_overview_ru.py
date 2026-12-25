@@ -1,8 +1,10 @@
 """English and Russian overview and tagline (``overview_ru``, ``tagline_ru``).
 
 ``overview`` and ``tagline`` become English only. Russian overviews written to ``overview``
-before are moved to ``overview_ru`` in batches by id (the table has hundreds of thousands of
-rows, each batch is committed apart so the site is not locked). A text is Russian when most of
+before are moved to ``overview_ru`` in batches by id (one ``executemany`` per batch; the
+migration runs in a single transaction, so only the moved rows are locked, and only until its
+end). Downgrade restores the Russian text only where ``overview`` is empty.
+A text is Russian when most of
 its letters are Cyrillic. ``overview_checked_at`` marks the movies TMDB was asked for the
 overview, so a movie that has no English one there is not requested every day. The first fill
 of English overviews: ``enrich-movies --extended``.
@@ -56,14 +58,15 @@ def move_russian_overviews(connection: sa.engine.Connection, batch: int = BATCH)
         if not rows:
             return moved
         last = rows[-1].id
-        for row in rows:
-            if is_russian(row.overview):
-                connection.execute(
-                    movies.update()
-                    .where(movies.c.id == row.id)
-                    .values(overview_ru=row.overview, overview=None)
-                )
-                moved += 1
+        found = [{"i": r.id, "t": r.overview} for r in rows if is_russian(r.overview)]
+        if found:
+            connection.execute(
+                movies.update()
+                .where(movies.c.id == sa.bindparam("i"))
+                .values(overview_ru=sa.bindparam("t"), overview=None),
+                found,
+            )
+            moved += len(found)
 
 
 def upgrade() -> None:

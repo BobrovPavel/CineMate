@@ -587,7 +587,7 @@ def _genre_names(session: Session, movie_ids: list[int]) -> dict[int, Genres]:
     return {movie_id: (names, ru[movie_id]) for movie_id, names in en.items()}
 
 
-def _card(movie: Movie, genres: Genres, language: str = "en") -> MovieCard:
+def _card(movie: Movie, genres: Genres, language: str) -> MovieCard:
     overview, overview_lang = pick_text(movie.overview, movie.overview_ru, language)
     return MovieCard(
         id=movie.id,
