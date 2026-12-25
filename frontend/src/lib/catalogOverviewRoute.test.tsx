@@ -21,14 +21,28 @@ vi.mock("@/components/catalog/CatalogView", () => ({ CatalogView: () => null }))
 import { CatalogOverviewView as Overview } from "@/components/catalog/CatalogOverviewView";
 import { CatalogView as List } from "@/components/catalog/CatalogView";
 import { CatalogRoute, catalogGenerateMetadata } from "@/lib/catalogRoute";
+import { buildBaseMetadata } from "@/lib/siteMetadata";
 
-const base = { min_indexable: 20, genre_year: [], genre_country: [] };
+const base = {
+  min_indexable: 20,
+  genre_year: [],
+  genre_country: [
+    [9648, "HK", 25],
+    [9648, "MO", 22],
+    [9648, "PS", 21],
+  ] as [number, string, number][],
+};
 const facets = (type: "movie" | "tv"): CatalogFacets => ({
   ...base,
   type,
   genres: [{ id: 9648, name_en: "Mystery", name_ru: "детектив", count: 90 }],
   years: [[2023, 90]],
-  countries: [["US", 90]],
+  countries: [
+    ["US", 90],
+    ["HK", 40],
+    ["MO", 30],
+    ["PS", 25],
+  ],
 });
 const data = { total: 50, page: 1, pages: 3, page_size: 24, items: [], highlights: [] };
 const overview = { lang: "en", type: "movie", shelves: [], genres: [] };
@@ -105,7 +119,7 @@ describe("head of the collections page", () => {
   it("has title, description, canonical and both languages, for both sections", async () => {
     setup();
     const films = await catalogGenerateMetadata("movie")(props("ru", []));
-    expect(films.title).toBe("Подборки фильмов: новинки, жанры, годы и страны — CineMate");
+    expect(films.title).toBe("Подборки фильмов: новинки, жанры, годы и страны");
     expect(films.description).toContain("подборки фильмов");
     expect(films.alternates).toEqual({
       canonical: "/ru/movies",
@@ -114,7 +128,7 @@ describe("head of the collections page", () => {
     expect(films.robots).toBeUndefined();
     const series = await catalogGenerateMetadata("tv")(props("en", []));
     expect(series.title).toBe(
-      "TV series collections: new releases, genres, years and countries — CineMate",
+      "TV series collections: new releases, genres, years and countries",
     );
     expect(series.alternates).toEqual({
       canonical: "/series",
@@ -123,10 +137,53 @@ describe("head of the collections page", () => {
     expect(series.openGraph?.url).toBe("/series");
   });
 
+  it.each([
+    ["movie", "en"],
+    ["movie", "ru"],
+    ["tv", "en"],
+    ["tv", "ru"],
+  ] as const)("the site name is in the %s title (%s) once, from the shared template", async (type, lang) => {
+    setup();
+    const { title } = await catalogGenerateMetadata(type)(props(lang, []));
+    const full = String(title);
+    expect(full).not.toContain("CineMate");
+    const shown = buildBaseMetadata(lang).title as { template: string };
+    expect(shown.template.replace("%s", full).split("CineMate")).toHaveLength(2);
+  });
+
   it("a list keeps its own head", async () => {
     setup();
     const list = await catalogGenerateMetadata("movie")(props("en", [], { sort: "new" }));
     expect(list.robots).toEqual({ index: false, follow: true });
     expect(list.title).not.toContain("collections");
+  });
+});
+
+describe("countries whose names differ between Node and the browser", () => {
+  it.each([
+    ["hong-kong", "hong-kong-sar-china"],
+    ["macao", "macao-sar-china"],
+    ["palestine", "palestinian-territories"],
+  ])("/movies/country/%s opens, %s redirects to it", async (slug, old) => {
+    setup();
+    expect((await run("movie", "en", ["country", slug])).type).toBe(List);
+    const redirect = await run("movie", "en", ["country", old]).catch((e: { digest?: string }) => e);
+    expect(String((redirect as { digest?: string }).digest)).toContain(`/movies/country/${slug}`);
+    expect(String((redirect as { digest?: string }).digest)).toContain("308");
+  });
+
+  it.each([
+    ["hong-kong", "hong-kong-sar-china"],
+    ["macao", "macao-sar-china"],
+    ["palestine", "palestinian-territories"],
+  ])("genre + country: %s opens, %s redirects", async (slug, old) => {
+    setup();
+    expect((await run("movie", "ru", ["genre", "mystery", "country", slug])).type).toBe(List);
+    const redirect = await run("movie", "ru", ["genre", "mystery", "country", old]).catch(
+      (e: { digest?: string }) => e,
+    );
+    expect(String((redirect as { digest?: string }).digest)).toContain(
+      `/ru/movies/genre/mystery/country/${slug}`,
+    );
   });
 });

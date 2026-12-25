@@ -1,6 +1,7 @@
 import type { MessageKey } from "./i18n";
 import { localePath } from "./langPath";
 import type { Lang } from "./locale";
+import { countryCodeOfSlug, countrySlugOf } from "./countries";
 import { countryNames } from "./movie";
 import { moviePath, slugify } from "./movieSlug";
 
@@ -88,17 +89,9 @@ export function genreSlug(genre: { name_en: string }): string {
   return slugify(genre.name_en);
 }
 
-function englishCountry(code: string): string {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
-/** `KR` → `south-korea`; the code itself when no English name is known. */
+/** `KR` → `south-korea`; the lower-case code when the country is not in the table. */
 export function countrySlug(code: string): string {
-  return slugify(englishCountry(code)) || code.toLowerCase();
+  return countrySlugOf(code);
 }
 
 function genreBySlug(facets: CatalogFacets, slug: string) {
@@ -106,7 +99,8 @@ function genreBySlug(facets: CatalogFacets, slug: string) {
 }
 
 function countryBySlug(facets: CatalogFacets, slug: string): string | undefined {
-  return facets.countries.find(([code]) => countrySlug(code) === slug)?.[0];
+  const code = countryCodeOfSlug(slug);
+  return facets.countries.find(([c]) => (code ? c === code : countrySlug(c) === slug))?.[0];
 }
 
 // ---------- addresses ----------
