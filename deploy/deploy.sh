@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploy one released version: deploy/deploy.sh <tag> [force]   (tag: sha-<12 hex> or main; main becomes sha-<12> of origin/main at once).
+# Deploy one released version: deploy/deploy.sh <tag> [force]   (tag: sha-<12 hex> or main).
+# `main` becomes sha-<12> of origin/main at once; a missing image stops the deploy before any change.
 # Used by the GitHub workflow over SSH (forced command in authorized_keys, the same words arrive
 # in SSH_ORIGINAL_COMMAND) and by the owner by hand. Deploys only go forward: a commit that is
 # already live or older than the live one is skipped (exit 0, nothing touched) unless the second
@@ -104,7 +105,7 @@ mark_deployed() { # mark_deployed <sha-tag>
 require_images() { # require_images <sha-tag>
     local image
     for image in "${IMAGES[@]}"; do
-        docker manifest inspect "$REGISTRY/$image:$1" > /dev/null 2>&1 ||
+        timeout 30 docker manifest inspect "$REGISTRY/$image:$1" > /dev/null 2>&1 ||
             die "образ $1 ещё не собран ($image), дождитесь CI или укажите другой тег"
     done
 }
@@ -213,9 +214,10 @@ main() {
     fi
 
     if wait_healthy; then
-        mark_deployed "$tag" || return 1
+        # State first: it must say what is really running, even if the tag below fails.
         echo "$tag $new_commit" > "$STATE_DIR/current"
         echo "$tag $new_commit" >> "$STATE_DIR/history"
+        mark_deployed "$tag" || return 1
         prune_images
         log "OK: $tag ($new_commit) is live"
         return 0

@@ -1076,9 +1076,17 @@ def test_missing_image_stops_before_any_change(deploy_env, tag):
 
 def test_failed_docker_tag_fails_with_a_hint(deploy_env):
     env = deploy_env(new_migration=False)
-    before_state = (env.state / "current").read_text()
     result = env.run(env.new_tag, FAKE_TAG_FAIL="1")
     assert result.returncode != 0
     assert "could not tag" in result.stderr
     assert "docker tag" in result.stderr and ":deployed" in result.stderr
-    assert (env.state / "current").read_text() == before_state
+    assert (env.state / "current").read_text().split()[0] == env.new_tag  # what is really live
+
+
+def test_failed_docker_tag_during_rollback_still_checks_health_and_fails(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag, FAKE_BAD_TAG=env.new_tag, FAKE_TAG_FAIL="1")
+    assert result.returncode != 0
+    assert "rollback could not move the deployed tag" in result.stderr
+    assert "site is healthy" in result.stderr
+    assert env.head() == env.old
