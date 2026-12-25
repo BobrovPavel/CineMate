@@ -283,7 +283,7 @@ def _read_rows(path: Path) -> list[tuple[int, dict[str, str]]]:
         return [(reader.line_num, row) for row in reader]
 
 
-def _unlink_kp(session: Session, kp_id: str, movie_id: int) -> None:
+def unlink_kp(session: Session, kp_id: str, movie_id: int) -> None:
     """Drop a ``kinopoisk`` link and, if it was the movie's last one, its Kinopoisk rating."""
     session.execute(
         delete(MovieExternalId).where(
@@ -327,7 +327,7 @@ def _bind(
         )
     ).all():
         if link.movie_id != movie.id:
-            _unlink_kp(session, kp, link.movie_id)
+            unlink_kp(session, kp, link.movie_id)
     others = session.scalars(
         select(MovieExternalId.external_id).where(
             MovieExternalId.source == "kinopoisk",
@@ -340,7 +340,7 @@ def _bind(
         peer = session.get(KinopoiskReview, other_id) or _catalog_peer_row(
             session, other_id, movie, now
         )
-        _unlink_kp(session, other, movie.id)
+        unlink_kp(session, other, movie.id)
         if other_id not in own_decisions:
             peer.decision, peer.decided_at = SKIP, now
     if session.get(MovieExternalId, ("kinopoisk", kp)) is None:
@@ -358,7 +358,7 @@ def _skip(session: Session, row: KinopoiskReview) -> None:
             MovieExternalId.source == "kinopoisk", MovieExternalId.external_id == kp
         )
     ).all():
-        _unlink_kp(session, kp, link.movie_id)
+        unlink_kp(session, kp, link.movie_id)
 
 
 def apply_decisions(session: Session, path: Path, now: datetime | None = None) -> ApplyStats:

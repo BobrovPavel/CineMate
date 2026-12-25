@@ -38,8 +38,8 @@ def session():
         yield s
 
 
-def add_movie(session, title="Название", year=2000, tmdb=("movie", None), kp=None):
-    movie = Movie(title=title, year=year, tmdb_type=tmdb[0], tmdb_id=tmdb[1])
+def add_movie(session, title="Название", year=2000, tmdb=("movie", None), kp=None, runtime=None):
+    movie = Movie(title=title, year=year, tmdb_type=tmdb[0], tmdb_id=tmdb[1], runtime=runtime)
     session.add(movie)
     session.flush()
     for k in [kp] if isinstance(kp, int) else (kp or []):
@@ -166,7 +166,7 @@ def read_csv(path):
 
 
 def test_export_order_columns_and_filters(session, tmp_path):
-    add_movie(session, title="Рядом", year=2001)
+    add_movie(session, title="Рядом", year=2001, runtime=13)
     add_movie(session, title="Двойник", year=1999, tmdb=("movie", 1))
     add_movie(session, title="Двойник", year=1999, tmdb=("movie", 2))
     sync(
@@ -201,9 +201,9 @@ def test_export_order_columns_and_filters(session, tmp_path):
 
 
 def test_export_hints_same_title_with_year_off_by_one(session, tmp_path):
-    near = add_movie(session, title="Рядом", year=2001)
+    near = add_movie(session, title="Рядом", year=2001, runtime=13)
     add_movie(session, title="Рядом", year=2005)
-    add_movie(session, title="Рядом", year=2001, tmdb=("tv", 4))
+    add_movie(session, title="Рядом", year=2001, tmdb=("tv", 4), runtime=13)
     sync(session, [item(2, title="Рядом", year=2000)])
     assert session.get(MovieExternalId, ("kinopoisk", "2")) is None  # nothing is linked
     export_review(session, tmp_path / "r.csv")
@@ -229,7 +229,7 @@ def write_decisions(tmp_path, session, decisions):
 
 
 def test_apply_movie_decision_links_and_rates_at_once(session, tmp_path):
-    movie = add_movie(session, title="Рядом", year=2001)
+    movie = add_movie(session, title="Рядом", year=2001, runtime=13)
     sync(session, [item(2, 6.5, 321, title="Рядом", year=2000)])
     stats = apply_decisions(session, write_decisions(tmp_path, session, {2: f"movie:{movie.id}"}))
     assert (stats.applied, stats.skipped, stats.errors) == (1, 0, [])
@@ -297,7 +297,7 @@ def test_apply_skip_is_final_and_blank_stays_open(session, tmp_path):
 
 
 def test_apply_twice_changes_nothing(session, tmp_path):
-    movie = add_movie(session, title="Рядом", year=2001)
+    movie = add_movie(session, title="Рядом", year=2001, runtime=13)
     sync(session, [item(2, 6.5, 321, title="Рядом", year=2000), item(3, title="Нет", year=1800)])
     path = write_decisions(tmp_path, session, {2: f"movie:{movie.id}", 3: "skip"})
     apply_decisions(session, path)
@@ -349,7 +349,7 @@ def test_duplicate_other_id_with_own_decision_is_not_overridden(session, tmp_pat
 
 
 def test_two_ids_for_one_movie_in_a_file_is_an_error_for_the_second(session, tmp_path):
-    movie = add_movie(session, title="Рядом", year=2001)
+    movie = add_movie(session, title="Рядом", year=2001, runtime=13)
     sync(session, [item(2, title="Нет", year=1800), item(3, title="Нет2", year=1800)])
     stats = apply_decisions(
         session,
@@ -374,7 +374,7 @@ def url(tmp_path):
     engine = make_engine(db)
     create_all(engine)
     with Session(engine) as s:
-        movie = add_movie(s, title="Рядом", year=2001)
+        movie = add_movie(s, title="Рядом", year=2001, runtime=13)
         s.add(
             KinopoiskReview(
                 kp_id=2,
@@ -445,6 +445,29 @@ def test_cli_sync_summary_has_a_separate_duplicates_line(url, tmp_path, monkeypa
     assert "\nduplicates (movie already has another kp_id, rating not overwritten): 1" in (
         capsys.readouterr().out
     )
+
+
+def test_cli_sync_summary_shows_matches_per_step(url, tmp_path, monkeypatch, capsys):
+    class Client:
+        def __init__(self, delay=4.0, **kwargs):
+            pass
+
+        def check_robots(self):
+            pass
+
+        def fetch_page(self, page):
+            return [item(2, title="Рядом", year=2000)] if page == 1 else []
+
+    monkeypatch.setattr(cli, "KinopoiskClient", Client)
+    monkeypatch.setattr(cli, "WIKIDATA_PATH", tmp_path / "none.csv")
+    monkeypatch.setenv("KINOPOISK_SYNC", "on")
+    args = ["sync-kinopoisk-ratings", "--database-url", url, "--max-pages", "1", "--dry-run"]
+    assert cli.main(args) == 0
+    out = capsys.readouterr().out
+    assert (
+        "matched per step: by stored kp_id: 0, by Wikidata: 0, by original title and year: 0" in out
+    )
+    assert "by original title, year ±1: 0, by Russian title and title_ru: 0" in out
 
 
 def test_duplicate_peer_listed_earlier_is_refreshed_not_inserted_again(session):
