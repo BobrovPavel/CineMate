@@ -8,7 +8,9 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-vi.mock("@/components/movie/GuestActions", () => ({ GuestActions: () => null }));
+vi.mock("@/components/movie/GuestActions", () => ({
+  GuestActions: () => null,
+}));
 
 import type { PublicMovie } from "@/lib/publicMovie";
 
@@ -49,7 +51,9 @@ const movie = {
 
 describe("public movie page people", () => {
   it("links cast and director in the HTML, to the final address, with a photo from our domain", () => {
-    const html = renderToStaticMarkup(<PublicMovieView movie={movie} lang="ru" />);
+    const html = renderToStaticMarkup(
+      <PublicMovieView movie={movie} lang="ru" />,
+    );
     expect(html).toContain('href="/ru/people/525-christopher-nolan"');
     expect(html).toContain('href="/ru/people/10297-matthew-mcconaughey"');
     expect(html).toContain('src="/tmdb/t/p/w185/mm.jpg"');
@@ -60,11 +64,14 @@ describe("public movie page people", () => {
   it("rendering the page asks the server for no person page and does not prefetch the links", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    const html = renderToStaticMarkup(<PublicMovieView movie={movie} lang="en" />);
+    const html = renderToStaticMarkup(
+      <PublicMovieView movie={movie} lang="en" />,
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
     const peopleLinks = html.match(/<a href="\/people\/[^"]*"[^>]*>/g) ?? [];
     expect(peopleLinks).toHaveLength(3);
-    for (const link of peopleLinks) expect(link).toContain('data-prefetch="false"');
+    for (const link of peopleLinks)
+      expect(link).toContain('data-prefetch="false"');
   });
 });
 
@@ -82,30 +89,43 @@ describe("public movie page franchise and age rating", () => {
 
   it("writes the age rating next to year and runtime", () => {
     const html = renderToStaticMarkup(
-      <PublicMovieView movie={{ ...movie, runtime: 100, certification: "12+" }} lang="ru" />,
+      <PublicMovieView
+        movie={{ ...movie, runtime: 100, certification: "12+" }}
+        lang="ru"
+      />,
     );
     expect(html).toContain("2014 · 1 ч 40 мин · 12+");
   });
 
   it("lists the films of the series in the HTML, the current one marked and not linked", () => {
-    const franchise = { id: 1, name: "Saga", movies: [film(1, 2001), film(5, 2005, true), film(7, 2009)] };
-    const html = renderToStaticMarkup(<PublicMovieView movie={{ ...movie, franchise }} lang="en" />);
+    const franchise = {
+      id: 1,
+      name: "Saga",
+      movies: [film(1, 2001), film(5, 2005, true), film(7, 2009)],
+    };
+    const html = renderToStaticMarkup(
+      <PublicMovieView movie={{ ...movie, franchise }} lang="en" />,
+    );
     expect(html).toContain("All movies in the series");
     expect(html).toContain('href="/movies/1-part-1"');
     expect(html).toContain('href="/movies/7-part-7"');
     expect(html).not.toContain('href="/movies/5-part-5"');
     expect(html).toContain('aria-current="page"');
-    expect(html.indexOf("Part 1 (2001)")).toBeLessThan(html.indexOf("Part 7 (2009)"));
+    expect(html.indexOf("Part 1 (2001)")).toBeLessThan(
+      html.indexOf("Part 7 (2009)"),
+    );
   });
 
   it("shows no block for a series of one film or none", () => {
     const one = { id: 1, name: "Saga", movies: [film(5, 2005, true)] };
-    expect(renderToStaticMarkup(<PublicMovieView movie={{ ...movie, franchise: one }} lang="en" />)).not.toContain(
-      "All movies in the series",
-    );
-    expect(renderToStaticMarkup(<PublicMovieView movie={movie} lang="en" />)).not.toContain(
-      "All movies in the series",
-    );
+    expect(
+      renderToStaticMarkup(
+        <PublicMovieView movie={{ ...movie, franchise: one }} lang="en" />,
+      ),
+    ).not.toContain("All movies in the series");
+    expect(
+      renderToStaticMarkup(<PublicMovieView movie={movie} lang="en" />),
+    ).not.toContain("All movies in the series");
   });
 
   it("marks an English text on the Russian page with lang=en and shows no block when empty", () => {
@@ -116,12 +136,67 @@ describe("public movie page franchise and age rating", () => {
       tagline: "Tag",
       tagline_lang: "en",
     } as PublicMovie;
-    const ru = renderToStaticMarkup(<PublicMovieView movie={english} lang="ru" />);
+    const ru = renderToStaticMarkup(
+      <PublicMovieView movie={english} lang="ru" />,
+    );
     expect(ru).toContain('lang="en"');
     expect(ru).toContain("English text");
-    const same = renderToStaticMarkup(<PublicMovieView movie={english} lang="en" />);
+    const same = renderToStaticMarkup(
+      <PublicMovieView movie={english} lang="en" />,
+    );
     expect(same).not.toContain('lang="en"');
-    const none = renderToStaticMarkup(<PublicMovieView movie={movie} lang="en" />);
+    const none = renderToStaticMarkup(
+      <PublicMovieView movie={movie} lang="en" />,
+    );
     expect(none).not.toContain("Overview");
+  });
+});
+
+describe("public movie page block order and long lists", () => {
+  const similar = Array.from({ length: 20 }, (_, i) => ({
+    movie_id: 100 + i,
+    title: `Similar ${i}`,
+    title_ru: null,
+    poster_path: null,
+    year: 2000,
+    percent: 50,
+  }));
+  const long = "A long overview. ".repeat(40);
+
+  it("puts the description before the similar movies, cast and keywords", () => {
+    const html = renderToStaticMarkup(
+      <PublicMovieView
+        movie={
+          { ...movie, overview: long, overview_lang: "en", similar } as never
+        }
+        lang="en"
+      />,
+    );
+    const at = (s: string) => html.indexOf(s);
+    expect(at("Overview")).toBeGreaterThan(-1);
+    expect(at("Overview")).toBeLessThan(at("Similar 0"));
+    expect(at("Similar 0")).toBeLessThan(at("Matthew McConaughey"));
+    expect(html).toContain(long.trim());
+  });
+
+  it("keeps links to all similar movies in the HTML, hiding only those after the eighth", () => {
+    const html = renderToStaticMarkup(
+      <PublicMovieView movie={{ ...movie, similar } as never} lang="en" />,
+    );
+    for (const s of similar)
+      expect(html).toContain(`Similar ${similar.indexOf(s)}`);
+    expect(html.match(/<li class="hidden">/g)).toHaveLength(12);
+    expect(html).toContain("Show all 20");
+  });
+
+  it("shows no «Show all» button and no overview block when there is nothing to show", () => {
+    const html = renderToStaticMarkup(
+      <PublicMovieView
+        movie={{ ...movie, similar: similar.slice(0, 5) } as never}
+        lang="en"
+      />,
+    );
+    expect(html).not.toContain("Show all");
+    expect(html).not.toContain("Overview");
   });
 });
