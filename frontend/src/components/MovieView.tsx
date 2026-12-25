@@ -239,7 +239,7 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
 
   return (
     <main className="relative isolate overflow-clip pb-56 md:pb-12">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-136 overflow-hidden">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-136 overflow-hidden glow-fade">
         {movie.poster_path && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -249,7 +249,6 @@ function MovieScreen({ movieId, guest }: { movieId: number; guest?: ReactNode })
             style={{ opacity: "var(--glow-opacity)" }}
           />
         )}
-        <div className="absolute inset-0 bg-linear-to-b from-transparent to-canvas to-85%" />
         <div className="film-grain absolute inset-0" />
       </div>
 

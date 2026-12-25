@@ -390,6 +390,24 @@ body {
 
 [data-newyear="on"][data-theme="light"] body {
   background: linear-gradient(180deg, #7fa7cf 0%, #b9d2ea 55%, #e3eef8 100%);
+  /* Lower glow: on dark posters the small text would drop to 3.6:1 against the light gradient. */
+  --glow-opacity: 0.08;
+}
+
+/* Poster glow at the top of a page: the block itself dissolves downwards, so it suits any page
+   background (plain canvas or the new-year gradient) instead of being painted over with --canvas. */
+.glow-fade {
+  mask-image: linear-gradient(to bottom, #000, transparent 85%);
+}
+
+/* Home hero, new-year look only: the island (posters, shade, dark background) dissolves over its
+   last 64px, the free `py-16` padding, so no text sits under the mask. The extra fade to --canvas
+   under the hero is off there, as the page background is the gradient. */
+[data-newyear="on"] .hero-island {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent);
+}
+[data-newyear="on"] .hero-canvas-fade {
+  display: none;
 }
 
 /* The footer text sits on a solid surface, not on the lowest (lightest) part of the gradient. */
