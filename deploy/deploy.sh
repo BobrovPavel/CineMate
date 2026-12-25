@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Deploy one released version: deploy/deploy.sh <tag> [force]   (tag: sha-<12 hex> or main).
+# `main` becomes sha-<12> of origin/main at once; a missing image stops the deploy before any change.
 # Used by the GitHub workflow over SSH (forced command in authorized_keys, the same words arrive
 # in SSH_ORIGINAL_COMMAND) and by the owner by hand. Deploys only go forward: a commit that is
 # already live or older than the live one is skipped (exit 0, nothing touched) unless the second
@@ -91,8 +92,21 @@ prune_images() {
 mark_deployed() { # mark_deployed <sha-tag>
     local image
     for image in "${IMAGES[@]}"; do
-        docker tag "$REGISTRY/$image:$1" "$REGISTRY/$image:deployed" ||
-            log "warning: could not tag $image:$1 as deployed"
+        docker tag "$REGISTRY/$image:$1" "$REGISTRY/$image:deployed" || {
+            echo "deploy FAILED: could not tag $image:$1 as deployed; manual \`\$DC up -d\` would start" \
+                "the old version. Run: docker tag $REGISTRY/$image:$1 $REGISTRY/$image:deployed" \
+                "(for every image: ${IMAGES[*]}), then check the site" >&2
+            return 1
+        }
+    done
+}
+
+# Every image of the commit must already be in the registry (CI builds them after the merge).
+require_images() { # require_images <sha-tag>
+    local image
+    for image in "${IMAGES[@]}"; do
+        timeout 30 docker manifest inspect "$REGISTRY/$image:$1" > /dev/null 2>&1 ||
+            die "образ $1 ещё не собран ($image), дождитесь CI или укажите другой тег"
     done
 }
 
@@ -140,6 +154,8 @@ main() {
             die "commit ${tag#sha-} is unknown"
     fi
     git merge-base --is-ancestor "$new_commit" origin/main || die "$tag is not in origin/main"
+    # `main` is a moving alias: from here on the script works only with the immutable tag.
+    tag="sha-${new_commit:0:12}"
 
     old_commit="$(git rev-parse HEAD)"
     prev_tag=""
@@ -155,6 +171,8 @@ main() {
         log "уже выложен sha-${live:0:12} (новее или тот же), пропускаю"
         return 0
     fi
+
+    require_images "$tag" # before any change: a missing image must not touch the server
 
     # Only the tracked files move; .env, data/ and backups/ are untouched (no git clean).
     git reset --hard --quiet "$new_commit"
@@ -196,11 +214,10 @@ main() {
     fi
 
     if wait_healthy; then
-        # `main` is a moving alias: remember the immutable tag so a rollback gets the same image.
-        local good_tag="sha-${new_commit:0:12}"
-        echo "$good_tag $new_commit" > "$STATE_DIR/current"
-        echo "$good_tag $new_commit" >> "$STATE_DIR/history"
-        mark_deployed "$good_tag"
+        # State first: it must say what is really running, even if the tag below fails.
+        echo "$tag $new_commit" > "$STATE_DIR/current"
+        echo "$tag $new_commit" >> "$STATE_DIR/history"
+        mark_deployed "$tag" || return 1
         prune_images
         log "OK: $tag ($new_commit) is live"
         return 0
@@ -223,7 +240,8 @@ main() {
     if changed deploy/crontab; then
         dc restart scheduler || true
     fi
-    mark_deployed "$prev_tag" # the containers now run the previous version, healthy or not
+    # the containers now run the previous version, healthy or not
+    mark_deployed "$prev_tag" || echo "deploy: rollback could not move the deployed tag" >&2
     if wait_healthy; then
         echo "deploy: rolled back to $prev_tag, site is healthy" >&2
     else

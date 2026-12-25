@@ -400,6 +400,8 @@ class DeployEnv:
             '  *" config -q"*) [ -n "${FAKE_CONFIG_FAIL:-}" ] && '
             '{ echo "error while interpolating services.umami.environment.APP_SECRET: gone" >&2; '
             'echo "second line" >&2; exit 1; };;\n'
+            '  "manifest inspect "*) case "$*" in *"${FAKE_NO_IMAGE:-none}") exit 1;; esac;;\n'
+            '  "tag "*) [ -n "${FAKE_TAG_FAIL:-}" ] && exit 1;;\n'
             '  *" pull"*) [ -n "${FAKE_PULL_FAIL:-}" ] && exit 1;;\n'
             '  *"exec -T scheduler"*) [ -n "${FAKE_BACKUP_FAIL:-}" ] && exit 1;;\n'
             '  *" ps -q api"*) echo apiid;;\n'
@@ -1045,3 +1047,46 @@ def test_public_set_limits_reach_api_and_scheduler():
     for name in ("api", "scheduler"):
         assert "PUBLIC_MOVIES_LIMIT" in services[name]["environment"]
         assert "PUBLIC_SERIES_LIMIT" in services[name]["environment"]
+
+
+def test_main_deploy_pulls_and_runs_the_sha_tag_and_deployed_matches(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run("main")
+    assert result.returncode == 0, result.stderr
+    calls = env.calls()
+    assert not any(c.startswith("main ") for c in calls)
+    assert any(c.startswith(f"{env.new_tag} docker compose") and " pull" in c for c in calls)
+    assert any(c.startswith(f"{env.new_tag} docker compose") and " up -d" in c for c in calls)
+    assert _tag_calls(env)
+    _deployed_targets(env, env.new_tag)
+
+
+@pytest.mark.parametrize("tag", ["main", "sha"])
+def test_missing_image_stops_before_any_change(deploy_env, tag):
+    env = deploy_env(new_migration=True)
+    before = env.snapshot()
+    result = env.run(env.new_tag if tag == "sha" else "main", FAKE_NO_IMAGE=env.new_tag)
+    assert result.returncode != 0
+    assert f"образ {env.new_tag} ещё не собран" in result.stderr
+    assert "дождитесь CI" in result.stderr
+    assert env.snapshot() == before
+    assert all(c.split()[:3] == ["docker", "manifest", "inspect"] for c in env.calls())
+    assert _tag_calls(env) == []
+
+
+def test_failed_docker_tag_fails_with_a_hint(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag, FAKE_TAG_FAIL="1")
+    assert result.returncode != 0
+    assert "could not tag" in result.stderr
+    assert "docker tag" in result.stderr and ":deployed" in result.stderr
+    assert (env.state / "current").read_text().split()[0] == env.new_tag  # what is really live
+
+
+def test_failed_docker_tag_during_rollback_still_checks_health_and_fails(deploy_env):
+    env = deploy_env(new_migration=False)
+    result = env.run(env.new_tag, FAKE_BAD_TAG=env.new_tag, FAKE_TAG_FAIL="1")
+    assert result.returncode != 0
+    assert "rollback could not move the deployed tag" in result.stderr
+    assert "site is healthy" in result.stderr
+    assert env.head() == env.old
