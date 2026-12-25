@@ -31,7 +31,7 @@ export default async function Home({ params }: Props) {
         {/* Dark island: in the light theme its tokens stay dark (DESIGN.md section 3). */}
         <div
           data-theme="dark"
-          className="relative flex min-h-[calc(100svh-4rem)] items-center justify-center overflow-hidden bg-canvas py-16"
+          className="hero-island relative flex min-h-[calc(100svh-4rem)] items-center justify-center overflow-hidden bg-canvas py-16"
         >
           <PosterWall posters={wallPosters(showcase?.posters ?? [])} />
           <div
@@ -49,7 +49,7 @@ export default async function Home({ params }: Props) {
         {/* Outside the island, so --canvas here is the page background: fades the bottom into it. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 hidden bg-gradient-to-b from-transparent from-92% to-canvas light:block"
+          className="hero-canvas-fade pointer-events-none absolute inset-0 hidden bg-gradient-to-b from-transparent from-92% to-canvas light:block"
         />
       </section>
       <HowItWorks lang={lang} showcase={showcase} />

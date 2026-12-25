@@ -211,3 +211,29 @@ describe("sticky bars in the new-year look", () => {
     expect(movie).toContain("ny-bar");
   });
 });
+
+describe("затухание подсветки без резкой границы (issue #444)", () => {
+  const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
+  const read = (p: string) => readFileSync(join(__dirname, p), "utf8");
+
+  it("подсветка гаснет маской, а не закрашивается цветом фона", () => {
+    expect(css).toMatch(/\.glow-fade\s*\{[^}]*mask-image:\s*linear-gradient\(to bottom, #000, transparent 85%\)/);
+    for (const f of ["../components/MovieView.tsx", "../app/[lang]/onboarding/page.tsx"]) {
+      const src = read(f);
+      expect(src).toContain("glow-fade");
+      expect(src).not.toContain("to-canvas to-85%");
+    }
+  });
+
+  it("светлая новогодняя тема: --glow-opacity 0.08", () => {
+    expect(css).toMatch(/\[data-newyear="on"\]\[data-theme="light"\] body \{[^}]*--glow-opacity:\s*0\.08/);
+  });
+
+  it("главная: маска на последних 64px только в новогоднем режиме, доп. градиент выключен", () => {
+    expect(css).toMatch(/\[data-newyear="on"\] \.hero-island\s*\{[^}]*calc\(100% - 64px\)/);
+    expect(css).toMatch(/\[data-newyear="on"\] \.hero-canvas-fade\s*\{[^}]*display:\s*none/);
+    const home = read("../app/[lang]/page.tsx");
+    expect(home).toContain("hero-island");
+    expect(home).toContain("hero-canvas-fade");
+  });
+});

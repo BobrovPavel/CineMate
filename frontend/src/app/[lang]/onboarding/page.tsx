@@ -200,7 +200,7 @@ function Onboarding() {
     <div className="relative isolate flex min-h-dvh flex-col overflow-hidden">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10"
+        className="glow-fade pointer-events-none absolute inset-0 -z-10"
       >
         {glowCards.map((card) =>
           card.poster_path ? (
@@ -219,7 +219,6 @@ function Onboarding() {
             />
           ) : null,
         )}
-        <div className="absolute inset-0 bg-linear-to-b from-transparent to-canvas to-85%" />
         <div className="film-grain absolute inset-0" />
       </div>
 
