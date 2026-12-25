@@ -1,3 +1,4 @@
+import type { CatalogFacets } from "./catalog";
 import type { Franchise } from "./franchise";
 import { langFromPathname } from "./langPath";
 
@@ -349,6 +350,36 @@ export function searchMovies(
   signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   return apiFetch(`/api/search?q=${encodeURIComponent(query)}`, { signal });
+}
+
+/** A page of `GET /api/search/titles`: the whole base by text and/or filters. */
+export type TitlesPage = {
+  total: number;
+  page: number;
+  pages: number;
+  page_size: number;
+  /** The order applied; `relevance` for a text search. */
+  sort: string;
+  sorts: string[];
+  items: SearchResult[];
+};
+
+export function searchTitles(
+  params: URLSearchParams,
+  page: number,
+  signal?: AbortSignal,
+): Promise<TitlesPage> {
+  const query = new URLSearchParams(params);
+  if (page > 1) query.set("page", String(page));
+  return apiFetch(`/api/search/titles?${query}`, { signal });
+}
+
+/** Options of the search filters: the whole base, not the public set. */
+export function searchFacets(
+  type: "movie" | "tv" | undefined,
+  signal?: AbortSignal,
+): Promise<CatalogFacets> {
+  return apiFetch(`/api/search/facets${type ? `?type=${type}` : ""}`, { signal });
 }
 
 export function resolveMovie(

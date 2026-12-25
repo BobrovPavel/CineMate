@@ -1,6 +1,8 @@
 """Shelves and genre tiles of the collections page: ``catalog_overview`` and its endpoint."""
 
+import sys
 import time
+import timeit
 from datetime import date
 
 import pytest
@@ -195,15 +197,37 @@ def _synthetic(n: int, today: date) -> CatalogSnapshot:
     return CatalogSnapshot(entries, likes, 0.0)
 
 
-def test_picking_from_sixty_thousand_movies_is_fast():
-    snap = _synthetic(60_000, TODAY)
+def _picking_cost(n: int) -> float:
+    """The CPU time of one pick from ``n`` movies, the least of five. ``timeit`` keeps the garbage
+    collector off, and coverage tracing is off too: it makes the code several times slower and
+    hides its real cost. The clock counts this thread only: waiting for others is not our code."""
+    snap = _synthetic(n, TODAY)
     assert snap.wilson  # computed once per snapshot, not per request
-    times = []
-    for _ in range(3):  # the best of three: a slow neighbour on a CI machine is not our code
-        started = time.perf_counter()
-        picked = pick(snap, pool="world", type="movie", today=TODAY)
-        times.append(time.perf_counter() - started)
-    elapsed = min(times)
+    tracer = sys.gettrace()
+    sys.settrace(None)
+    try:
+        return min(
+            timeit.repeat(
+                lambda: pick(snap, pool="world", type="movie", today=TODAY),
+                timer=time.thread_time,
+                number=1,
+                repeat=5,
+            )
+        )
+    finally:
+        sys.settrace(tracer)
+
+
+def test_picking_time_grows_in_step_with_the_public_set():
+    """The page stays fast on the whole public set. No limit in seconds on purpose: it would
+    measure the CI machine. Two sizes on one machine are comparable: ten times more movies cost
+    about ten times more, while a step that compares movies with each other would cost a hundred
+    times more."""
+    small, large = _picking_cost(6_000), _picking_cost(60_000)
+    assert large < small * 30, f"10 times more movies took {large / small:.0f} times longer"
+
+
+def test_picking_from_the_whole_public_set():
+    picked = pick(_synthetic(60_000, TODAY), pool="world", type="movie", today=TODAY)
     assert all(len(ids) == 16 for ids in picked.shelves.values())
     assert len(picked.genre_counts) == 19
-    assert elapsed < 0.3, f"picking took {elapsed:.3f}s"
