@@ -115,6 +115,14 @@ describe("movieBreadcrumbs", () => {
     ]);
   });
 
+  it("a Russian title is the name of the last step, not a part of its address", () => {
+    const russian = { ...movie, title: "Паразиты" };
+    expect(movieBreadcrumbs(russian, facets, "ru").at(-1)).toEqual({
+      name: "Паразиты",
+      path: "/movies/7-parasite",
+    });
+  });
+
   it("a series page links into /series: the crumbs and the collections", () => {
     const tvFacets: CatalogFacets = { ...facets, type: "tv" };
     const show = { ...movie, type: "tv" as const };

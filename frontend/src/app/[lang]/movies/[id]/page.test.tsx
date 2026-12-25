@@ -8,6 +8,8 @@ vi.mock("../../../../lib/serverApi", () => ({
 vi.mock("../../../../components/MovieView", () => ({ MovieView: () => null }));
 vi.mock("../../../../components/movie/PublicMovieView", () => ({ PublicMovieView: () => null }));
 
+import { decideMovieRedirect } from "../../../../lib/movieRedirect";
+
 import MoviePage from "./page";
 
 afterEach(() => fetchPublicMovie.mockReset());
@@ -16,6 +18,7 @@ const params = (id: string, lang = "en") => Promise.resolve({ lang, id });
 const movie = {
   id: 5,
   title: "Interstellar",
+  title_en: "Interstellar",
   original_title: null,
   year: 2014,
   type: "movie",
@@ -55,6 +58,23 @@ describe("movie page", () => {
     vi.stubGlobal("React", { createElement: (type: unknown, props: unknown) => ({ type, props }) });
     fetchPublicMovie.mockResolvedValue({ status: "ok", movie });
     await expect(MoviePage({ params: params("5-interstellar") })).resolves.toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  // «Форрест Гамп» transliterates to `forrest-gamp`. «Интерстеллар» would hide the mistake: its
+  // transliteration is the English title.
+  it("the Russian page opens at the address the middleware sends to", async () => {
+    vi.stubGlobal("React", { createElement: (type: unknown, props: unknown) => ({ type, props }) });
+    const names = { title: "Forrest Gump", original_title: "Forrest Gump" };
+    const address = await decideMovieRedirect("/ru/movies/315", async () => names);
+    expect(address).toBe("/ru/movies/315-forrest-gump");
+    fetchPublicMovie.mockResolvedValue({
+      status: "ok",
+      movie: { ...movie, id: 315, lang: "ru", title: "Форрест Гамп", title_en: "Forrest Gump" },
+    });
+    await expect(
+      MoviePage({ params: params("315-forrest-gump", "ru") }),
+    ).resolves.toBeTruthy();
     vi.unstubAllGlobals();
   });
 });

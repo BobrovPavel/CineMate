@@ -10,7 +10,7 @@ import {
 } from "./catalog";
 import { translate } from "./i18n";
 import type { Lang } from "./locale";
-import { moviePath } from "./movieSlug";
+import { moviePath, slugNames } from "./movieSlug";
 import type { PublicMovie } from "./publicMovie";
 
 /** A link to a catalogue page: a language-free path and the text of the link. */
@@ -101,7 +101,7 @@ export function movieBreadcrumbs(
     home: "CineMate",
     movies: t(movie.type === "tv" ? "catalog.nav.series" : "catalog.nav"),
   };
-  const own = { name: movie.title, path: moviePath(movie.id, movie) };
+  const own = { name: movie.title, path: moviePath(movie.id, slugNames(movie)) };
   if (!facets) {
     return [
       { name: names.home, path: "/" },
