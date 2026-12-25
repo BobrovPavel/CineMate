@@ -1,6 +1,7 @@
 import type { Lang } from "./locale";
 import type { MessageKey, Translate } from "./i18n";
 import { plural } from "./i18n";
+import { countryName } from "./countries";
 import { displayGenres } from "./titles";
 
 export type PersonRef = { id: number; name: string };
@@ -61,19 +62,7 @@ export function formatSeasons(
 
 /** Country names in the interface language; an unknown code stays as it is. */
 export function countryNames(codes: string[], lang: Lang): string[] {
-  let names: Intl.DisplayNames | null = null;
-  try {
-    names = new Intl.DisplayNames([lang], { type: "region" });
-  } catch {
-    // Unsupported environment: show the codes.
-  }
-  return codes.map((code) => {
-    try {
-      return names?.of(code) ?? code;
-    } catch {
-      return code;
-    }
-  });
+  return codes.map((code) => countryName(code, lang));
 }
 
 const joinNames = (people: PersonRef[]) => people.map((p) => p.name).join(", ");

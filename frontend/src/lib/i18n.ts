@@ -480,8 +480,8 @@ const ru = {
   "catalog.browse.all": "Все подборки",
   "catalog.overview.heading": "Подборки фильмов",
   "catalog.overview.series.heading": "Подборки сериалов",
-  "catalog.overview.title": "Подборки фильмов: новинки, жанры, годы и страны — CineMate",
-  "catalog.overview.series.title": "Подборки сериалов: новинки, жанры, годы и страны — CineMate",
+  "catalog.overview.title": "Подборки фильмов: новинки, жанры, годы и страны",
+  "catalog.overview.series.title": "Подборки сериалов: новинки, жанры, годы и страны",
   "catalog.overview.description":
     "Готовые подборки фильмов: новинки, любимое зрителями CineMate, высокий рейтинг IMDb, а ещё жанры, годы и страны.",
   "catalog.overview.series.description":
@@ -990,9 +990,9 @@ const en: Record<MessageKey, string> = {
   "catalog.browse.all": "All collections",
   "catalog.overview.heading": "Movie collections",
   "catalog.overview.series.heading": "TV series collections",
-  "catalog.overview.title": "Movie collections: new releases, genres, years and countries — CineMate",
+  "catalog.overview.title": "Movie collections: new releases, genres, years and countries",
   "catalog.overview.series.title":
-    "TV series collections: new releases, genres, years and countries — CineMate",
+    "TV series collections: new releases, genres, years and countries",
   "catalog.overview.description":
     "Ready-made movie collections: new releases, what CineMate viewers love, top IMDb ratings, and genres, years and countries.",
   "catalog.overview.series.description":

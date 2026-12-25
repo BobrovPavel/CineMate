@@ -6,6 +6,7 @@ import { CatalogView } from "@/components/catalog/CatalogView";
 import { siteUrl } from "./brand";
 import {
   carryOver,
+  catalogPath,
   effectiveSelection,
   legacyType,
   otherType,
@@ -116,6 +117,11 @@ async function load(props: CatalogRouteProps, type: MovieType): Promise<Loaded> 
     return elsewhere
       ? redirectTo(lang, elsewhere, params, other!)
       : { lang, state: "missing" };
+  }
+  const canonical = catalogPath(path, facets).split("/").slice(2);
+  if (canonical.join("/") !== segments.join("/")) {
+    // An old address part (`hong-kong-sar-china`): the current one holds the page for good.
+    return redirectTo(lang, path, params, facets);
   }
   if (isOverviewRequest(segments, params)) {
     const [overview, showcase] = await Promise.all([

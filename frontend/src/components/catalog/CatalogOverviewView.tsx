@@ -69,7 +69,7 @@ function Shelf({
           {t("catalog.shelf.all")}
         </AppLink>
       </div>
-      <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6 xl:mx-0 xl:px-0">
+      <ul className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-6 md:scroll-px-6 md:px-6 xl:mx-0 xl:scroll-px-0 xl:px-0">
         {items.map((item) => (
           <li key={item.id} className="w-32 shrink-0 snap-start md:w-40">
             <AppLink
