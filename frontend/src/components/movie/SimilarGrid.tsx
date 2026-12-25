@@ -32,7 +32,7 @@ export function SimilarGrid({ items }: { items: { id: number; node: ReactNode }[
           aria-expanded={expanded}
           aria-controls={listId}
           onClick={() => setExpanded((v) => !v)}
-          className="press inline-flex min-h-11 w-fit items-center text-small font-semibold text-accent"
+          className="press inline-flex min-h-11 w-fit items-center text-small font-semibold text-link"
         >
           {expanded ? t("movie.less") : t("movie.showAll", { count: items.length })}
         </button>

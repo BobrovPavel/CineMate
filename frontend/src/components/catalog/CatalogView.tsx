@@ -128,7 +128,7 @@ export function CatalogView({
       <p className="mt-8">
         <AppLink
           href={localePath(lang, sectionRoot(request.type))}
-          className="text-body font-medium text-accent underline"
+          className="text-body font-medium text-link underline"
         >
           {t("catalog.browse.all")}
         </AppLink>

@@ -67,7 +67,7 @@ export function ClampedText({
           disabled={!active}
           onClick={() => setExpanded((v) => !v)}
           className={cx(
-            "press mt-1 inline-flex min-h-11 items-center text-small font-semibold text-accent",
+            "press mt-1 inline-flex min-h-11 items-center text-small font-semibold text-link",
             !active && "invisible",
           )}
         >

@@ -130,13 +130,13 @@ export function PersonView({
           className="mt-8 flex flex-wrap items-center gap-4 text-small"
         >
           {page > 1 && (
-            <AppLink href={pageHref(page - 1)} rel="prev" className="text-accent underline">
+            <AppLink href={pageHref(page - 1)} rel="prev" className="text-link underline">
               {t("catalog.prev")}
             </AppLink>
           )}
           <span className="text-ink-2">{t("catalog.pageOf", { page, pages })}</span>
           {page < pages && (
-            <AppLink href={pageHref(page + 1)} rel="next" className="text-accent underline">
+            <AppLink href={pageHref(page + 1)} rel="next" className="text-link underline">
               {t("catalog.next")}
             </AppLink>
           )}

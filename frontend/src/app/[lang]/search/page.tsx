@@ -381,7 +381,7 @@ function Search() {
               <button
                 type="button"
                 onClick={() => update(resetFilters(state))}
-                className="press inline-flex h-11 items-center px-1 text-small font-medium text-accent hover:underline"
+                className="press inline-flex h-11 items-center px-1 text-small font-medium text-link hover:underline"
               >
                 {t("search.resetAll")}
               </button>
@@ -419,7 +419,7 @@ function Search() {
                 </ul>
               </section>
             )}
-            <AppLink href={toHref("/movies")} className="text-small font-medium text-accent hover:underline">
+            <AppLink href={toHref("/movies")} className="text-small font-medium text-link hover:underline">
               {t("catalog.browse.all")}
             </AppLink>
           </>
