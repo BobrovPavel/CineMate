@@ -10,6 +10,7 @@ Definitions:
   for comparison with earlier numbers.
 * A session's **variant** is the A/B variant recorded on its first impression;
   sessions without one are grouped under ``"none"``.
+* A session is **filtered** if its first impression carries feed filters (``events.filters``).
 * A session's **strategy** is the strategy recorded on its impressions (the first one
   by id); sessions without a recorded strategy are grouped under ``"unknown"``.
 """
@@ -86,6 +87,32 @@ def good_session_rate_by_strategy(
         counts[0] += 1
         counts[1] += has_like
     return {s: _rate(total, good) for s, (total, good) in sorted(totals.items())}
+
+
+def good_session_rate_by_filters(
+    session: Session, since: datetime | None = None
+) -> dict[str, SessionRate]:
+    """Same as :func:`good_session_rate`, split into sessions ``with filters`` and ``without``.
+
+    A session counts as filtered when its first impression has feed filters. Both keys are
+    always present (a rate of 0.0 for an empty group).
+    """
+    stmt = select(Event.session_id, Event.type, Event.filters).order_by(Event.id)
+    if since is not None:
+        stmt = stmt.where(Event.created_at >= since)
+    filtered: dict[str, bool] = {}
+    liked: set[str] = set()
+    for session_id, type_, filters in session.execute(stmt):
+        if type_ == "impression":
+            filtered.setdefault(session_id, filters is not None)
+        elif type_ in POSITIVE_SIGNALS:
+            liked.add(session_id)
+    totals = {"with filters": [0, 0], "without filters": [0, 0]}
+    for session_id, has_filters in filtered.items():
+        counts = totals["with filters" if has_filters else "without filters"]
+        counts[0] += 1
+        counts[1] += session_id in liked
+    return {name: _rate(total, good) for name, (total, good) in totals.items()}
 
 
 def want_share(session: Session, since: datetime | None = None) -> float:

@@ -30,8 +30,11 @@ def recommend_hybrid_detailed(
     sim_power: float = 1.0,
     shrink: Shrink = "count",
     mass_lambda: float = 0.5,
+    allowed: np.ndarray | None = None,
 ) -> HybridResult:
-    """Like ``recommend_hybrid`` but also reports ``beta`` and whether neighbours were found."""
+    """Like ``recommend_hybrid`` but also reports ``beta`` and whether neighbours were found.
+
+    ``allowed`` is an optional boolean mask over the columns that limits the candidates."""
     if not blend_full_at > 0:
         raise ValueError("blend_full_at must be > 0")
     values = matrix.astype(np.float64)
@@ -59,6 +62,8 @@ def recommend_hybrid_detailed(
     # Without neighbours there is nothing to blend: order by likes whatever beta is.
     scores = (1 - beta) * pop + beta * cf if neighbors else pop
     candidates = np.setdiff1d(np.arange(values.shape[1]), row.indices)
+    if allowed is not None:
+        candidates = candidates[allowed[candidates]]
     order = sorted(candidates.tolist(), key=lambda m: (-scores[m], m))
     items = [(int(m), float(scores[m])) for m in order[:n]]
     return HybridResult(items, beta, bool(neighbors))
