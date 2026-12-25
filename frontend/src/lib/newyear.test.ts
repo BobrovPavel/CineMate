@@ -165,13 +165,20 @@ describe("контраст оформления в globals.css", () => {
   });
 
   // Issue #466: links on the page background and the selected-filter chip.
-  const accent = { dark: "#9384ff", light: "#5b46e5" } as const;
+  const baseAccent = (theme: "dark" | "light") => {
+    const block = css.split(`[data-theme="${theme}"] {`)[1].split("}")[0];
+    return /--accent:\s*(#[0-9a-fA-F]{6})/.exec(block)![1];
+  };
   it("токен --link: в обычном оформлении --accent, в новогоднем --ink", () => {
-    expect(css).toMatch(/--accent-soft: rgb\(147 132 255 \/ 0\.16\);\s*--link: var\(--accent\);/);
-    expect(css).toMatch(/--accent-soft: rgb\(91 70 229 \/ 0\.1\);\s*--link: var\(--accent\);/);
+    for (const theme of ["dark", "light"]) {
+      const block = css.split(`[data-theme="${theme}"] {`)[1].split("}")[0];
+      expect(block).toContain("--link: var(--accent);");
+      expect(block).toContain("--link-strong: var(--accent-strong);");
+    }
     for (const theme of ["dark", "light"]) {
       const block = css.split(`[data-newyear="on"][data-theme="${theme}"] {`)[1].split("}")[0];
       expect(block).toContain("--link: var(--ink)");
+      expect(block).toContain("--link-strong: var(--ink)");
     }
   });
   it.each(["dark", "light"] as const)("--link (= ink) на всём градиенте, тема %s", (theme) => {
@@ -180,10 +187,16 @@ describe("контраст оформления в globals.css", () => {
     }
   });
   it.each(["dark", "light"] as const)("accent на сплошном accent-soft, тема %s", (theme) => {
-    expect(ratio(accent[theme], token(theme, "accent-soft"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(baseAccent(theme), token(theme, "accent-soft"))).toBeGreaterThanOrEqual(4.5);
+  });
+  it("ссылки на фоне страницы не остались text-accent (страж)", () => {
+    for (const f of ["catalog/CatalogView.tsx", "catalog/CatalogFeed.tsx", "movie/SimilarPageView.tsx", "movie/SimilarGrid.tsx", "people/PersonView.tsx", "links/CollectionLinks.tsx"]) {
+      const src = readFileSync(join(__dirname, "../components", f), "utf8");
+      expect(src, f).not.toMatch(/text-accent(-strong)?\b/);
+    }
   });
   it("ссылки text-link подчёркнуты в новогоднем оформлении", () => {
-    expect(css).toMatch(/\[data-newyear="on"\] \.text-link \{\s*text-decoration: underline/);
+    expect(css).toMatch(/\[data-newyear="on"\] \.text-link,\s*\[data-newyear="on"\] \.text-link-strong \{\s*text-decoration: underline/);
   });
 });
 

@@ -33,6 +33,7 @@
   --on-accent: #ffffff;
   --accent-soft: rgb(147 132 255 / 0.16);
   --link: var(--accent);
+  --link-strong: var(--accent-strong);
   --rose: #ff7d88;
   --rose-soft: rgb(255 125 136 / 0.14);
   --rating-high: #4ade80;
@@ -70,6 +71,7 @@
   --on-accent: #ffffff;
   --accent-soft: rgb(91 70 229 / 0.1);
   --link: var(--accent);
+  --link-strong: var(--accent-strong);
   --rose: #c5303f;
   --rose-soft: rgb(197 48 63 / 0.1);
   --rating-high: #137038;
@@ -108,6 +110,7 @@
   --color-on-accent: var(--on-accent);
   --color-accent-soft: var(--accent-soft);
   --color-link: var(--link);
+  --color-link-strong: var(--link-strong);
   --color-rose: var(--rose);
   --color-rose-soft: var(--rose-soft);
   --color-rating-high: var(--rating-high);
@@ -377,6 +380,7 @@ body {
   /* Solid instead of translucent: a translucent chip mixes with the blue gradient. */
   --accent-soft: #1c2748;
   --link: var(--ink);
+  --link-strong: var(--ink);
 }
 
 [data-newyear="on"][data-theme="light"] {
@@ -386,11 +390,13 @@ body {
   --ny-bar-bg: rgb(227 238 248 / 0.8);
   --accent-soft: #e9e8fb;
   --link: var(--ink);
+  --link-strong: var(--ink);
 }
 
 /* Links that sit straight on the page background (class text-link) are ink-coloured in the
    new-year look, so they carry an underline instead of the accent colour. */
-[data-newyear="on"] .text-link {
+[data-newyear="on"] .text-link,
+[data-newyear="on"] .text-link-strong {
   text-decoration: underline;
   text-underline-offset: 2px;
 }

@@ -193,7 +193,7 @@ export function PublicMovieView({
                       original_title: movie.original_title,
                     }),
                   )}
-                  className="text-small font-medium text-link"
+                  className="text-small font-medium text-link-strong"
                 >
                   {t("similar.allLink")}
                 </AppLink>
