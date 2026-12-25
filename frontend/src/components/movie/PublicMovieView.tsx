@@ -3,7 +3,9 @@ import { AppLink } from "@/components/ui/AppLink";
 import { Breadcrumbs } from "@/components/links/Breadcrumbs";
 import { PersonAvatar, PersonLink, PersonLinks } from "@/components/people/PersonLink";
 import { CollectionLinks } from "@/components/links/CollectionLinks";
+import { ClampedText } from "@/components/ClampedText";
 import { FranchiseBlock } from "@/components/movie/FranchiseBlock";
+import { SimilarGrid } from "@/components/movie/SimilarGrid";
 import { GuestActions } from "@/components/movie/GuestActions";
 import type { CatalogFacets } from "@/lib/catalog";
 import { translate } from "@/lib/i18n";
@@ -131,42 +133,57 @@ export function PublicMovieView({
           </AppLink>
           <p className="-mt-4 text-caption text-ink-2">{t("movie.ctaNote")}</p>
 
+          {movie.overview && (
+            <section className="flex flex-col gap-1">
+              <h2 className="text-h2 font-semibold">{t("movie.overview")}</h2>
+              <ClampedText
+                text={movie.overview}
+                className="text-body-lg"
+                lines={4}
+                reserveToggle
+                lang={textLangAttr(movie.overview_lang, lang)}
+              />
+            </section>
+          )}
+
+          <FranchiseBlock franchise={movie.franchise} lang={lang} />
+
           {movie.similar.length > 0 && (
             <section className="flex flex-col gap-3">
               <h2 className="text-h2 font-semibold">{t("movie.similarTitle")}</h2>
               <p className="text-small text-ink-2">{t("movie.similarLead")}</p>
-              <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                {movie.similar.map((s) => {
+              <SimilarGrid
+                items={movie.similar.map((s) => {
                   const name = lang === "ru" && s.title_ru ? s.title_ru : s.title;
-                  return (
-                    <li key={s.movie_id}>
-                      <AppLink prefetchOnHover
-                        href={localePath(lang, moviePath(s.movie_id, s))}
-                        className="flex flex-col gap-2"
-                      >
-                        {s.poster_path && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={tmdbImage(s.poster_path, "w342")}
-                            alt=""
-                            loading="lazy"
-                            width={160}
-                            height={240}
-                            className="aspect-[2/3] w-full rounded-lg bg-surface-3 object-cover"
-                          />
-                        )}
-                        <span className="text-small font-medium break-words text-ink">
-                          {name}
-                          {s.year ? ` (${s.year})` : ""}
-                        </span>
-                        <span className="text-caption text-ink-2">
-                          {t("movie.similarPercent", { percent: s.percent })}
-                        </span>
-                      </AppLink>
-                    </li>
+                  const node = (
+                    <AppLink
+                      prefetchOnHover
+                      href={localePath(lang, moviePath(s.movie_id, s))}
+                      className="flex flex-col gap-2"
+                    >
+                      {s.poster_path && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={tmdbImage(s.poster_path, "w342")}
+                          alt=""
+                          loading="lazy"
+                          width={160}
+                          height={240}
+                          className="aspect-[2/3] w-full rounded-lg bg-surface-3 object-cover"
+                        />
+                      )}
+                      <span className="text-small font-medium break-words text-ink">
+                        {name}
+                        {s.year ? ` (${s.year})` : ""}
+                      </span>
+                      <span className="text-caption text-ink-2">
+                        {t("movie.similarPercent", { percent: s.percent })}
+                      </span>
+                    </AppLink>
                   );
+                  return { id: s.movie_id, node };
                 })}
-              </ul>
+              />
               {movie.similar_page && (
                 <AppLink
                   href={localePath(
@@ -181,37 +198,6 @@ export function PublicMovieView({
                   {t("similar.allLink")}
                 </AppLink>
               )}
-            </section>
-          )}
-
-          <FranchiseBlock franchise={movie.franchise} lang={lang} />
-
-          {keywordLinks.length > 0 && (
-            <section aria-label={t("movie.keywords")}>
-              <h2 className="mb-2 text-h2 font-semibold">{t("movie.keywords")}</h2>
-              <ul className="flex flex-wrap gap-2">
-                {keywordLinks.map((k) => (
-                  <li key={k.id}>
-                    <AppLink
-                      href={k.href}
-                      className="inline-block rounded-full bg-surface-2 px-3 py-1 text-small text-ink"
-                    >
-                      {k.name}
-                    </AppLink>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <CollectionLinks title={t("links.movieCollections")} links={collections} lang={lang} />
-
-          {movie.overview && (
-            <section className="flex flex-col gap-1">
-              <h2 className="text-h2 font-semibold">{t("movie.overview")}</h2>
-              <p className="text-body-lg" lang={textLangAttr(movie.overview_lang, lang)}>
-                {movie.overview}
-              </p>
             </section>
           )}
 
@@ -246,6 +232,26 @@ export function PublicMovieView({
               </dl>
             </section>
           )}
+
+          {keywordLinks.length > 0 && (
+            <section aria-label={t("movie.keywords")}>
+              <h2 className="mb-2 text-h2 font-semibold">{t("movie.keywords")}</h2>
+              <ul className="flex flex-wrap gap-2">
+                {keywordLinks.map((k) => (
+                  <li key={k.id}>
+                    <AppLink
+                      href={k.href}
+                      className="inline-block rounded-full bg-surface-2 px-3 py-1 text-small text-ink"
+                    >
+                      {k.name}
+                    </AppLink>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <CollectionLinks title={t("links.movieCollections")} links={collections} lang={lang} />
         </div>
       </article>
     </main>

@@ -125,3 +125,65 @@ describe("public movie page franchise and age rating", () => {
     expect(none).not.toContain("Overview");
   });
 });
+
+describe("public movie page block order and long lists", () => {
+  const similar = Array.from({ length: 20 }, (_, i) => ({
+    movie_id: 100 + i,
+    title: `Similar ${i}`,
+    title_ru: null,
+    poster_path: null,
+    year: 2000,
+    percent: 50,
+  }));
+  const long = "A long overview. ".repeat(40);
+  const franchise = {
+    id: 1,
+    name: "Saga",
+    movies: [1, 5, 7].map((id) => ({
+      id,
+      type: "movie" as const,
+      title: `Part ${id}`,
+      title_en: `Part ${id}`,
+      original_title: null,
+      year: 2000 + id,
+      poster_path: "/x.jpg",
+      current: id === 5,
+    })),
+  };
+  const full = {
+    ...movie,
+    overview: long,
+    overview_lang: "en",
+    similar,
+    franchise,
+    keywords: [{ id: 1, name: "space" }],
+    countries: ["US"],
+  } as never;
+
+  it("orders description, series, similar, cast, facts and keywords", () => {
+    const html = renderToStaticMarkup(<PublicMovieView movie={full} lang="en" />);
+    const order = ["Overview", "Part 1", "Similar 0", "Matthew McConaughey", "Country"].map((s) =>
+      html.indexOf(s),
+    );
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).toContain(long.trim());
+  });
+
+  it("keeps links to all similar movies in the HTML, hiding only those after the eighth", () => {
+    const html = renderToStaticMarkup(<PublicMovieView movie={full} lang="en" />);
+    for (let i = 0; i < 20; i++) expect(html).toContain(`Similar ${i}`);
+    expect(html.match(/<li class="hidden">/g)).toHaveLength(12);
+    expect(html).toContain("Show all 20");
+    expect(html).toContain("line-clamp-4");
+  });
+
+  it("shows no «Show all» button and no overview block when there is nothing to show", () => {
+    const html = renderToStaticMarkup(
+      <PublicMovieView movie={{ ...movie, similar: similar.slice(0, 5) } as never} lang="en" />,
+    );
+    expect(html).not.toContain("Show all");
+    expect(html).not.toContain("Overview");
+    expect(html).not.toContain("line-clamp");
+  });
+});
