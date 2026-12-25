@@ -1,9 +1,10 @@
 "use client";
 
 import { Popcorn } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
 
+import { FeedFilters } from "@/components/FeedFilters";
 import { MovieCard, MovieCardSkeleton } from "@/components/MovieCard";
 import { SavePromptCard } from "@/components/SavePromptCard";
 import { Button } from "@/components/ui/Button";
@@ -15,9 +16,20 @@ import { sendMovieRequest } from "@/lib/sendRequest";
 import { useDeferredAction } from "@/lib/useDeferredAction";
 import { cx } from "@/lib/cx";
 import {
+  feedHref,
+  feedQuery,
+  filterCount,
+  parseFeedParams,
+  type FeedChip,
+  type FeedFilterState,
+  type FeedOptions,
+} from "@/lib/feedFilters";
+import { createLatest } from "@/lib/searchFilters";
+import {
   canRequestPage,
   clearFeed,
   loadFeed,
+  matchesFilters,
   mergePage,
   needsRefill,
   restoreItem,
@@ -38,7 +50,7 @@ import {
 import { plural } from "@/lib/i18n";
 import { clearAnchor } from "@/lib/scrollAnchor";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
-import { GOALS, trackGoalOnce } from "@/lib/analytics";
+import { GOALS, trackGoal, trackGoalOnce } from "@/lib/analytics";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
@@ -66,7 +78,9 @@ type Entry = {
 export default function RecommendationsPage() {
   return (
     <ToastProvider>
-      <Feed />
+      <Suspense>
+        <Feed />
+      </Suspense>
     </ToastProvider>
   );
 }
@@ -77,12 +91,22 @@ function Feed() {
   const t = useT();
   const toHref = useHref();
   const toast = useToast();
+  const params = useSearchParams();
   const reducedMotion = useReducedMotion();
   const [status, setStatus] = useState<Status>("loading");
   const [strategy, setStrategy] = useState<"collaborative" | "fallback">(
     "collaborative",
   );
   const [items, setItems] = useState<Shown[]>([]);
+  // The address is the state: the first filters are read from it, later ones are written to it.
+  const [filters, setFilters] = useState<FeedFilterState>(() => parseFeedParams(params));
+  const filtersRef = useRef(filters);
+  const [options, setOptions] = useState<FeedOptions | null>(null);
+  // The first page of the current filters had no movies at all.
+  const [noMatch, setNoMatch] = useState(false);
+  // Only the answer to the newest request counts: a slow earlier one is dropped on arrival.
+  const newest = useRef(createLatest());
+  const controller = useRef<AbortController | null>(null);
   const [ratedCount, setRatedCount] = useState<number | null>(null);
   const savePrompt = useSavePrompt();
   const savePromptRef = useRef(savePrompt);
@@ -100,8 +124,8 @@ function Feed() {
   const reacted = useRef<Set<number>>(new Set());
   const entries = useRef<Map<number, Entry>>(new Map());
   const collapsing = useRef<Set<number>>(new Set());
-  const latest = useRef({ items, hasMore, strategy, ready: false });
-  latest.current = { items, hasMore, strategy, ready: status === "ready" };
+  const latest = useRef({ items, hasMore, strategy, options, ready: false });
+  latest.current = { items, hasMore, strategy, options, ready: status === "ready" };
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const tRef = useRef(t);
@@ -122,13 +146,18 @@ function Feed() {
     [deferred],
   );
 
-  // One request at a time. ``reset`` starts a new feed session.
+  // One request at a time. ``reset`` starts a new feed session (and drops the one in flight).
   const fetchPage = useCallback(
     async (reset: boolean) => {
-      if (inflight.current) return;
+      if (!reset && inflight.current) return;
+      const id = reset ? newest.current.next() : newest.current.current();
+      const abort = new AbortController();
+      if (reset) controller.current?.abort();
+      controller.current = abort;
       inflight.current = true;
       let restart = false;
       const first = reset || sessionId.current === null;
+      const chosen = filtersRef.current;
       if (reset) {
         clearFeed(window.sessionStorage);
         clearAnchor(window.sessionStorage, ANCHOR_KEY);
@@ -139,20 +168,27 @@ function Feed() {
         toastRef.current.dismiss();
         setItems([]);
         setHasMore(true);
+        setNoMatch(false);
       }
       if (first) setStatus("loading");
       else setMore("loading");
       try {
+        // The reactions still waiting go to the server first: the new feed must not show them.
+        if (reset) await queue.flush();
+        if (!newest.current.isCurrent(id)) return;
         const page =
           first || sessionId.current === null
             ? undefined
             : { sessionId: sessionId.current, offset: offset.current };
-        const data = await fetchRecommendations(LIMIT, page);
+        const data = await fetchRecommendations(LIMIT, page, chosen, abort.signal);
+        if (!newest.current.isCurrent(id)) return;
         const sid = data.session_id;
         sessionId.current = sid;
         offset.current = data.next_offset;
         setStrategy(data.strategy);
         setHasMore(data.has_more);
+        if (data.options) setOptions(data.options);
+        if (first) setNoMatch(data.items.length === 0);
         setItems((prev) =>
           mergePage(
             first ? [] : prev,
@@ -163,21 +199,23 @@ function Feed() {
         setStatus("ready");
         setMore("idle");
       } catch (e) {
+        if (abort.signal.aborted || !newest.current.isCurrent(id)) return;
         if (e instanceof ApiError && e.status === 401) {
           router.replace(toHref("/onboarding"));
           return;
         }
-        if (e instanceof ApiError && e.status === 404 && !first) {
-          // The feed session is unknown to the server: start a new one.
+        if (e instanceof ApiError && (e.status === 404 || e.status === 409) && !first) {
+          // The feed session is unknown to the server (or it was made with other filters):
+          // start a new one.
           restart = true;
         } else if (first) setStatus("error");
         else setMore("error");
       } finally {
-        inflight.current = false;
+        if (newest.current.isCurrent(id)) inflight.current = false;
       }
       if (restart) void fetchPage(true);
     },
-    [router, toHref],
+    [queue, router, toHref],
   );
 
   const loadMore = useCallback(() => {
@@ -196,8 +234,9 @@ function Feed() {
       })
       .catch(() => {});
     const saved = loadFeed<Shown>(window.sessionStorage);
-    if (saved) {
+    if (saved && matchesFilters(saved, feedQuery(filtersRef.current))) {
       sessionId.current = saved.sessionId;
+      if (saved.options) setOptions(saved.options);
       offset.current = saved.offset;
       setStrategy(saved.strategy);
       setItems(saved.items);
@@ -221,6 +260,8 @@ function Feed() {
         hasMore: cur.hasMore,
         strategy: cur.strategy,
         scrollY: window.scrollY,
+        filters: feedQuery(filtersRef.current),
+        options: cur.options ?? undefined,
       });
     }
     let timer: number | undefined;
@@ -237,7 +278,7 @@ function Feed() {
       window.removeEventListener("pagehide", save);
       save();
     };
-  }, [items, hasMore, status, strategy]);
+  }, [items, hasMore, status, strategy, options]);
 
   const canLoad = canRequestPage({
     loading: status !== "ready" || more === "loading",
@@ -400,6 +441,40 @@ function Feed() {
     };
   }, [queue, specFor]);
 
+  // A chip was touched (or "Reset"): the address follows, the reactions still waiting are
+  // committed, and a new feed starts; a slower answer to the old filters is dropped on arrival.
+  const changeFilters = useCallback(
+    (next: FeedFilterState, turnedOn: FeedChip | null) => {
+      if (feedQuery(next) === feedQuery(filtersRef.current)) return;
+      for (const entry of entries.current.values()) {
+        if (entry.timer) clearTimeout(entry.timer);
+        entry.timer = null;
+        if (!entry.committed) {
+          entry.committed = true;
+          queue.enqueue(
+            specFor(
+              reactionRequest(entry.reaction, entry.item.movie.id, entry.item.sessionId),
+            ),
+          );
+        }
+      }
+      entries.current.clear();
+      collapsing.current.clear();
+      filtersRef.current = next;
+      setFilters(next);
+      window.history.replaceState(window.history.state, "", toHref(feedHref(next)));
+      if (turnedOn) trackGoal(GOALS.feedFilter, locale, undefined, { filter: turnedOn });
+      void fetchPage(true);
+    },
+    [fetchPage, locale, queue, specFor, toHref],
+  );
+
+  // Leaving the page: nothing in flight is of use any more.
+  useEffect(() => {
+    const abort = controller;
+    return () => abort.current?.abort();
+  }, []);
+
   // Back from a movie: the same card at the same place (see useScrollAnchor).
   useScrollAnchor(ANCHOR_KEY, status === "ready" && items.length > 0);
 
@@ -417,6 +492,13 @@ function Feed() {
         </p>
       )}
       {(ratedCount === null || ratedCount === 0) && <div className="mb-4" />}
+
+      <FeedFilters
+        state={filters}
+        // After a failed first load the chips that need no options still work.
+        options={options ?? (status === "error" ? { genres: [], types: [] } : null)}
+        onChange={changeFilters}
+      />
 
       {savePrompt.reason && (
         <SavePromptCard
@@ -516,7 +598,19 @@ function Feed() {
         <div ref={sentinel} aria-hidden="true" />
       )}
 
-      {status === "ready" && !hasMore && (
+      {status === "ready" && noMatch && items.length === 0 && filterCount(filters) > 0 && (
+        <EmptyState
+          icon={Popcorn}
+          title={t("feed.filter.emptyTitle")}
+          action={
+            <Button variant="primary" onClick={() => changeFilters({}, null)}>
+              {t("feed.filter.reset")}
+            </Button>
+          }
+        />
+      )}
+
+      {status === "ready" && !hasMore && !(noMatch && filterCount(filters) > 0) && (
         <EmptyState
           icon={Popcorn}
           title={t("feed.endTitle")}

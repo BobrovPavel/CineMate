@@ -1,5 +1,7 @@
 // Pure logic of the infinite recommendations feed: paging, dedup, saved state.
 
+import type { FeedOptions } from "./feedFilters";
+
 export const MIN_VISIBLE = 8;
 export const FEED_TTL_MS = 30 * 60 * 1000;
 export const FEED_STORAGE_KEY = "cinemate.feed";
@@ -43,6 +45,10 @@ export type SavedFeed<T> = {
   hasMore: boolean;
   strategy: "collaborative" | "fallback";
   scrollY: number;
+  /** The query of the filters the feed was made with (`feedQuery`); absent = no filters. */
+  filters?: string;
+  /** What the API offered for filters, so the row of chips needs no wait after "Back". */
+  options?: FeedOptions;
 };
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -87,6 +93,11 @@ export function loadFeed<T>(
   } catch {
     return null;
   }
+}
+
+/** A saved feed belongs to the filters it was made with, not to another address. */
+export function matchesFilters(saved: Pick<SavedFeed<unknown>, "filters">, query: string): boolean {
+  return (saved.filters ?? "") === query;
 }
 
 export function clearFeed(store: Store): void {

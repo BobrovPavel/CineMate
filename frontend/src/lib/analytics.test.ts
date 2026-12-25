@@ -52,6 +52,12 @@ describe("goals", () => {
     expect(track).toHaveBeenCalledWith("onboarding_start", { lang: "ru" });
   });
 
+  it("sends the feed filter with its name and the language", () => {
+    const track = vi.fn();
+    trackGoal(GOALS.feedFilter, "en", { umami: { track } }, { filter: "short" });
+    expect(track).toHaveBeenCalledWith("feed_filter", { filter: "short", lang: "en" });
+  });
+
   it("does nothing without the script and never throws", () => {
     expect(() => trackGoal(GOALS.onboardingFinish, "en", {})).not.toThrow();
     const track = vi.fn(() => {
