@@ -107,13 +107,13 @@ export function CatalogFeed({ initial, apiParams, path, filterQuery }: Props) {
         className="flex flex-wrap items-center gap-4 text-small"
       >
         {initial.page > 1 && (
-          <AppLink href={hrefFor(initial.page - 1)} rel="prev" className="text-accent underline">
+          <AppLink href={hrefFor(initial.page - 1)} rel="prev" className="text-link underline">
             {t("catalog.prev")}
           </AppLink>
         )}
         <span className="text-ink-2">{t("catalog.pageOf", { page: last, pages: initial.pages })}</span>
         {last < initial.pages && (
-          <AppLink href={hrefFor(last + 1)} rel="next" className="text-accent underline">
+          <AppLink href={hrefFor(last + 1)} rel="next" className="text-link underline">
             {t("catalog.next")}
           </AppLink>
         )}

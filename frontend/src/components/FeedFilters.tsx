@@ -111,7 +111,7 @@ export function FeedFilters({ state, options, onChange }: Props) {
         <button
           type="button"
           onClick={() => onChange({}, null)}
-          className="press inline-flex h-11 shrink-0 items-center px-2 text-small font-medium text-accent"
+          className="press inline-flex h-11 shrink-0 items-center px-2 text-small font-medium text-link"
         >
           {t("feed.filter.reset")}
         </button>

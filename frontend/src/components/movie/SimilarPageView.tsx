@@ -63,7 +63,7 @@ export function SimilarPageView({
         </p>
         <AppLink prefetchOnHover
           href={localePath(lang, moviePath(page.id, names))}
-          className="text-small font-medium text-accent-strong"
+          className="text-small font-medium text-link"
         >
           {page.title}
           {page.year ? ` (${page.year})` : ""}

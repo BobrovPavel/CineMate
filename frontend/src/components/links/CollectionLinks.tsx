@@ -36,7 +36,7 @@ export function CollectionLinks({
           <li>
             <AppLink
               href={localePath(lang, CATALOG_ROOT)}
-              className="text-small font-medium text-accent underline"
+              className="text-small font-medium text-link underline"
             >
               {allLink}
             </AppLink>

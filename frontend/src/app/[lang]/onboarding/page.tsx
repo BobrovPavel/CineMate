@@ -386,7 +386,7 @@ function Onboarding() {
         )}
         <AppLink
           href={toHref("/import")}
-          className="mt-auto self-center text-center text-small text-accent underline underline-offset-2"
+          className="mt-auto self-center text-center text-small text-link underline underline-offset-2"
         >
           {t("import.link")}
         </AppLink>

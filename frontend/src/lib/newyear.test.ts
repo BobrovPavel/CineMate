@@ -163,6 +163,28 @@ describe("контраст оформления в globals.css", () => {
       }
     }
   });
+
+  // Issue #466: links on the page background and the selected-filter chip.
+  const accent = { dark: "#9384ff", light: "#5b46e5" } as const;
+  it("токен --link: в обычном оформлении --accent, в новогоднем --ink", () => {
+    expect(css).toMatch(/--accent-soft: rgb\(147 132 255 \/ 0\.16\);\s*--link: var\(--accent\);/);
+    expect(css).toMatch(/--accent-soft: rgb\(91 70 229 \/ 0\.1\);\s*--link: var\(--accent\);/);
+    for (const theme of ["dark", "light"]) {
+      const block = css.split(`[data-newyear="on"][data-theme="${theme}"] {`)[1].split("}")[0];
+      expect(block).toContain("--link: var(--ink)");
+    }
+  });
+  it.each(["dark", "light"] as const)("--link (= ink) на всём градиенте, тема %s", (theme) => {
+    for (const stop of stops[theme]) {
+      expect(ratio(token(theme, "ink"), stop), stop).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it.each(["dark", "light"] as const)("accent на сплошном accent-soft, тема %s", (theme) => {
+    expect(ratio(accent[theme], token(theme, "accent-soft"))).toBeGreaterThanOrEqual(4.5);
+  });
+  it("ссылки text-link подчёркнуты в новогоднем оформлении", () => {
+    expect(css).toMatch(/\[data-newyear="on"\] \.text-link \{\s*text-decoration: underline/);
+  });
 });
 
 describe("hatStyle", () => {

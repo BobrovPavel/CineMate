@@ -64,7 +64,7 @@ function Shelf({
         <AppLink
           href={localePath(lang, shelfHref(type, shelfKey))}
           aria-label={t("catalog.shelf.allOf", { shelf: title })}
-          className="shrink-0 text-small font-medium text-accent underline"
+          className="shrink-0 text-small font-medium text-link underline"
         >
           {t("catalog.shelf.all")}
         </AppLink>
@@ -226,7 +226,7 @@ function Countries({ facets, lang }: { facets: CatalogFacets; lang: Lang }) {
       <ul className="flex flex-wrap gap-x-4 gap-y-2">{shown.map(link)}</ul>
       {rest.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-small font-medium text-accent">
+          <summary className="cursor-pointer text-small font-medium text-link">
             {t("catalog.overview.moreCountries")}
           </summary>
           <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
@@ -283,7 +283,7 @@ export function CatalogOverviewView({
           {overviewNote(showcase, lang)}{" "}
           <AppLink
             href={localePath(lang, "/search")}
-            className="text-accent underline"
+            className="text-link underline"
           >
             {t("catalog.overview.search")}
           </AppLink>
