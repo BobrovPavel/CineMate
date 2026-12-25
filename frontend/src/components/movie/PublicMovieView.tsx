@@ -1,11 +1,7 @@
 import { AppLink } from "@/components/ui/AppLink";
 
 import { Breadcrumbs } from "@/components/links/Breadcrumbs";
-import {
-  PersonAvatar,
-  PersonLink,
-  PersonLinks,
-} from "@/components/people/PersonLink";
+import { PersonAvatar, PersonLink, PersonLinks } from "@/components/people/PersonLink";
 import { CollectionLinks } from "@/components/links/CollectionLinks";
 import { ClampedText } from "@/components/ClampedText";
 import { FranchiseBlock } from "@/components/movie/FranchiseBlock";
@@ -55,11 +51,7 @@ export function PublicMovieView({
   const facts: [string, React.ReactNode][] = [
     [
       t("movie.director"),
-      movie.directors.length > 0 ? (
-        <PersonLinks people={movie.directors} lang={lang} />
-      ) : (
-        ""
-      ),
+      movie.directors.length > 0 ? <PersonLinks people={movie.directors} lang={lang} /> : "",
     ],
     [t("movie.country"), countries],
   ];
@@ -101,9 +93,7 @@ export function PublicMovieView({
               {movie.title}
             </h1>
             {movie.second_title && (
-              <p className="text-body break-words text-ink-2">
-                {movie.second_title}
-              </p>
+              <p className="text-body break-words text-ink-2">{movie.second_title}</p>
             )}
             {meta && <p className="text-small text-ink-2">{meta}</p>}
             {movie.tagline && (
@@ -120,17 +110,12 @@ export function PublicMovieView({
             <section aria-label={t("movie.ratings")}>
               <ul className="flex flex-wrap gap-3">
                 {movie.ratings.map((r) => (
-                  <li
-                    key={r.source}
-                    className="min-w-28 rounded-lg bg-surface-2 px-4 py-2"
-                  >
+                  <li key={r.source} className="min-w-28 rounded-lg bg-surface-2 px-4 py-2">
                     <p className="text-caption text-ink-2">{r.label}</p>
                     <p className="text-h2 font-semibold text-ink">
                       {r.scale === "%"
                         ? `${Math.round(r.value)}%`
-                        : r.value
-                            .toFixed(1)
-                            .replace(".", lang === "ru" ? "," : ".")}
+                        : r.value.toFixed(1).replace(".", lang === "ru" ? "," : ".")}
                     </p>
                   </li>
                 ))}
@@ -154,6 +139,8 @@ export function PublicMovieView({
               <ClampedText
                 text={movie.overview}
                 className="text-body-lg"
+                lines={4}
+                reserveToggle
                 lang={textLangAttr(movie.overview_lang, lang)}
               />
             </section>
@@ -163,17 +150,13 @@ export function PublicMovieView({
 
           {movie.similar.length > 0 && (
             <section className="flex flex-col gap-3">
-              <h2 className="text-h2 font-semibold">
-                {t("movie.similarTitle")}
-              </h2>
+              <h2 className="text-h2 font-semibold">{t("movie.similarTitle")}</h2>
               <p className="text-small text-ink-2">{t("movie.similarLead")}</p>
               <SimilarGrid
                 items={movie.similar.map((s) => {
-                  const name =
-                    lang === "ru" && s.title_ru ? s.title_ru : s.title;
-                  return (
+                  const name = lang === "ru" && s.title_ru ? s.title_ru : s.title;
+                  const node = (
                     <AppLink
-                      key={s.movie_id}
                       prefetchOnHover
                       href={localePath(lang, moviePath(s.movie_id, s))}
                       className="flex flex-col gap-2"
@@ -198,6 +181,7 @@ export function PublicMovieView({
                       </span>
                     </AppLink>
                   );
+                  return { id: s.movie_id, node };
                 })}
               />
               {movie.similar_page && (
@@ -251,9 +235,7 @@ export function PublicMovieView({
 
           {keywordLinks.length > 0 && (
             <section aria-label={t("movie.keywords")}>
-              <h2 className="mb-2 text-h2 font-semibold">
-                {t("movie.keywords")}
-              </h2>
+              <h2 className="mb-2 text-h2 font-semibold">{t("movie.keywords")}</h2>
               <ul className="flex flex-wrap gap-2">
                 {keywordLinks.map((k) => (
                   <li key={k.id}>
@@ -269,11 +251,7 @@ export function PublicMovieView({
             </section>
           )}
 
-          <CollectionLinks
-            title={t("links.movieCollections")}
-            links={collections}
-            lang={lang}
-          />
+          <CollectionLinks title={t("links.movieCollections")} links={collections} lang={lang} />
         </div>
       </article>
     </main>

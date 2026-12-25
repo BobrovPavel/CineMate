@@ -388,7 +388,6 @@ const ru = {
   "movie.why": "Почему вам",
   "movie.more": "Ещё",
   "movie.showAll": "Показать все {count}",
-  "movie.showLess": "Свернуть",
   "movie.less": "Свернуть",
 
   "import.title": "Импорт оценок",
@@ -901,7 +900,6 @@ const en: Record<MessageKey, string> = {
   "movie.why": "Why you",
   "movie.more": "More",
   "movie.showAll": "Show all {count}",
-  "movie.showLess": "Show fewer",
   "movie.less": "Less",
 
   "import.title": "Import ratings",
