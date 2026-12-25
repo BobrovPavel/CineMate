@@ -114,6 +114,7 @@ from cinemate.services.history_import import (
     recent_jobs,
     run_import,
 )
+from cinemate.services.localized import pick_text
 from cinemate.services.onboarding import onboarding_for_user
 from cinemate.services.public_movies import public_limit
 from cinemate.services.ratings import card_ratings, movie_ratings
@@ -586,14 +587,16 @@ def _genre_names(session: Session, movie_ids: list[int]) -> dict[int, Genres]:
     return {movie_id: (names, ru[movie_id]) for movie_id, names in en.items()}
 
 
-def _card(movie: Movie, genres: Genres) -> MovieCard:
+def _card(movie: Movie, genres: Genres, language: str) -> MovieCard:
+    overview, overview_lang = pick_text(movie.overview, movie.overview_ru, language)
     return MovieCard(
         id=movie.id,
         title=movie.title,
         title_ru=movie.title_ru,
         original_title=movie.original_title,
         year=movie.year,
-        overview=movie.overview,
+        overview=overview,
+        overview_lang=overview_lang,
         poster_path=movie.poster_path,
         genres=genres[0],
         genres_ru=genres[1],
@@ -610,7 +613,9 @@ def _recommendation_items(
         (
             item.movie.id,
             RecommendationItem(
-                movie=_card(item.movie, genres.get(item.movie.id, NO_GENRES)),
+                movie=_card(
+                    item.movie, genres.get(item.movie.id, NO_GENRES), language_from_request(request)
+                ),
                 score=item.score,
                 liked_by=item.liked_by,
                 because_of=[
@@ -987,7 +992,11 @@ def resolve_movie(
         raise HTTPException(status_code=404, detail="movie not found") from exc
     except TmdbError as exc:
         raise HTTPException(status_code=502, detail="ошибка TMDB") from exc
-    return _card(movie, _genre_names(session, [movie.id]).get(movie.id, NO_GENRES))
+    return _card(
+        movie,
+        _genre_names(session, [movie.id]).get(movie.id, NO_GENRES),
+        language_from_request(request),
+    )
 
 
 MAX_KEYWORDS = 30
@@ -1081,7 +1090,8 @@ def movie_detail(
         movie,
         certification_country_for(language),
     )
-    card = _card(movie, _genre_names(session, [movie.id]).get(movie.id, NO_GENRES))
+    card = _card(movie, _genre_names(session, [movie.id]).get(movie.id, NO_GENRES), language)
+    tagline, tagline_lang = pick_text(movie.tagline, movie.tagline_ru, language)
     primary, second = _titles(movie, language)
     is_tv = movie.tmdb_type == "tv"
     keywords = session.scalars(
@@ -1117,7 +1127,8 @@ def movie_detail(
         type="tv" if is_tv else "movie",
         number_of_seasons=movie.number_of_seasons or None,
         number_of_episodes=movie.number_of_episodes or None,
-        tagline=movie.tagline or None,
+        tagline=tagline,
+        tagline_lang=tagline_lang,
         certification=certification_for(movie, language),
         keywords=list(keywords),
         studios=list(studios),

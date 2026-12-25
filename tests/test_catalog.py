@@ -215,7 +215,7 @@ def test_import_from_tmdb_creates_movie_and_imdb_link(session):
         ["Drama"],
         "/p.jpg",
     )
-    assert movie.overview == "Описание"
+    assert (movie.overview, movie.overview_ru) == ("Overview", "Описание")
     assert find_movie(session, ids={"imdb": "tt2802154"}) is movie
 
 

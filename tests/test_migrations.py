@@ -316,7 +316,9 @@ def test_migration_0004_moves_ids_and_merges_tmdb_duplicates(db_url):
         def rows(sql):
             return [tuple(r) for r in conn.execute(text(sql))]
 
-        assert rows("SELECT id, tmdb_type, tmdb_id, overview FROM movies ORDER BY id") == [
+        assert rows(
+            "SELECT id, tmdb_type, tmdb_id, COALESCE(overview, overview_ru) FROM movies ORDER BY id"
+        ) == [
             (1, "movie", 862, "описание"),
             (3, None, None, None),
             (4, "movie", 99, None),

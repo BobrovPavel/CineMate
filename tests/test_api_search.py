@@ -158,7 +158,9 @@ def test_resolve_creates_movie_once_then_rating_works(client, app, tmdb):
     assert first.status_code == 200
     assert first.json()["id"] == second.json()["id"]
     assert first.json()["title"] == "Leviathan"
-    assert first.json()["overview"] == "Описание"
+    assert first.json()["overview"] is None  # English page: no English text
+    ru = client.post("/api/movies/resolve", json=body, headers={"Accept-Language": "ru"})
+    assert ru.json()["overview"] == "Описание"
     assert tmdb.fetches == 1
     movie_id = first.json()["id"]
     assert client.post("/api/ratings", json={"movie_id": movie_id, "value": 1}).json()["ok"]

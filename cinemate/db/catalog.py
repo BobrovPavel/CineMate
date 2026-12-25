@@ -33,6 +33,7 @@ _MOVIE_FIELDS = (
     "title_ru",
     "year",
     "overview",
+    "overview_ru",
     "poster_path",
     "runtime",
     "collection_id",
@@ -218,7 +219,7 @@ def merge_movies(session: Session, keep_id: int, drop_id: int) -> None:
 def import_from_tmdb(session: Session, client: TmdbClient, tmdb_type: str, tmdb_id: int) -> Movie:
     """Return the movie with the TMDB pair, creating it from TMDB details if it is not there yet.
 
-    ``title`` is the English title, ``overview`` the Russian one when TMDB has it. If a parallel
+    ``title`` and ``overview`` are English (``overview_ru`` is the Russian text). If a parallel
     request creates the same pair first (unique ``uq_movies_tmdb``), that movie is returned.
     Raises ``LookupError`` if TMDB does not know the pair and ``TmdbError`` if TMDB fails.
     """
@@ -245,7 +246,11 @@ def movie_from_details(session: Session, details: TmdbDetails) -> Movie:
         year=details.year,
         release_date=details.release_date,
         release_date_checked_at=datetime.now(UTC),
-        overview=details.overview_ru or details.overview,
+        overview=details.overview,
+        overview_ru=details.overview_ru,
+        overview_checked_at=datetime.now(UTC),
+        tagline=fit(Movie.tagline, details.tagline),
+        tagline_ru=fit(Movie.tagline_ru, details.tagline_ru),
         poster_path=fit(Movie.poster_path, details.poster_path),
         runtime=details.runtime,
         popularity_score=0.0,

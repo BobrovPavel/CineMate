@@ -43,7 +43,10 @@ export type PublicMovie = {
   cast: { id: number; name: string; profile_path?: string | null }[];
   poster_path: string | null;
   overview: string | null;
+  /** Language of `overview` and `tagline`: the Russian page may get English text. */
+  overview_lang?: "en" | "ru" | null;
   tagline: string | null;
+  tagline_lang?: "en" | "ru" | null;
   ratings: PublicRating[];
   cinemate: { like_percent: number; ratings_count: number } | null;
   imdb_id: string | null;
@@ -59,6 +62,14 @@ export type PublicMovie = {
   /** Up to 8 keywords with an open page (English version only). */
   keywords?: { id: number; name: string }[];
 };
+
+/** `lang` attribute for a text in `textLang` on a page in `pageLang`: only a foreign one gets it. */
+export function textLangAttr(
+  textLang: "en" | "ru" | null | undefined,
+  pageLang: string,
+): "en" | "ru" | undefined {
+  return textLang && textLang !== pageLang ? textLang : undefined;
+}
 
 /** Our own rating enters the markup only with this many ratings in the pool. */
 export const MIN_RATINGS_FOR_MARKUP = 10;

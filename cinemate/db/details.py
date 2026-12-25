@@ -59,6 +59,7 @@ def apply_extended(session: Session, movie: Movie, details: TmdbDetails) -> None
         ("budget", details.budget),
         ("revenue", details.revenue),
         ("tagline", details.tagline),
+        ("tagline_ru", details.tagline_ru),
         ("number_of_seasons", details.number_of_seasons),
         ("number_of_episodes", details.number_of_episodes),
     ):

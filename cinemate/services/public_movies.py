@@ -94,8 +94,10 @@ def _eligible():
         Movie.tmdb_type.is_not(None),
         Movie.poster_path.is_not(None),
         Movie.poster_path != "",
-        Movie.overview.is_not(None),
-        func.length(func.trim(Movie.overview)) > 0,
+        or_(
+            func.length(func.trim(func.coalesce(Movie.overview, ""))) > 0,
+            func.length(func.trim(func.coalesce(Movie.overview_ru, ""))) > 0,
+        ),
     )
 
 
@@ -129,8 +131,7 @@ def _movie_eligible(movie: Movie) -> bool:
         movie.tmdb_id is not None
         and movie.tmdb_type
         and movie.poster_path
-        and movie.overview
-        and movie.overview.strip()
+        and ((movie.overview or "").strip() or (movie.overview_ru or "").strip())
     )
 
 
