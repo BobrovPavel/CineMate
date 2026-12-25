@@ -313,7 +313,8 @@ KINOPOISK_SYNC=on docker compose -f docker-compose.yml -f docker-compose.prod.ym
 
 ```
 cinemate kinopoisk-review export [--out data/kinopoisk_review.csv] [--kind unmatched|ambiguous|duplicate] [--limit N]
-cinemate kinopoisk-review apply --file data/kinopoisk_review.csv
+cinemate kinopoisk-review apply --file data/kinopoisk_review.csv [--rps 20]
+cinemate kinopoisk-review find-missing [--min-votes 1000] [--limit N] [--dry-run] [--rps 20]
 ```
 
 **Выгрузка** — нерешённые случаи, по числу оценок от больших к меньшим (важные фильмы наверху).
@@ -321,12 +322,14 @@ cinemate kinopoisk-review apply --file data/kinopoisk_review.csv
 кандидаты (значения через ` | `, по порядку): `movie_ids`, `candidate_titles`, `candidate_years`,
 `tmdb_urls`; `hint`; пустая `decision`. Для `unmatched` в кандидатах показываются фильмы каталога
 с тем же названием и типом, но годом ±1 (в `hint` — «год ±1»); это только подсказка, сами они
-не привязываются.
+не привязываются. Туда же (без `movie_ids`) попадают варианты, которые нашёл в TMDB
+`find-missing`.
 
 **Решения** в колонке `decision`:
 - `movie:<id>` — привязать к нашему фильму;
 - `tmdb:movie/<id>` или `tmdb:tv/<id>` — привязать к фильму с этой парой TMDB; если его нет в
-  каталоге, это ошибка строки (фильм не создаётся);
+  каталоге, он добавляется из TMDB (нужен `TMDB_API_KEY`). Если TMDB отвечает 404, недоступен
+  или ключа нет — это ошибка только этой строки;
 - `skip` — не наш фильм или не нужен, больше не предлагать (связь этого `kp_id`, если была,
   снимается);
 - пусто — оставить нерешённым.
@@ -338,6 +341,21 @@ cinemate kinopoisk-review apply --file data/kinopoisk_review.csv
 в конце сводка `applied / skipped / errors` (код выхода 1, если были ошибки). Повторная загрузка
 того же файла ничего не меняет. Следующий прогон `sync-kinopoisk-ratings` находит привязанные
 `kp_id` по `movie_external_ids` и обновляет их рейтинг, а `skip` в список не возвращает.
+
+**Поиск пропавших фильмов.** `find-missing` берёт нерешённые `unmatched` с числом оценок не
+меньше `--min-votes` (по умолчанию 1000), от самых оцениваемых, и ищет фильм в TMDB: сначала по
+оригинальному названию, потом по русскому (если оригинала нет или он латиницей). Совпадение
+надёжно, когда подходит ровно один результат: тот же тип, то же название (правила
+`sync-kinopoisk-ratings`), год ±1, длительность от 40 минут (если известна). Такой фильм
+добавляется в каталог (как в `sync-catalog`) или, если он там уже есть, только привязывается;
+`kp_id` получает связь и рейтинг, случай уходит из списка. Если у фильма каталога уже есть другой
+`kp_id`, ничего не меняется. Остальные случаи остаются в разборе, найденные варианты TMDB
+сохраняются для выгрузки. Один случай ищется не чаще раза в 30 дней (`tmdb_checked_at`);
+`--limit` — число случаев за запуск, `--rps` — запросов к TMDB в секунду, `--dry-run` ищет и
+считает, ничего не записывая (проверенные случаи не помечаются). Нужен `TMDB_API_KEY`. Сводка:
+`checked`, `found` (один надёжный вариант), `added`, `linked`, `several variants`, `refused`
+(надёжный вариант не взят: короткометражка, чужой `kp_id`), `not found`. Код выхода 1 при ошибке
+TMDB (лимит запросов); сделанное до неё сохраняется.
 
 ### `cinemate enrich-movies`
 

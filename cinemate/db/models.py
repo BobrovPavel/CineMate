@@ -551,3 +551,7 @@ class KinopoiskReview(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     decision: Mapped[str | None] = mapped_column(Text)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # ``cinemate kinopoisk-review find-missing``: when TMDB was last searched for this case and
+    # the variants it gave, as JSON ``[[type, id, title, year], ...]``.
+    tmdb_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tmdb_candidates: Mapped[str | None] = mapped_column(Text)

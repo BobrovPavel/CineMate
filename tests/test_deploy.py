@@ -60,7 +60,9 @@ def test_crontab_schedule():
     assert schedule[("cinemate", "sync-kinopoisk-ratings", "--resume-only")] == "0 6 * * 1-6"
     watch = ("cinemate", "sync-watch-providers", "--workers", "8", "--rps", "30")
     assert schedule[watch] == "0 1 * * *"
-    assert len(schedule) == 9
+    find = ("cinemate", "kinopoisk-review", "find-missing", "--rps", "30")
+    assert schedule[find] == "0 9 * * 0"  # after the Sunday Kinopoisk run
+    assert len(schedule) == 10
 
 
 def test_kinopoisk_runs_after_imdb_in_one_line_and_share_one_lock():
@@ -70,6 +72,8 @@ def test_kinopoisk_runs_after_imdb_in_one_line_and_share_one_lock():
     assert "; flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-ratings" in sunday
     locks = {c[2] for _w, c in _jobs() if "sync-kinopoisk-ratings" in c}
     assert locks == {"/tmp/kinopoisk-ratings.lock"}
+    find = next(c for _w, c in _jobs() if "find-missing" in c)
+    assert find[2] == "/tmp/kinopoisk-ratings.lock"  # never together with the sync
 
 
 def test_crontab_jobs_are_locked_and_valid():

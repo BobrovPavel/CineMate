@@ -37,6 +37,7 @@ from cinemate.db.external_ratings import (
     import_imdb_ratings,
 )
 from cinemate.db.importer import import_movielens
+from cinemate.db.kinopoisk_find import DEFAULT_MIN_VOTES, find_missing
 from cinemate.db.kinopoisk_review import (
     KINDS as REVIEW_KINDS,
 )
@@ -679,6 +680,31 @@ def build_parser() -> argparse.ArgumentParser:
     kra = kr_sub.add_parser("apply", help="apply the decision column of an exported CSV")
     kra.add_argument("--database-url", default=None, help=_DATABASE_URL_HELP)
     kra.add_argument("--file", type=Path, required=True, help="the filled CSV")
+    kra.add_argument(
+        "--rps",
+        type=_rps,
+        default=DEFAULT_RPS,
+        help="TMDB requests per second (default %(default)s)",
+    )
+    krf = kr_sub.add_parser(
+        "find-missing",
+        help="search TMDB for unmatched Kinopoisk movies and add the reliable matches",
+    )
+    krf.add_argument("--database-url", default=None, help=_DATABASE_URL_HELP)
+    krf.add_argument(
+        "--min-votes",
+        type=_non_negative_int,
+        default=DEFAULT_MIN_VOTES,
+        help="only cases with at least this many Kinopoisk votes (default %(default)s)",
+    )
+    krf.add_argument("--limit", type=_positive_int, default=None, help="at most N cases")
+    krf.add_argument("--dry-run", action="store_true", help="search and count, write nothing")
+    krf.add_argument(
+        "--rps",
+        type=_rps,
+        default=DEFAULT_RPS,
+        help="TMDB requests per second (default %(default)s)",
+    )
     en = sub.add_parser("enrich-movies", help="fetch movie metadata from TMDB into the database")
     en.add_argument(
         "--database-url",
@@ -1266,16 +1292,24 @@ def _run_sync_kinopoisk(args: argparse.Namespace) -> int:
 
 def _run_kinopoisk_review(args: argparse.Namespace) -> int:
     command = f"cinemate kinopoisk-review {args.review_command}"
+    api_key = os.environ.get("TMDB_API_KEY")
+    if args.review_command == "find-missing" and not api_key:
+        print(f"{command}: error: TMDB_API_KEY is not set", file=sys.stderr)
+        return 2
     engine = _open_engine(args)
     if engine is None:
         return 2
+    if args.review_command == "find-missing":
+        return _run_find_missing(args, engine, _bulk_client(args, api_key or ""))
     with Session(engine) as session:
         if args.review_command == "export":
             count = export_review(session, args.out, args.kind, args.limit)
             print(f"cases exported: {count} -> {args.out}")
             return 0
         try:
-            stats = apply_decisions(session, args.file)
+            stats = apply_decisions(
+                session, args.file, client=_bulk_client(args, api_key) if api_key else None
+            )
         except (OSError, ValueError, csv.Error) as exc:
             session.rollback()
             reason = exc.strerror if isinstance(exc, OSError) else exc
@@ -1286,6 +1320,32 @@ def _run_kinopoisk_review(args: argparse.Namespace) -> int:
         print(f"line {line}: {reason}", file=sys.stderr)
     print(f"applied: {stats.applied}, skipped: {stats.skipped}, errors: {len(stats.errors)}")
     return 1 if stats.errors else 0
+
+
+def _run_find_missing(args: argparse.Namespace, engine: Engine, client: TmdbClient) -> int:
+    command = "cinemate kinopoisk-review find-missing"
+    with Session(engine) as session:
+        try:
+            stats = find_missing(
+                session,
+                client,
+                min_votes=args.min_votes,
+                limit=args.limit,
+                dry_run=args.dry_run,
+                report=lambda line: print(line, flush=True),
+            )
+        except TmdbError as exc:
+            print(f"{command}: error: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            if args.dry_run:
+                session.rollback()
+    print(
+        f"{'(dry run) ' if args.dry_run else ''}checked: {stats.checked}, found: {stats.found}, "
+        f"added: {stats.added}, linked: {stats.linked}, several variants: {stats.several}, "
+        f"refused: {stats.refused}, not found: {stats.not_found}"
+    )
+    return 0
 
 
 def _run_enrich(args: argparse.Namespace) -> int:
