@@ -472,8 +472,35 @@ function Feed() {
   // Leaving the page: nothing in flight is of use any more.
   useEffect(() => {
     const abort = controller;
-    return () => abort.current?.abort();
+    const begun = started;
+    return () => {
+      abort.current?.abort();
+      // Strict Mode mounts twice: the first load was aborted, so the second must run it again.
+      begun.current = false;
+    };
   }, []);
+
+  // The address changed under the mounted page (a link to another set of filters): follow it.
+  const addressQuery = feedQuery(parseFeedParams(params));
+  useEffect(() => {
+    if (addressQuery === feedQuery(filtersRef.current)) return;
+    const next = parseFeedParams(new URLSearchParams(addressQuery));
+    filtersRef.current = next;
+    setFilters(next);
+    void fetchPage(true);
+  }, [addressQuery, fetchPage]);
+
+  // A type or genre in the address that the API does not offer is dropped.
+  useEffect(() => {
+    if (!options) return;
+    const cur = filtersRef.current;
+    const next = { ...cur };
+    if (cur.type && !options.types.includes(cur.type)) delete next.type;
+    if (cur.genre !== undefined && !options.genres.some((g) => g.id === cur.genre)) {
+      delete next.genre;
+    }
+    if (feedQuery(next) !== feedQuery(cur)) changeFilters(next, null);
+  }, [options, changeFilters]);
 
   // Back from a movie: the same card at the same place (see useScrollAnchor).
   useScrollAnchor(ANCHOR_KEY, status === "ready" && items.length > 0);
