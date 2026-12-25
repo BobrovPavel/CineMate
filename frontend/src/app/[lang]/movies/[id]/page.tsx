@@ -8,9 +8,10 @@ import { breadcrumbJsonLd } from "../../../../lib/catalog";
 import { movieBreadcrumbs } from "../../../../lib/internalLinks";
 import { translate } from "../../../../lib/i18n";
 import { isLang } from "../../../../lib/locale";
+import { hasServices, type WatchData } from "../../../../lib/watch";
 import { canonicalRedirect, parseMovieSegment, slugNames } from "../../../../lib/movieSlug";
 import { movieJsonLd, movieMetadata } from "../../../../lib/publicMovie";
-import { fetchCatalogFacets, fetchPublicMovie } from "../../../../lib/serverApi";
+import { fetchCatalogFacets, fetchPublicMovie, fetchWatchOnServer } from "../../../../lib/serverApi";
 
 type Props = { params: Promise<{ lang: string; id: string }> };
 
@@ -32,10 +33,18 @@ function parse(params: { lang: string; id: string }) {
   };
 }
 
+/** US services for the English page only; the Russian page has no block. */
+async function watchFor(id: number, lang: string): Promise<WatchData | null> {
+  return lang === "en" ? fetchWatchOnServer(id) : null;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, id } = parse(await params);
   const result = Number.isInteger(id) ? await fetchPublicMovie(id, lang) : null;
-  if (result?.status === "ok") return movieMetadata(result.movie, lang);
+  if (result?.status === "ok") {
+    const watch = await watchFor(result.movie.id, lang);
+    return movieMetadata(result.movie, lang, hasServices(watch));
+  }
   return { title: translate(lang)("movie.tabTitle"), robots: { index: false, follow: false } };
 }
 
@@ -51,7 +60,10 @@ export default async function MoviePage({ params }: Props) {
   if (target) permanentRedirect(target);
   const origin = siteUrl().origin;
   const jsonLd = movieJsonLd(result.movie, lang, origin);
-  const facets = await fetchCatalogFacets(result.movie.type);
+  const [facets, watch] = await Promise.all([
+    fetchCatalogFacets(result.movie.type),
+    watchFor(id, lang),
+  ]);
   const breadcrumbLd = breadcrumbJsonLd(movieBreadcrumbs(result.movie, facets, lang), lang, origin);
   return (
     <MovieView
@@ -63,6 +75,7 @@ export default async function MoviePage({ params }: Props) {
           jsonLd={jsonLd}
           breadcrumbLd={breadcrumbLd}
           facets={facets}
+          watch={watch ?? undefined}
         />
       )}
     />

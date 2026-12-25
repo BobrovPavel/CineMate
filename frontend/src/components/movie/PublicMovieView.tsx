@@ -5,6 +5,7 @@ import { PersonAvatar, PersonLink, PersonLinks } from "@/components/people/Perso
 import { CollectionLinks } from "@/components/links/CollectionLinks";
 import { ClampedText } from "@/components/ClampedText";
 import { FranchiseBlock } from "@/components/movie/FranchiseBlock";
+import { WatchBlock } from "@/components/movie/WatchBlock";
 import { SimilarGrid } from "@/components/movie/SimilarGrid";
 import { GuestActions } from "@/components/movie/GuestActions";
 import type { CatalogFacets } from "@/lib/catalog";
@@ -19,6 +20,7 @@ import { jsonLdScript, textLangAttr } from "@/lib/publicMovie";
 import { similarPath } from "@/lib/similarPage";
 import type { PublicMovie } from "@/lib/publicMovie";
 import { tmdbImage } from "@/lib/tmdbImage";
+import type { WatchData } from "@/lib/watch";
 
 /**
  * The movie page as the server renders it: the same for every visitor of a language, with no
@@ -31,12 +33,15 @@ export function PublicMovieView({
   jsonLd,
   breadcrumbLd,
   facets = null,
+  watch = null,
 }: {
   movie: PublicMovie;
   lang: Lang;
   jsonLd?: Record<string, unknown>;
   breadcrumbLd?: Record<string, unknown>;
   facets?: CatalogFacets | null;
+  /** US services from the server (English page only); other countries load in the browser. */
+  watch?: WatchData | null;
 }) {
   const t = translate(lang);
   const meta = [
@@ -145,6 +150,8 @@ export function PublicMovieView({
               />
             </section>
           )}
+
+          {lang === "en" && <WatchBlock movieId={movie.id} title={movie.title} initial={watch ?? undefined} />}
 
           <FranchiseBlock franchise={movie.franchise} lang={lang} />
 

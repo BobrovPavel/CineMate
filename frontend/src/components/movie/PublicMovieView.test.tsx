@@ -10,7 +10,9 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/components/movie/GuestActions", () => ({ GuestActions: () => null }));
 
+import { LocaleProvider } from "@/lib/LocaleProvider";
 import type { PublicMovie } from "@/lib/publicMovie";
+import type { WatchData } from "@/lib/watch";
 
 import { PublicMovieView } from "./PublicMovieView";
 
@@ -185,5 +187,79 @@ describe("public movie page block order and long lists", () => {
     expect(html).not.toContain("Show all");
     expect(html).not.toContain("Overview");
     expect(html).not.toContain("line-clamp");
+  });
+});
+
+describe("where to watch on the open page", () => {
+  const watch: WatchData = {
+    country: "US",
+    source: "JustWatch",
+    link: "https://www.themoviedb.org/movie/5/watch?locale=US",
+    checked_at: "2026-12-01T00:00:00Z",
+    subscription: [{ id: 8, name: "Netflix", logo_path: "/n.png" }],
+    free: [],
+    ads: [],
+    rent: [{ id: 2, name: "Apple TV", logo_path: null }],
+    buy: [],
+  };
+  const render = (lang: "en" | "ru", w: WatchData | null | undefined) =>
+    renderToStaticMarkup(
+      <LocaleProvider lang={lang}>
+        <PublicMovieView movie={movie} lang={lang} watch={w} />
+      </LocaleProvider>,
+    );
+
+  it("US services and «Data by JustWatch» are in the HTML without JavaScript", () => {
+    const html = render("en", watch);
+    expect(html).toContain("Where to watch");
+    expect(html).toContain("Netflix");
+    expect(html).toContain("Apple TV");
+    expect(html).toContain("Data by JustWatch");
+    expect(html).toContain("United States");
+    expect(html).toContain('src="/tmdb/t/p/w92/n.png"'); // logos through our domain
+    expect(html).toContain('alt="Netflix"');
+  });
+
+  it("the block is one link to TMDB in a new tab", () => {
+    const html = render("en", watch);
+    expect(html).toContain('href="https://www.themoviedb.org/movie/5/watch?locale=US"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener nofollow"');
+    expect(html).toContain("Stream");
+    expect(html).toContain("Rent");
+  });
+
+  it("the country selector is a labelled select", () => {
+    const html = render("en", watch);
+    expect(html).toContain("<select");
+    expect(html).toContain("Country");
+  });
+
+  it("a movie that is nowhere to stream says so for the country", () => {
+    const html = render("en", { ...watch, subscription: [], rent: [] });
+    expect(html).toContain("Not available to stream in United States");
+    expect(html).toContain("<select");
+    expect(html).toContain("Data by JustWatch");
+  });
+
+  it("without data (or never checked) there is no block", () => {
+    expect(render("en", { ...watch, link: null })).not.toContain("Where to watch");
+    expect(render("en", { ...watch, checked_at: null })).not.toContain("Where to watch");
+  });
+
+  it("the Russian page has no block", () => {
+    const html = render("ru", watch);
+    expect(html).not.toContain("Netflix");
+    expect(html).not.toContain("JustWatch");
+  });
+
+  it("the block comes right after the overview", () => {
+    const html = renderToStaticMarkup(
+      <LocaleProvider lang="en">
+        <PublicMovieView movie={{ ...movie, overview: "Space." }} lang="en" watch={watch} />
+      </LocaleProvider>,
+    );
+    expect(html.indexOf("Overview")).toBeLessThan(html.indexOf("Where to watch"));
+    expect(html.indexOf("Where to watch")).toBeLessThan(html.indexOf("Matthew McConaughey"));
   });
 });

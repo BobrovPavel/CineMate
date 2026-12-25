@@ -10,6 +10,7 @@ export const GOALS = {
   firstReaction: "first_reaction",
   searchMovieOpen: "search_movie_open",
   feedFilter: "feed_filter",
+  watchOpen: "watch_open",
 } as const;
 export type Goal = (typeof GOALS)[keyof typeof GOALS];
 
