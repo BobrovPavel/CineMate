@@ -9,6 +9,9 @@ import { reactionRequest, TOAST_KEY, type FeedReaction, type ReactionRequest } f
 import type { MessageKey } from "./i18n";
 import { displayGenres } from "./titles";
 
+/** What the reactions need to know about a movie (a feed card keeps only these). */
+export type Marked = Pick<MovieDetail, "id" | "user_value" | "user_mark">;
+
 /** Most genres written in the meta line. */
 export const META_GENRES = 2;
 
@@ -65,7 +68,7 @@ export function isMarkToggle(
 }
 
 /** The movie without its seen mark (`watched` / `not_interested`); a rating stays. */
-export function withoutSeenMark(movie: MovieDetail): MovieDetail {
+export function withoutSeenMark<T extends Marked>(movie: T): T {
   return movie.user_mark === "watched" || movie.user_mark === "not_interested"
     ? { ...movie, user_mark: null }
     : movie;
@@ -75,7 +78,7 @@ export function withoutSeenMark(movie: MovieDetail): MovieDetail {
  * The movie with the reaction applied; a like/dislike and a seen mark are independent, except
  * that a rating takes the movie off the "Буду смотреть" list (a movie that was watched).
  */
-export function withReaction(movie: MovieDetail, reaction: FeedReaction): MovieDetail {
+export function withReaction<T extends Marked>(movie: T, reaction: FeedReaction): T {
   const mark = movie.user_mark === "want" ? null : movie.user_mark;
   if (reaction === "like") return { ...movie, user_value: 1, user_mark: mark };
   if (reaction === "dislike") return { ...movie, user_value: -1, user_mark: mark };
@@ -94,7 +97,7 @@ export function canWant(movie: Pick<MovieDetail, "user_value">): boolean {
 }
 
 /** The movie put on the list or taken off it; other marks are only replaced by putting it on. */
-export function withWanted(movie: MovieDetail, on: boolean): MovieDetail {
+export function withWanted<T extends Marked>(movie: T, on: boolean): T {
   if (on) return { ...movie, user_mark: "want" };
   return isWanted(movie) ? { ...movie, user_mark: null } : movie;
 }
@@ -124,11 +127,11 @@ export function feedItemFor(
 }
 
 /** Undoes one failed reaction without touching the other independent field. */
-export function rollbackReaction(
-  current: MovieDetail,
-  previous: MovieDetail,
+export function rollbackReaction<T extends Marked>(
+  current: T,
+  previous: T,
   reaction: FeedReaction,
-): MovieDetail {
+): T {
   return reaction === "like" || reaction === "dislike"
     ? {
         ...current,
@@ -149,10 +152,10 @@ export type MovieRequest =
   | { kind: "unwant"; movieId: number };
 
 /** What one action does: the new state, how to undo it, the toast and the request. */
-export type MovieActionPlan = {
-  next: MovieDetail;
+export type MovieActionPlan<T extends Marked = MovieDetail> = {
+  next: T;
   /** The state after "Undo" or a failed request (does not touch the field the action left alone). */
-  back: (current: MovieDetail) => MovieDetail;
+  back: (current: T) => T;
   toast: MessageKey;
   /** The toast links to the "Буду смотреть" list. */
   wantLink: boolean;
@@ -160,12 +163,12 @@ export type MovieActionPlan = {
 };
 
 /** The plan of an action on the movie page; `null` when it changes nothing. */
-export function planMovieAction(
-  movie: MovieDetail,
+export function planMovieAction<T extends Marked>(
+  movie: T,
   action: MovieAction,
   sessionId: string,
-): MovieActionPlan | null {
-  const keepMark = (current: MovieDetail): MovieDetail => ({ ...current, user_mark: movie.user_mark });
+): MovieActionPlan<T> | null {
+  const keepMark = (current: T): T => ({ ...current, user_mark: movie.user_mark });
   if (action === "want") {
     const on = !isWanted(movie);
     if (on && !canWant(movie)) return null;

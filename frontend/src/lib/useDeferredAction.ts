@@ -2,7 +2,7 @@
 
 import { localePath } from "./langPath";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { useToast, type ToastLink } from "@/components/ui/Toast";
 import { ApiError } from "./api";
@@ -63,28 +63,33 @@ export function useDeferredAction() {
     };
   }, [core]);
 
-  /** Registers the message shown if the request of `spec` fails (used by `run` itself). */
-  function register(spec: DeferredSpec, errorMessage: string): DeferredSpec {
-    errors.current.set(spec, errorMessage);
-    return spec;
-  }
+  // One object while the page is open: effects that depend on it must not run again on every
+  // render (their cleanup would send the pending action and close its toast at once).
+  return useMemo(() => {
+    /** Registers the message shown if the request of `spec` fails (used by `run` itself). */
+    function register(spec: DeferredSpec, errorMessage: string): DeferredSpec {
+      errors.current.set(spec, errorMessage);
+      return spec;
+    }
 
-  /** Applies the action, shows the toast with "Undo" and defers the request. */
-  function run(options: DeferredRun): void {
-    const { message, link, errorMessage, ...rest } = options;
-    const spec = register({ ...rest }, errorMessage);
-    core.run(spec);
-    toastRef.current.show({
-      message,
-      link: link && { ...link, beforeNavigate: () => core.flush() },
-      actionLabel: tRef.current("ui.undo"),
-      onAction: () => {
-        if (core.undo(spec)) return;
-        // Too late: say so after this toast has closed (a new one would close it).
-        setTimeout(() => toastRef.current.show({ message: tRef.current("feed.undoLate") }), 0);
-      },
-    });
-  }
+    /** Applies the action, shows the toast with "Undo" and defers the request. */
+    function run(options: DeferredRun): DeferredSpec {
+      const { message, link, errorMessage, ...rest } = options;
+      const spec = register({ ...rest }, errorMessage);
+      core.run(spec);
+      toastRef.current.show({
+        message,
+        link: link && { ...link, beforeNavigate: () => core.flush() },
+        actionLabel: tRef.current("ui.undo"),
+        onAction: () => {
+          if (core.undo(spec)) return;
+          // Too late: say so after this toast has closed (a new one would close it).
+          setTimeout(() => toastRef.current.show({ message: tRef.current("feed.undoLate") }), 0);
+        },
+      });
+      return spec;
+    }
 
-  return { actions: core, run, register };
+    return { actions: core, run, register };
+  }, [core]);
 }
