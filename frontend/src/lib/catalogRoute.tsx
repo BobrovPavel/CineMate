@@ -6,11 +6,11 @@ import { CatalogView } from "@/components/catalog/CatalogView";
 import { siteUrl } from "./brand";
 import {
   carryOver,
+  catalogPath,
   effectiveSelection,
   legacyType,
   otherType,
   parseCatalogQuery,
-  catalogPath,
   resolveCatalogSegments,
   sectionRoot,
   switchUrl,
