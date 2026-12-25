@@ -151,7 +151,7 @@ export function PublicMovieView({
             </section>
           )}
 
-          {lang === "en" && <WatchBlock movieId={movie.id} title={movie.title} initial={watch} />}
+          {lang === "en" && <WatchBlock movieId={movie.id} title={movie.title} initial={watch ?? undefined} />}
 
           <FranchiseBlock franchise={movie.franchise} lang={lang} />
 

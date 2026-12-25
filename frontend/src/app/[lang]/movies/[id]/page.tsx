@@ -75,7 +75,7 @@ export default async function MoviePage({ params }: Props) {
           jsonLd={jsonLd}
           breadcrumbLd={breadcrumbLd}
           facets={facets}
-          watch={lang === "en" ? watch : undefined}
+          watch={watch ?? undefined}
         />
       )}
     />

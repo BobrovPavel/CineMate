@@ -5,6 +5,8 @@ import {
   chooseCountry,
   countryFromTimeZone,
   countryOptions,
+  planWatch,
+  watchUrl,
   saveCountry,
   validCountry,
   watchGroups,
@@ -99,5 +101,38 @@ describe("services", () => {
     expect(watchState(data({ checked_at: null }))).toBe("hidden"); // never checked
     expect(watchState(data({ link: null, rent: [svc(1)] }))).toBe("hidden");
     expect(watchState(null)).toBe("hidden");
+  });
+});
+
+describe("what the block does after the first paint", () => {
+  const us = data({ rent: [svc(1)] });
+
+  it("a US visitor (or the US fallback) loads nothing: the HTML is already right", () => {
+    expect(planWatch(us, store(null), "America/Chicago")).toEqual({ load: null });
+    expect(planWatch(us, store(null), "Mars/Olympus")).toEqual({ load: null });
+  });
+
+  it("another time zone or a saved country loads that country", () => {
+    expect(planWatch(us, store(null), "Europe/Berlin")).toEqual({ load: "DE" });
+    expect(planWatch(us, store("jp"), "America/Chicago")).toEqual({ load: "JP" });
+  });
+
+  it("choosing the US again after another country loads the US", () => {
+    expect(planWatch(us, store("US"), "Europe/Berlin")).toEqual({ load: null });
+  });
+
+  it("without the server's data (logged-in page, failed request) it always loads", () => {
+    expect(planWatch(undefined, store(null), "America/Chicago")).toEqual({ load: "US" });
+    expect(planWatch(undefined, store(null), "Europe/Berlin")).toEqual({ load: "DE" });
+  });
+
+  it("a movie with no data anywhere makes no request", () => {
+    expect(planWatch(data({ checked_at: null }), store(null), "Europe/Berlin")).toEqual({
+      load: null,
+    });
+  });
+
+  it("the request carries the movie id and the country code only", () => {
+    expect(watchUrl(5, "DE")).toBe("/api/public/movies/5/watch?country=DE");
   });
 });

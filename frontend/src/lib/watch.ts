@@ -136,3 +136,24 @@ export function countryOptions(current: string): { code: string; name: string }[
     .map((code) => ({ code, name: countryName(code, "en") }))
     .sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
+
+/** The only request the browser makes for another country: the id and the country code. */
+export function watchUrl(movieId: number, country: string): string {
+  return `/api/public/movies/${movieId}/watch?country=${encodeURIComponent(country)}`;
+}
+
+/**
+ * What the block does after the first paint: nothing (the server's HTML already is the visitor's
+ * country, or the movie has no data anywhere) or load `country`. Without the server's data
+ * (`initial` absent: the logged-in page, a failed server request) it always loads.
+ */
+export function planWatch(
+  initial: WatchData | undefined,
+  stored: ReadStore | undefined,
+  timeZone: string | null | undefined,
+): { load: string | null } {
+  if (initial && watchState(initial) === "hidden") return { load: null };
+  const country = chooseCountry(stored, timeZone);
+  if (initial && country === initial.country) return { load: null };
+  return { load: country };
+}

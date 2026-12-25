@@ -243,7 +243,7 @@ describe("where to watch on the open page", () => {
   });
 
   it("without data (or never checked) there is no block", () => {
-    expect(render("en", null)).not.toContain("Where to watch");
+    expect(render("en", { ...watch, link: null })).not.toContain("Where to watch");
     expect(render("en", { ...watch, checked_at: null })).not.toContain("Where to watch");
   });
 

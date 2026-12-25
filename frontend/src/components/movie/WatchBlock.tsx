@@ -9,10 +9,11 @@ import { useLocale, useT } from "@/lib/LocaleProvider";
 import { tmdbImage } from "@/lib/tmdbImage";
 import {
   DEFAULT_WATCH_COUNTRY,
-  chooseCountry,
   countryOptions,
+  planWatch,
   saveCountry,
   watchGroups,
+  watchUrl,
   watchState,
   type WatchData,
 } from "@/lib/watch";
@@ -42,9 +43,9 @@ export function WatchBlock({
 }: {
   movieId: number;
   title: string;
-  /** The server's US data; `null` = the server found nothing (then no country has data), absent =
-   *  the page was not server-rendered with it (the logged-in page): load in the browser. */
-  initial?: WatchData | null;
+  /** The server's US data. Absent (the logged-in page, or the server's request failed): the
+   *  browser loads it. A movie never checked has no data in any country, so nothing is loaded. */
+  initial?: WatchData;
 }) {
   const t = useT();
   const lang = useLocale();
@@ -52,6 +53,8 @@ export function WatchBlock({
   const [choice, setChoice] = useState(initial?.country ?? DEFAULT_WATCH_COUNTRY);
   const [loading, setLoading] = useState(initial === undefined);
   const box = useRef<HTMLElement>(null);
+  // Height of the list being replaced: kept so the page below does not jump (a shorter list
+  // leaves a little empty space until the next country change; that is the cheaper evil).
   const [minHeight, setMinHeight] = useState<number | undefined>(undefined);
   const latest = useRef(0);
 
@@ -60,7 +63,7 @@ export function WatchBlock({
     if (box.current) setMinHeight(box.current.offsetHeight);
     setChoice(code);
     setLoading(true);
-    apiFetch<WatchData>(`/api/public/movies/${movieId}/watch?country=${code}`)
+    apiFetch<WatchData>(watchUrl(movieId, code))
       .then((next) => {
         if (ticket !== latest.current) return;
         setData(next);
@@ -75,9 +78,12 @@ export function WatchBlock({
   };
 
   useEffect(() => {
-    if (initial === null) return; // checked and nothing: the same for every country
-    const code = chooseCountry(storage(), Intl.DateTimeFormat().resolvedOptions().timeZone);
-    if (!initial || code !== initial.country) load(code);
+    const { load: code } = planWatch(
+      initial,
+      storage(),
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+    if (code) load(code);
     // Runs once per movie: the first paint is the server's HTML.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [movieId]);
@@ -108,8 +114,8 @@ export function WatchBlock({
         >
           <span className="sr-only">{t("watch.link", { title })}</span>
           {watchGroups(data).map(({ group, services }) => (
-            <span key={group} className="flex flex-col gap-2">
-              <span className="text-caption font-medium text-ink-2">{t(`watch.${group}`)}</span>
+            <div key={group} className="flex flex-col gap-2">
+              <p className="text-caption font-medium text-ink-2">{t(`watch.${group}`)}</p>
               <ul className="flex flex-wrap gap-3">
                 {services.map((s) => (
                   <li key={s.id} className="flex w-16 flex-col items-center gap-1 text-center">
@@ -132,7 +138,7 @@ export function WatchBlock({
                   </li>
                 ))}
               </ul>
-            </span>
+            </div>
           ))}
         </a>
       )}
