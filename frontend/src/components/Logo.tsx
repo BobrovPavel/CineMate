@@ -35,7 +35,7 @@ export function Logo({ height = 30 }: { height?: number }) {
     width,
     style: { height },
   };
-  // Same switch as the rest of the new-year look: the period, NEXT_PUBLIC_NEWYEAR and "Snow".
+  // Same switch as the rest of the new-year look: the period, NEXT_PUBLIC_NEWYEAR and the header button.
   const { enabled } = useNewYear();
   return (
     <span className="relative inline-flex shrink-0 items-center">
