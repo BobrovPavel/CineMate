@@ -283,6 +283,14 @@ class ClearRatingIn(BaseModel):
     mark: Literal["watched", "not_interested"]
 
 
+class ReactionOut(BaseModel):
+    """What the current user did with one movie: a rating and/or a mark (see ``GET /reactions``)."""
+
+    movie_id: int
+    user_value: Literal[1, -1] | None = None
+    user_mark: Literal["want", "watched", "not_interested"] | None = None
+
+
 class WatchlistIn(BaseModel):
     movie_id: int
     session_id: str | None = None

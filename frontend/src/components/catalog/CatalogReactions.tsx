@@ -1,75 +1,71 @@
 "use client";
 
 import { Bookmark, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useState } from "react";
+import { useRef } from "react";
 
-import { openSession, postReactionRating, postWatchlist } from "@/lib/api";
+import { useCatalogReactions } from "@/components/catalog/CatalogReactionsProvider";
+import { noReaction, runCardReaction } from "@/lib/cardReaction";
 import { useT } from "@/lib/LocaleProvider";
+import { canWant, isWanted, reactionState, type MovieAction } from "@/lib/movieView";
 
 type Reaction = "like" | "dislike" | "want";
 
-/** Reactions on a catalogue card. The first press of a visitor without a session creates one
- *  (the pool follows the language of the page), as on the movie page. */
-export function CatalogReactions({
-  movieId,
-  onSaved,
-}: {
-  movieId: number;
-  onSaved: () => void;
-}) {
+/**
+ * Reactions on a catalogue card, by the rules of the movie page: the card stays, a toast with
+ * "Undo" appears for 5 s, another button changes the reaction, the same one again takes it off
+ * (the bookmark). The profile of a new visitor is created when the reaction is sent.
+ */
+export function CatalogReactions({ movieId, title }: { movieId: number; title: string }) {
   const t = useT();
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<Reaction | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { marks, setMark, ensureSession, sent, deferred } = useCatalogReactions();
+  const sessionId = useRef("");
+  const state = marks[movieId] ?? noReaction(movieId);
+  const { liked, disliked } = reactionState(state);
 
-  async function press(reaction: Reaction) {
-    if (busy) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      await openSession();
-      const sessionId = crypto.randomUUID();
-      if (reaction === "want") await postWatchlist(movieId, sessionId);
-      else await postReactionRating(movieId, reaction === "like" ? 1 : -1, sessionId);
-      setDone(reaction);
-      onSaved();
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
+  function press(action: MovieAction) {
+    sessionId.current ||= crypto.randomUUID();
+    runCardReaction({
+      deferred,
+      t,
+      state,
+      action,
+      title,
+      sessionId: sessionId.current,
+      setState: (update) => setMark(movieId, (current) => update(current ?? noReaction(movieId))),
+      beforeSend: ensureSession,
+      onSent: sent,
+    });
   }
 
-  const buttons: [Reaction, typeof ThumbsUp, string][] = [
-    ["like", ThumbsUp, t("reaction.like")],
-    ["dislike", ThumbsDown, t("reaction.dislike")],
-    ["want", Bookmark, t("want.label")],
+  const wantable = canWant(state);
+  const buttons: [Reaction, typeof ThumbsUp, string, boolean][] = [
+    ["like", ThumbsUp, t("reaction.like"), liked],
+    ["dislike", ThumbsDown, t("reaction.dislike"), disliked],
+    ["want", Bookmark, t("want.label"), isWanted(state)],
   ];
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex gap-2">
-        {buttons.map(([reaction, Icon, label]) => (
+    <div className="flex gap-2">
+      {buttons.map(([reaction, Icon, label, on]) => {
+        // A rated movie has no bookmark; its place stays so the other buttons do not move.
+        const hidden = reaction === "want" && !wantable && !on;
+        return (
           <button
             key={reaction}
             type="button"
-            disabled={busy}
-            aria-pressed={done === reaction}
+            aria-pressed={on}
             aria-label={label}
             title={label}
+            aria-hidden={hidden || undefined}
+            tabIndex={hidden ? -1 : undefined}
             onClick={() => press(reaction)}
             className={`press inline-flex h-9 w-9 items-center justify-center rounded-full ${
-              done === reaction ? "bg-accent-strong text-on-accent" : "bg-surface-3 text-ink"
-            }`}
+              on ? "bg-accent-strong text-on-accent" : "bg-surface-3 text-ink"
+            } ${hidden ? "invisible" : ""}`}
           >
             <Icon size={18} aria-hidden="true" />
           </button>
-        ))}
-      </div>
-      {failed && (
-        <p role="alert" className="text-caption text-danger">
-          {t("movie.guestError")}
-        </p>
-      )}
+        );
+      })}
     </div>
   );
 }

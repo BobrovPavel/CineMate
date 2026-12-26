@@ -230,6 +230,20 @@ export function postPool(pool: Me["pool"]): Promise<{ user_id: number; pool: Me[
   return apiFetch("/api/pool", { method: "POST", body: JSON.stringify({ pool }) });
 }
 
+/** What the visitor did with some movies (a rating and/or a mark); movies without either are left out. */
+export type MovieReaction = {
+  movie_id: number;
+  user_value: 1 | -1 | null;
+  user_mark: "want" | "watched" | "not_interested" | null;
+};
+
+/** The own reactions to at most `REACTIONS_BATCH` movies at once. */
+export const REACTIONS_BATCH = 60;
+
+export function fetchReactions(ids: number[]): Promise<MovieReaction[]> {
+  return apiFetch(`/api/reactions?ids=${ids.join(",")}`);
+}
+
 export function fetchMe(): Promise<Me> {
   return apiFetch("/api/me");
 }

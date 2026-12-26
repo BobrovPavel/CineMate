@@ -1,9 +1,13 @@
 "use client";
 
 import { AppLink } from "@/components/ui/AppLink";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CatalogCard } from "@/components/catalog/CatalogCard";
+import {
+  CatalogReactionsProvider,
+  CatalogSavedPrompt,
+} from "@/components/catalog/CatalogReactionsProvider";
 import { apiFetch } from "@/lib/api";
 import { withQuery, type CatalogItem, type CatalogPageData } from "@/lib/catalog";
 import { localePath } from "@/lib/langPath";
@@ -29,7 +33,7 @@ export function CatalogFeed({ initial, apiParams, path, filterQuery }: Props) {
   const [items, setItems] = useState<CatalogItem[]>(initial.items);
   const [last, setLast] = useState(initial.page);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
-  const [saved, setSaved] = useState(false);
+  const ids = useMemo(() => items.map((item) => item.id), [items]);
   const sentinel = useRef<HTMLDivElement>(null);
   const loading = useRef(false);
 
@@ -74,21 +78,12 @@ export function CatalogFeed({ initial, apiParams, path, filterQuery }: Props) {
   }, [loadNext, status, last, initial.pages]);
 
   return (
+    <CatalogReactionsProvider ids={ids}>
     <div className="flex flex-col gap-6">
-      {saved && (
-        <p role="status" className="flex flex-wrap items-center gap-3 text-small text-ink-2">
-          {t("movie.guestSaved")}
-          <AppLink
-            href={localePath(lang, "/onboarding")}
-            className="press inline-flex h-9 items-center rounded-full bg-accent-strong px-4 text-on-accent"
-          >
-            {t("movie.guestContinue")}
-          </AppLink>
-        </p>
-      )}
+      <CatalogSavedPrompt />
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         {items.map((item) => (
-          <CatalogCard key={item.id} item={item} lang={lang} onSaved={() => setSaved(true)} />
+          <CatalogCard key={item.id} item={item} lang={lang} />
         ))}
       </ul>
       <div ref={sentinel} aria-hidden="true" />
@@ -119,5 +114,6 @@ export function CatalogFeed({ initial, apiParams, path, filterQuery }: Props) {
         )}
       </nav>
     </div>
+    </CatalogReactionsProvider>
   );
 }

@@ -18,11 +18,9 @@ function ratingText(r: CatalogItem["ratings"][number], lang: Lang): string {
 export function CatalogCard({
   item,
   lang,
-  onSaved,
 }: {
   item: CatalogItem;
   lang: Lang;
-  onSaved: () => void;
 }) {
   const t = translate(lang);
   const href = localePath(
@@ -55,7 +53,7 @@ export function CatalogCard({
         </span>
       </AppLink>
       {chips.length > 0 && <p className="text-caption text-ink-2">{chips.join(" · ")}</p>}
-      <CatalogReactions movieId={item.id} onSaved={onSaved} />
+      <CatalogReactions movieId={item.id} title={item.title} />
     </li>
   );
 }
