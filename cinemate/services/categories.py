@@ -47,8 +47,9 @@ _STATE_ORDER = {"hidden": 0, "hidden_manual": 1}
 
 def set_category_mode(session: Session, user: User, kind: str, key: str, mode: str) -> None:
     """``show`` keeps the category in the feed despite the ratings, ``hide`` moves it down
-    whatever the share, ``auto`` removes the override so the rule decides again. Raises
-    ``ValueError`` for an unknown kind or mode."""
+    whatever the share, ``auto`` removes the override so the rule decides again. Every ``show``
+    stores a new return date, so earlier ratings stop counting (repeated requests included).
+    Raises ``ValueError`` for an unknown kind or mode."""
     if kind not in KINDS:
         raise ValueError(f"unknown category kind: {kind!r}")
     if mode not in CATEGORY_MODES:

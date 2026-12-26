@@ -396,7 +396,7 @@ def test_second_return_counts_ratings_anew(factory):
         s.commit()
     _genre_ratings(factory, 10, 0, 300, datetime(2026, 3, 1, tzinfo=UTC))
     assert [v.key for v in prefs(factory, hide_dislikes_genre=10)] == ["28"]
-    for _ in range(2):  # the second request is a retry and changes nothing
+    for _ in range(2):  # a retry of the return is harmless
         with factory() as s:
             set_category_mode(s, s.get(User, 1), "genre", "28", "show")
             s.commit()
