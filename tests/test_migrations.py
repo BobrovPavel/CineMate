@@ -673,3 +673,44 @@ def test_migration_0035_old_names_match_the_genre_dictionary():
     assert {g.id: g.name_ru for g in GENRES} == {
         i: n[:1].upper() + n[1:] for i, n in migration.OLD_NAMES.items()
     }
+
+
+def test_migration_0036_fills_title_ru_for_russian_originals(db_url):
+    engine = make_engine(db_url)
+    command.upgrade(alembic_config(engine), "0035")
+    rows = [
+        (1, "Loveless", "Нелюбовь", "ru", None),
+        (2, "Brigada", "Бригада", "ru", ""),
+        (3, "Kept", "Оригинал", "ru", "Свой перевод"),
+        (4, "French", "Le film", "fr", None),
+        (5, "No original", None, "ru", None),
+        (6, "Unknown", "Нелюбовь", None, None),
+    ]
+    for i, title, original, lang, ru in rows:
+        _run(
+            engine,
+            "INSERT INTO movies (id, title, genres, original_title, original_language, title_ru)"
+            " VALUES (:i, :t, '', :o, :l, :r)",
+            i=i,
+            t=title,
+            o=original,
+            l=lang,
+            r=ru,
+        )
+
+    def titles() -> dict[int, str | None]:
+        with engine.connect() as conn:
+            return dict(conn.execute(text("SELECT id, title_ru FROM movies")).all())
+
+    command.upgrade(alembic_config(engine), "0036")
+    assert titles() == {
+        1: "Нелюбовь",
+        2: "Бригада",
+        3: "Свой перевод",
+        4: None,
+        5: None,
+        6: None,
+    }
+    command.downgrade(alembic_config(engine), "0035")
+    assert titles()[1] is None
+    assert titles()[3] == "Свой перевод"

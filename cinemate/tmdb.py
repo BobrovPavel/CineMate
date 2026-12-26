@@ -491,11 +491,16 @@ class TmdbClient:
             if isinstance(g, dict) and _int_or_none(g.get("id")) is not None
         ]
         title_ru, overview_ru, tagline_ru = self._russian(data.get("translations"), tv)
+        original_title = data.get("original_name" if tv else "original_title") or None
+        original_language = data.get("original_language") or None
+        if title_ru is None and original_language == "ru":
+            # TMDB leaves the Russian translation empty when it equals the original title
+            title_ru = original_title
         return TmdbDetails(
             tmdb_type=tmdb_type,
             tmdb_id=int(tmdb_id),
             title=title,
-            original_title=data.get("original_name" if tv else "original_title") or None,
+            original_title=original_title,
             year=_year(data.get("first_air_date" if tv else "release_date")),
             release_date=_date(data.get("first_air_date" if tv else "release_date")),
             poster_path=data.get("poster_path") or None,
@@ -512,7 +517,7 @@ class TmdbClient:
             collection=self._collection(data.get("belongs_to_collection")),
             companies=self._companies(data.get("production_companies")),
             countries=self._countries(data, tv),
-            original_language=data.get("original_language") or None,
+            original_language=original_language,
             vote_average=float(avg)
             if isinstance(avg := data.get("vote_average"), int | float)
             else None,

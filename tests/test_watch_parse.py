@@ -119,3 +119,35 @@ def test_without_flag_nothing_is_asked_or_parsed():
     details, calls = _fetch(_movie({"results": {"US": {"flatrate": [_provider(8)]}}}))
     assert details.watch is None
     assert "watch" not in calls[0]
+
+
+def _title_ru(payload, tmdb_type="movie"):
+    return _fetch(payload, tmdb_type)[0].title_ru
+
+
+def _translations(title):
+    return {"translations": [{"iso_639_1": "ru", "data": {"title": title, "name": title}}]}
+
+
+def test_russian_original_without_translation_uses_original_title():
+    movie = {"title": "Loveless", "original_title": "Нелюбовь", "original_language": "ru"}
+    assert _title_ru(movie) == "Нелюбовь"
+    assert (
+        _title_ru({"name": "Brigada", "original_name": "Бригада", "original_language": "ru"}, "tv")
+        == "Бригада"
+    )
+
+
+def test_russian_original_with_translation_uses_translation():
+    movie = {
+        "title": "Fortress of War",
+        "original_title": "Брестская крепость",
+        "original_language": "ru",
+        "translations": _translations("Брестская крепость (2010)"),
+    }
+    assert _title_ru(movie) == "Брестская крепость (2010)"
+
+
+def test_foreign_original_without_translation_has_no_title_ru():
+    movie = {"title": "The Film", "original_title": "Le film", "original_language": "fr"}
+    assert _title_ru(movie) is None
