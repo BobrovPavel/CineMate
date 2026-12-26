@@ -34,10 +34,22 @@ describe("FeedFilters", () => {
   });
 
   it("offers only what the API returned", () => {
-    const html = render({}, { genres: [], types: ["movie"] });
+    const html = render({}, { genres: [], types: ["movie", "tv"] });
     expect(html).toContain("Фильмы");
-    expect(html).not.toContain("Сериалы");
+    expect(html).toContain("Сериалы");
     expect(html).not.toContain("Жанр");
+  });
+
+  it("has no type chips when the API returned one type", () => {
+    const html = render({}, { genres: [], types: ["movie"] });
+    expect(html).not.toContain("Фильмы");
+    expect(html).not.toContain("Сериалы");
+    expect(html).toContain("До 2 часов");
+  });
+
+  it("puts Genre first", () => {
+    const html = render();
+    expect(html.indexOf("Жанр")).toBeLessThan(html.indexOf("Фильмы"));
   });
 
   it("tells a screen reader which chips are on, and gives each a 44 px area", () => {
@@ -61,6 +73,15 @@ describe("FeedFilters", () => {
   it("keeps the height of the row before the options arrive", () => {
     const html = render({}, null);
     expect(html).toContain("h-11");
-    expect(html).not.toContain("<button");
+    expect(html).toContain("До 2 часов");
+    expect(html).toContain("С 2010 года");
+    expect(html).not.toContain("Жанр");
+    expect(html.match(/aria-hidden="true"/g)).toHaveLength(3);
+  });
+
+  it("leaves no stubs once the answer has no options", () => {
+    const html = render({}, { genres: [], types: [] });
+    expect(html).not.toContain('aria-hidden="true"');
+    expect(html.match(/<button/g)).toHaveLength(2);
   });
 });

@@ -16,7 +16,12 @@ export type FeedFilterState = {
 
 /** The chips of the row, in the order they are shown. */
 export type FeedChip = "movie" | "tv" | "short" | "recent" | "genre";
-export const CHIP_ORDER: readonly FeedChip[] = ["movie", "tv", "short", "recent", "genre"];
+export const CHIP_ORDER: readonly FeedChip[] = ["genre", "movie", "tv", "short", "recent"];
+
+/** Chips whose presence depends on the API answer; the others are shown from the start. */
+export function dependsOnOptions(chip: FeedChip): boolean {
+  return chip !== "short" && chip !== "recent";
+}
 
 /** `options` of `GET /api/recommendations`: what the API offers. */
 export type FeedOptions = {
@@ -76,10 +81,12 @@ export function filterCount(state: FeedFilterState): number {
   return activeChips(state).length;
 }
 
-/** The chips to show: a type or a genre only when the API offered it. */
-export function visibleChips(options: FeedOptions): FeedChip[] {
+/** The chips to show: a genre only when the API offered some, the types only when it offered
+ *  both (one type leaves nothing to choose); a chip that is on stays so it can be taken off. */
+export function visibleChips(options: FeedOptions, state: FeedFilterState = {}): FeedChip[] {
   return CHIP_ORDER.filter((chip) => {
-    if (chip === "movie" || chip === "tv") return options.types.includes(chip);
+    if (isChipActive(state, chip)) return true;
+    if (chip === "movie" || chip === "tv") return options.types.length > 1;
     if (chip === "genre") return options.genres.length > 0;
     return true;
   });

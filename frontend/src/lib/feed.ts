@@ -6,6 +6,8 @@ import type { FeedOptions } from "./feedFilters";
 export const MIN_VISIBLE = 8;
 export const FEED_TTL_MS = 30 * 60 * 1000;
 export const FEED_STORAGE_KEY = "cinemate.feed";
+/** Format of the saved feed; raise it when the shape changes, older feeds are dropped. */
+export const FEED_VERSION = 2;
 
 /** At most one request at a time; nothing more to load when the feed is over. */
 export function canRequestPage(state: {
@@ -39,6 +41,7 @@ export function mergePage<T extends { movie: { id: number } }>(
 }
 
 export type SavedFeed<T> = {
+  version: number;
   savedAt: number;
   sessionId: string;
   items: T[];
@@ -58,11 +61,11 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function saveFeed<T>(
   store: Store,
-  state: Omit<SavedFeed<T>, "savedAt">,
+  state: Omit<SavedFeed<T>, "savedAt" | "version">,
   now: number = Date.now(),
 ): void {
   try {
-    store.setItem(FEED_STORAGE_KEY, JSON.stringify({ ...state, savedAt: now }));
+    store.setItem(FEED_STORAGE_KEY, JSON.stringify({ ...state, version: FEED_VERSION, savedAt: now }));
   } catch {
     // Storage full or blocked: the feed just won't be restored.
   }
@@ -77,6 +80,10 @@ export function loadFeed<T>(
     const raw = store.getItem(FEED_STORAGE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw) as Partial<SavedFeed<T>>;
+    if (data.version !== FEED_VERSION) {
+      store.removeItem(FEED_STORAGE_KEY);
+      return null;
+    }
     if (
       typeof data.savedAt !== "number" ||
       typeof data.sessionId !== "string" ||

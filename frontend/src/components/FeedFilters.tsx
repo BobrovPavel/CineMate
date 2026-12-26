@@ -7,6 +7,8 @@ import { Sheet } from "@/components/ui/Sheet";
 import { cx } from "@/lib/cx";
 import {
   chosenGenreName,
+  CHIP_ORDER,
+  dependsOnOptions,
   filterCount,
   genreLabel,
   isChipActive,
@@ -26,6 +28,11 @@ type Props = {
   onChange: (next: FeedFilterState, turnedOn: FeedChip | null) => void;
 };
 
+const STUB_WIDTH: Partial<Record<FeedChip, number>> = {
+  genre: 72,
+  movie: 88,
+  tv: 104,
+};
 const NO_OPTIONS: FeedOptions = { genres: [], types: [] };
 
 /**
@@ -39,7 +46,8 @@ export function FeedFilters({ state, options, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const genreButton = useRef<HTMLButtonElement>(null);
   const known = options ?? NO_OPTIONS;
-  const chips = visibleChips(known);
+  // Before the answer the chips that need no options are already there; the rest are stubs.
+  const chips = options === null ? CHIP_ORDER : visibleChips(known, state);
   const count = filterCount(state);
 
   function close() {
@@ -74,38 +82,50 @@ export function FeedFilters({ state, options, onChange }: Props) {
         aria-label={t("feed.filters")}
         className="-mx-1 flex min-w-0 flex-1 items-center overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {options === null ? (
-          <span aria-hidden="true" className="flex gap-2">
-            {[88, 72, 104].map((w) => (
-              <span key={w} style={{ width: w }} className="h-8 rounded-full bg-surface-3" />
-            ))}
-          </span>
-        ) : (
-          chips.map((chip) => {
-            const selected = isChipActive(state, chip);
+        {chips.map((chip) => {
+          if (options === null && dependsOnOptions(chip)) {
             return (
-              <button
+              <span
                 key={chip}
-                ref={chip === "genre" ? genreButton : undefined}
-                type="button"
-                aria-pressed={selected}
-                aria-haspopup={chip === "genre" && !selected ? "dialog" : undefined}
-                onClick={() => touch(chip)}
-                className="press inline-flex h-11 shrink-0 items-center px-1 first:pl-0"
+                aria-hidden="true"
+                className="inline-flex h-11 shrink-0 items-center px-1 first:pl-0"
               >
                 <span
-                  className={cx(
-                    "inline-flex h-8 items-center gap-1 rounded-full px-3 text-small font-medium whitespace-nowrap",
-                    selected ? "bg-accent-soft text-accent" : "bg-surface-3 text-ink-2",
-                  )}
-                >
-                  {label(chip)}
-                  {chip === "genre" && !selected && <ChevronDown size={14} aria-hidden="true" />}
-                </span>
-              </button>
+                  style={{ width: STUB_WIDTH[chip] }}
+                  className="h-8 rounded-full bg-surface-3"
+                />
+              </span>
             );
-          })
-        )}
+          }
+          const selected = isChipActive(state, chip);
+          return (
+            <button
+              key={chip}
+              ref={chip === "genre" ? genreButton : undefined}
+              type="button"
+              aria-pressed={selected}
+              aria-haspopup={
+                chip === "genre" && !selected ? "dialog" : undefined
+              }
+              onClick={() => touch(chip)}
+              className="press inline-flex h-11 shrink-0 items-center px-1 first:pl-0"
+            >
+              <span
+                className={cx(
+                  "inline-flex h-8 items-center gap-1 rounded-full px-3 text-small font-medium whitespace-nowrap",
+                  selected
+                    ? "bg-accent-soft text-accent"
+                    : "bg-surface-3 text-ink-2",
+                )}
+              >
+                {label(chip)}
+                {chip === "genre" && !selected && (
+                  <ChevronDown size={14} aria-hidden="true" />
+                )}
+              </span>
+            </button>
+          );
+        })}
       </div>
       {count > 0 && (
         <button
@@ -127,7 +147,9 @@ export function FeedFilters({ state, options, onChange }: Props) {
                 className="press flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left text-body text-ink hover:bg-hover"
               >
                 {genreLabel(genre, lang)}
-                {state.genre === genre.id && <Check size={18} aria-hidden="true" />}
+                {state.genre === genre.id && (
+                  <Check size={18} aria-hidden="true" />
+                )}
               </button>
             </li>
           ))}
