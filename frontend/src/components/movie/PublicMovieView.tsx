@@ -128,7 +128,7 @@ export function PublicMovieView({
             </section>
           )}
 
-          <GuestActions movieId={movie.id} />
+          <GuestActions movieId={movie.id} title={movie.title} />
 
           <AppLink
             href={localePath(lang, "/onboarding")}

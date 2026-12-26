@@ -5,74 +5,79 @@ import { AppLink } from "@/components/ui/AppLink";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { openSession, postReactionRating, postWatchlist } from "@/lib/api";
+import { openSession } from "@/lib/api";
+import { noReaction, runCardReaction } from "@/lib/cardReaction";
 import { useHref, useT } from "@/lib/LocaleProvider";
-
-type Reaction = "like" | "dislike" | "want";
-type Status = "idle" | "busy" | "saved" | "error";
+import { canWant, isWanted, reactionState, type MovieAction } from "@/lib/movieView";
+import { useDeferredAction } from "@/lib/useDeferredAction";
 
 /**
- * Reactions of a visitor without a session. The first press creates the session (the pool follows
- * the language of the page), then the reaction is saved and the onboarding is offered.
+ * Reactions of a visitor without a profile, by the rules of the movie page (toast with "Undo",
+ * another button changes the reaction, the bookmark again takes it off). The profile is created
+ * when the reaction is sent (the pool follows the language of the page): "Undo" leaves none.
+ * Must be used under a `ToastProvider`.
  */
-export function GuestActions({ movieId }: { movieId: number }) {
+export function GuestActions({ movieId, title }: { movieId: number; title: string }) {
   const t = useT();
   const toHref = useHref();
-  const [status, setStatus] = useState<Status>("idle");
-  const [done, setDone] = useState<Reaction | null>(null);
+  const deferred = useDeferredAction();
+  const [state, setState] = useState(noReaction(movieId));
+  const [saved, setSaved] = useState(false);
   const hasSession = useRef(false);
+  const sessionId = useRef("");
 
-  async function press(reaction: Reaction) {
-    if (status === "busy") return;
-    setStatus("busy");
-    try {
-      if (!hasSession.current) {
+  function press(action: MovieAction) {
+    sessionId.current ||= crypto.randomUUID();
+    runCardReaction({
+      deferred,
+      t,
+      state,
+      action,
+      title,
+      sessionId: sessionId.current,
+      setState: (update) => setState(update),
+      beforeSend: async () => {
+        if (hasSession.current) return;
         await openSession();
         hasSession.current = true;
-      }
-      const sessionId = crypto.randomUUID();
-      if (reaction === "want") await postWatchlist(movieId, sessionId);
-      else await postReactionRating(movieId, reaction === "like" ? 1 : -1, sessionId);
-      setDone(reaction);
-      setStatus("saved");
-    } catch {
-      setStatus("error");
-    }
+      },
+      onSent: () => setSaved(true),
+    });
   }
 
-  const busy = status === "busy";
+  const { liked, disliked } = reactionState(state);
+  const wanted = isWanted(state);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <Button
-          variant={done === "like" ? "primary" : "secondary"}
+          variant={liked ? "primary" : "secondary"}
           icon={ThumbsUp}
-          disabled={busy}
-          aria-pressed={done === "like"}
+          aria-pressed={liked}
           onClick={() => press("like")}
         >
           {t("reaction.like")}
         </Button>
         <Button
-          variant={done === "dislike" ? "primary" : "secondary"}
+          variant={disliked ? "primary" : "secondary"}
           icon={ThumbsDown}
-          disabled={busy}
-          aria-pressed={done === "dislike"}
+          aria-pressed={disliked}
           onClick={() => press("dislike")}
         >
           {t("reaction.dislike")}
         </Button>
-        <Button
-          variant={done === "want" ? "primary" : "secondary"}
-          icon={Bookmark}
-          disabled={busy}
-          aria-pressed={done === "want"}
-          onClick={() => press("want")}
-        >
-          {t("want.label")}
-        </Button>
+        {(canWant(state) || wanted) && (
+          <Button
+            variant={wanted ? "primary" : "secondary"}
+            icon={Bookmark}
+            aria-pressed={wanted}
+            onClick={() => press("want")}
+          >
+            {t("want.label")}
+          </Button>
+        )}
       </div>
-      {status === "saved" && (
+      {saved && (
         <p role="status" className="flex flex-wrap items-center gap-3 text-small text-ink-2">
           {t("movie.guestSaved")}
           <AppLink
@@ -81,11 +86,6 @@ export function GuestActions({ movieId }: { movieId: number }) {
           >
             {t("movie.guestContinue")}
           </AppLink>
-        </p>
-      )}
-      {status === "error" && (
-        <p role="alert" className="text-small text-danger">
-          {t("movie.guestError")}
         </p>
       )}
     </div>

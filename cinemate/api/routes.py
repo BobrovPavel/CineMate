@@ -55,6 +55,7 @@ from cinemate.api.schemas import (
     RandomOut,
     RatingIn,
     RatingSourceOut,
+    ReactionOut,
     RecommendationItem,
     RecommendationsOut,
     ResolveIn,
@@ -501,6 +502,53 @@ def clear_rating(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="movie not found") from exc
     return WriteOut(ok=True, rated_count=len(get_ratings(session, user)))
+
+
+MAX_REACTION_IDS = 60
+
+
+@router.get("/reactions", response_model=list[ReactionOut])
+def reactions(
+    ids: Annotated[str, Query(description="Movie ids, comma-separated, at most 60")],
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> list[ReactionOut]:
+    """The user's own rating and mark for the given movies (a page of a selection).
+
+    The selection pages are shared and cached, so what the visitor did is asked separately, one
+    request per batch of cards. Movies without a reaction (or unknown ones) are left out; ``422``
+    for more than 60 ids or a value that is not an id. Never returns another user's data."""
+    try:
+        movie_ids = list(dict.fromkeys(int(part) for part in ids.split(",") if part.strip()))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="ids must be integers") from exc
+    if len(movie_ids) > MAX_REACTION_IDS:
+        raise HTTPException(status_code=422, detail=f"at most {MAX_REACTION_IDS} ids")
+    if not movie_ids:
+        return []
+    values = dict(
+        session.execute(
+            select(Rating.movie_id, Rating.value).where(
+                Rating.user_id == user.id, Rating.movie_id.in_(movie_ids)
+            )
+        ).all()
+    )
+    marks = dict(
+        session.execute(
+            select(SeenMark.movie_id, SeenMark.type).where(
+                SeenMark.user_id == user.id, SeenMark.movie_id.in_(movie_ids)
+            )
+        ).all()
+    )
+    return [
+        ReactionOut(
+            movie_id=movie_id,
+            user_value=values.get(movie_id) if values.get(movie_id) in (1, -1) else None,
+            user_mark=marks.get(movie_id),
+        )
+        for movie_id in movie_ids
+        if movie_id in values or movie_id in marks
+    ]
 
 
 @router.get("/marks", response_model=list[WatchlistItem])
