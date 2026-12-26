@@ -40,7 +40,16 @@ const movie = (id: number): RandomMovie => ({
   genres: ["Drama", "Crime"],
   overview: `About ${id}`,
   poster_path: "/p.jpg",
-  ratings: [{ source: "imdb", label: "IMDb", value: 8.1, scale: "10", votes: 9000, url: null }],
+  ratings: [
+    {
+      source: "imdb",
+      label: "IMDb",
+      value: 8.1,
+      scale: "10",
+      votes: 9000,
+      url: null,
+    },
+  ],
 });
 
 const answer = (id: number) => ({ movie: movie(id), total: 10 });
@@ -125,8 +134,7 @@ describe("RandomMovieBlock", () => {
     fireEvent.click(screen.getByRole("button", { name: "Up to 2 hours" }));
     expect(await screen.findByText("Movie 2")).toBeTruthy();
     expect(api.getRandom.mock.calls[1][0]).toEqual({ maxRuntime: 120 });
-    const track = (window as unknown as { umami: { track: ReturnType<typeof vi.fn> } }).umami
-      .track;
+    const track = (window as unknown as { umami: { track: ReturnType<typeof vi.fn> } }).umami.track;
     expect(track).toHaveBeenCalledWith("random_movie", { lang: "en" });
     expect(track).toHaveBeenCalledTimes(1); // the first, automatic movie is not a use
   });
@@ -154,6 +162,40 @@ describe("RandomMovieBlock", () => {
     open();
     expect(await screen.findByText("Movie 1")).toBeTruthy();
     expect(api.getRandom).toHaveBeenCalledTimes(1);
+  });
+
+  it("the poster and the title lead to the movie, the bookmark does not", async () => {
+    api.getRandom.mockResolvedValueOnce(answer(1));
+    const { container } = open();
+    await screen.findByText("Movie 1");
+    const title = screen.getByRole("link", { name: "Movie 1" });
+    expect(title.getAttribute("href")).toBe("/movies/1");
+    const poster = container.querySelector('a[aria-hidden="true"]') as HTMLAnchorElement;
+    expect(poster.getAttribute("href")).toBe("/movies/1");
+    expect(poster.getAttribute("tabindex")).toBe("-1");
+    expect(poster.contains(screen.getByRole("button", { name: /Movie 1/ }))).toBe(false);
+  });
+
+  it("does not show a movie kept in another language or without one, the chips stay", async () => {
+    for (const lang of ["ru", undefined]) {
+      window.sessionStorage.setItem(
+        RANDOM_KEY,
+        JSON.stringify({
+          filters: { maxRuntime: 120 },
+          shown: [1],
+          movie: movie(1),
+          wanted: false,
+          lang,
+        }),
+      );
+      api.getRandom.mockReset();
+      api.getRandom.mockResolvedValueOnce(answer(2));
+      const view = open("en");
+      expect(await screen.findByText("Movie 2")).toBeTruthy();
+      expect(screen.queryByText("Movie 1")).toBeNull();
+      expect(api.getRandom.mock.calls[0][0]).toEqual({ maxRuntime: 120 });
+      view.unmount();
+    }
   });
 
   it("the bookmark goes through the toast with Undo and sends after it closes", async () => {
