@@ -77,6 +77,14 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    request: Request, session: Annotated[Session, Depends(get_db_session)]
+) -> User | None:
+    """The user of the session cookie, or ``None`` for a visitor without a profile."""
+    token = session_token(request)
+    return get_user_by_token(session, token) if token else None
+
+
 def get_tmdb_client(request: Request) -> TmdbClient:
     """Return the TMDB client; ``503`` when ``TMDB_API_KEY`` is not configured."""
     client = request.app.state.tmdb_client

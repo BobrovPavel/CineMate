@@ -15,6 +15,7 @@ from cinemate.api.deps import (
     get_db_session,
     get_feed_cache,
     get_matrix_store,
+    get_optional_user,
     get_showcase_cache,
     get_similar_cache,
     get_title_index,
@@ -50,6 +51,8 @@ from cinemate.api.schemas import (
     PoolIn,
     ProfileItem,
     ProfileOut,
+    RandomMovieOut,
+    RandomOut,
     RatingIn,
     RatingSourceOut,
     RecommendationItem,
@@ -120,6 +123,12 @@ from cinemate.services.history_import import (
 from cinemate.services.localized import pick_text
 from cinemate.services.onboarding import onboarding_for_user
 from cinemate.services.public_movies import public_limit
+from cinemate.services.random_movie import (
+    MAX_SHOWN,
+    RandomFilter,
+    pick_random,
+    user_excluded,
+)
 from cinemate.services.ratings import card_ratings, movie_ratings
 from cinemate.services.recommendations import (
     EXCLUDING_MARKS,
@@ -874,6 +883,62 @@ def _search_out(
         )
         for r in results
     ]
+
+
+@router.get("/random", response_model=RandomOut)
+def random_movie_route(
+    request: Request,
+    user: Annotated[User | None, Depends(get_optional_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
+    type: Annotated[Literal["movie", "tv"] | None, Query()] = None,
+    genre: Annotated[int | None, Query(ge=1)] = None,
+    max_runtime: Annotated[int | None, Query(ge=1, le=1000)] = None,
+    year_from: Annotated[int | None, Query(ge=1850, le=2100)] = None,
+    shown: Annotated[list[int] | None, Query(max_length=MAX_SHOWN)] = None,
+) -> RandomOut:
+    """A random good movie for "Not sure what to watch?" on the search page (no session needed).
+
+    It is taken from the catalogue snapshot: open films and series with IMDb 7+ from 5000
+    votes, a poster and a description in the page language. The optional ``type``, ``genre``,
+    ``max_runtime`` and ``year_from`` are those of the feed. A visitor with a profile never gets
+    what they rated, watched, hid or saved; ``shown`` (the last 50 ids, repeat the parameter)
+    are not repeated while anything else fits. Nothing fits: ``movie`` is ``null``."""
+    language = language_from_request(request)
+    limit = public_limit()
+    flt = RandomFilter(type=type, genre=genre, max_runtime=max_runtime, year_from=year_from)
+    pick = (
+        pick_random(
+            catalog.get(limit),
+            language,
+            flt,
+            excluded=user_excluded(session, user),
+            shown=shown or (),
+        )
+        if limit
+        else None
+    )
+    movie = session.get(Movie, pick.movie_id) if pick is not None and pick.movie_id else None
+    if pick is None or movie is None or not movie.poster_path:  # deleted since the snapshot
+        return RandomOut(movie=None, total=0)
+    overview, _ = pick_text(movie.overview, movie.overview_ru, language)
+    title, second = _titles(movie, language)
+    ratings = card_ratings(session, [movie], language).get(movie.id, [])
+    return RandomOut(
+        movie=RandomMovieOut(
+            id=movie.id,
+            type="tv" if movie.tmdb_type == "tv" else "movie",
+            title=title,
+            original_title=second,
+            year=movie.year,
+            runtime=movie.runtime,
+            genres=genre_names_by_movie(session, [movie.id], language).get(movie.id, []),
+            overview=overview or "",
+            poster_path=movie.poster_path,
+            ratings=[RatingSourceOut(**vars(r)) for r in ratings],
+        ),
+        total=pick.total,
+    )
 
 
 @router.get("/search/titles", response_model=TitlesPageOut)

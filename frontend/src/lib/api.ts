@@ -2,6 +2,7 @@ import type { CatalogFacets } from "./catalog";
 import { feedQuery, type FeedFilterState, type FeedOptions } from "./feedFilters";
 import type { Franchise } from "./franchise";
 import { langFromPathname } from "./langPath";
+import { randomQuery, type RandomAnswer } from "./randomMovie";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
@@ -388,6 +389,16 @@ export function searchFacets(
   signal?: AbortSignal,
 ): Promise<CatalogFacets> {
   return apiFetch(`/api/search/facets${type ? `?type=${type}` : ""}`, { signal });
+}
+
+/** "Not sure what to watch?": a random good movie; works without a profile. */
+export function getRandom(
+  filters: FeedFilterState,
+  shown: readonly number[],
+  signal?: AbortSignal,
+): Promise<RandomAnswer> {
+  const query = randomQuery(filters, shown);
+  return apiFetch(`/api/random${query ? `?${query}` : ""}`, { signal });
 }
 
 export function resolveMovie(

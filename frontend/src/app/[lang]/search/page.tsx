@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { MovieRow } from "@/components/MovieRow";
+import { RandomMovieBlock } from "@/components/search/RandomMovieBlock";
 import { SearchFilters } from "@/components/search/SearchFilters";
 import { AppLink } from "@/components/ui/AppLink";
 import { Chip } from "@/components/ui/Chip";
@@ -50,12 +51,22 @@ import {
   usesTitlesApi,
   type SearchState,
 } from "@/lib/searchFilters";
+import type { FeedOptions } from "@/lib/feedFilters";
 import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
 import { GOALS, trackGoal } from "@/lib/analytics";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 
 const ANCHOR_KEY = "search";
+
+/** The chips of "Not sure what to watch?" offer the genres of the catalogue (both sections). */
+function randomOptions(facets: CatalogFacets | null): FeedOptions | null {
+  if (!facets) return null;
+  return {
+    genres: facets.genres.map((g) => ({ id: g.id, name: g.name_en, name_ru: g.name_ru })),
+    types: ["movie", "tv"],
+  };
+}
 /** How many pages of which address were loaded: "Back" from a movie brings the same list. */
 const PAGES_KEY = "cinemate.search.pages";
 
@@ -360,7 +371,7 @@ function Search() {
       </div>
 
       {facets && (
-        <div className="mt-6">
+        <div className="ny-below-bar mt-6">
           <SearchFilters
             facets={facets}
             state={state}
@@ -419,6 +430,7 @@ function Search() {
                 </ul>
               </section>
             )}
+            {isBlank(state) && <RandomMovieBlock options={randomOptions(facets)} />}
             <AppLink href={toHref("/movies")} className="text-small font-medium text-link hover:underline">
               {t("catalog.browse.all")}
             </AppLink>

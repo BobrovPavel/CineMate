@@ -640,3 +640,26 @@ class CatalogOverviewOut(BaseModel):
     type: Literal["movie", "tv"]
     shelves: list[OverviewShelfOut]
     genres: list[OverviewGenreOut]
+
+
+class RandomMovieOut(BaseModel):
+    """The movie of "Not sure what to watch?" with what its card shows."""
+
+    id: int
+    type: Literal["movie", "tv"]
+    title: str
+    original_title: str | None
+    year: int | None
+    runtime: int | None
+    genres: list[str]
+    overview: str
+    poster_path: str
+    ratings: list[RatingSourceOut]
+
+
+class RandomOut(BaseModel):
+    """``movie`` is ``null`` when nothing fits the filters (``total`` is then ``0``); ``total``
+    is how many movies fit them for this visitor."""
+
+    movie: RandomMovieOut | None
+    total: int
