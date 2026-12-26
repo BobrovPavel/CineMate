@@ -83,14 +83,19 @@ describe("toggleChip", () => {
 describe("chips", () => {
   it("counts and lists the chosen ones in the order of the row", () => {
     const state = { genre: 35, type: "tv" as const, yearFrom: 2010 };
-    expect(activeChips(state)).toEqual(["tv", "recent", "genre"]);
+    expect(activeChips(state)).toEqual(["genre", "tv", "recent"]);
     expect(filterCount(state)).toBe(3);
     expect(filterCount({})).toBe(0);
   });
 
   it("shows a type or a genre only when the API offered it", () => {
-    expect(visibleChips(OPTIONS)).toEqual(["movie", "tv", "short", "recent", "genre"]);
-    expect(visibleChips({ genres: [], types: ["movie"] })).toEqual(["movie", "short", "recent"]);
+    expect(visibleChips(OPTIONS)).toEqual(["genre", "movie", "tv", "short", "recent"]);
+    expect(visibleChips({ genres: [], types: ["movie"] })).toEqual(["short", "recent"]);
+    expect(visibleChips({ genres: [], types: ["tv"] }, { type: "tv" })).toEqual([
+      "tv",
+      "short",
+      "recent",
+    ]);
     expect(visibleChips({ genres: [], types: [] })).toEqual(["short", "recent"]);
   });
 

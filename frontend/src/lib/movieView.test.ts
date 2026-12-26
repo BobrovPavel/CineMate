@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MovieDetail, RecommendationItem } from "./api";
-import { FEED_STORAGE_KEY } from "./feed";
+import { FEED_STORAGE_KEY, FEED_VERSION } from "./feed";
 import { translate } from "./i18n";
 import {
   canWant,
@@ -163,6 +163,7 @@ describe("feedItemFor", () => {
     removeItem: () => {},
   });
   const saved = JSON.stringify({
+    version: FEED_VERSION,
     savedAt: Date.now(),
     sessionId: "s",
     items: [item],
