@@ -644,3 +644,21 @@ def test_migration_0027_ratings_movie_index_also_when_it_exists(db_url):
     assert "ix_ratings_movie_id" not in {i["name"] for i in inspect(engine).get_indexes("ratings")}
     assert main(["migrate", "--database-url", db_url]) == 0
     assert "ix_ratings_movie_id" in {i["name"] for i in inspect(engine).get_indexes("ratings")}
+
+
+def test_migration_0035_capitalizes_genre_names_and_downgrade_restores(db_url):
+    engine = make_engine(db_url)
+    command.upgrade(alembic_config(engine), "0034")
+    _run(engine, "UPDATE genres SET name_ru = 'боевик' WHERE id = 28")
+    _run(engine, "UPDATE genres SET name_ru = 'мыльная опера' WHERE id = 10766")
+    command.upgrade(alembic_config(engine), "0035")
+
+    def names() -> dict[int, str]:
+        with engine.connect() as conn:
+            return dict(conn.execute(text("SELECT id, name_ru FROM genres")).all())
+
+    assert names()[28] == "Боевик"
+    assert names()[10766] == "Мыльная опера"
+    command.downgrade(alembic_config(engine), "0034")
+    assert names()[28] == "боевик"
+    assert names()[10766] == "мыльная опера"

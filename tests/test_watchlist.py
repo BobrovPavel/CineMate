@@ -65,7 +65,7 @@ def test_add_list_and_remove(client, app):
     assert items[1]["title"] == "M1"
     assert items[1]["title_ru"] == "Ру1"
     assert items[1]["genres"] == ["Drama"]
-    assert items[1]["genres_ru"] == ["драма"]
+    assert items[1]["genres_ru"] == ["Драма"]
     assert items[1]["added_at"] is not None
     assert client.delete("/api/watchlist/1").json()["ok"] is True
     assert [i["movie_id"] for i in client.get("/api/watchlist").json()] == [2]

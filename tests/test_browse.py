@@ -198,7 +198,7 @@ def test_api_kinopoisk_only_for_ru(app, monkeypatch):
 def test_api_facets(app):
     body = TestClient(app).get("/api/public/catalog/facets").json()
     assert body["min_indexable"] == 20
-    assert {"id": COMEDY, "name_en": "Comedy", "name_ru": "комедия", "count": 26} in body["genres"]
+    assert {"id": COMEDY, "name_en": "Comedy", "name_ru": "Комедия", "count": 26} in body["genres"]
     assert body["genre_year"] == [[COMEDY, 2020, 26]]
     assert body["countries"][0] == ["US", 26]
 

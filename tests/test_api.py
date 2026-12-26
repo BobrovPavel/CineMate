@@ -203,7 +203,7 @@ def test_profile_genres_in_both_languages(app):
         ru = client.get("/api/profile", headers={"Accept-Language": "ru"}).json()["items"]
     for body in (en, ru):  # both languages in every answer, the client picks
         assert body[0]["genres"] == ["Fantasy"]
-        assert body[0]["genres_ru"] == ["фэнтези"]
+        assert body[0]["genres_ru"] == ["Фэнтези"]
 
 
 @pytest.mark.parametrize("value", ["1", "true", "YES", "On"])

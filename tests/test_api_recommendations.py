@@ -175,10 +175,10 @@ def test_because_taste_and_genres_in_both_languages(app, client):
             "kind": "genre",
             "id": "14",
             "name": "Fantasy",
-            "name_ru": "фэнтези",
+            "name_ru": "Фэнтези",
         }
         assert item["movie"]["genres"] == ["Fantasy"]
-        assert item["movie"]["genres_ru"] == ["фэнтези"]
+        assert item["movie"]["genres_ru"] == ["Фэнтези"]
 
 
 def test_no_because_taste_without_a_sure_feature(client):

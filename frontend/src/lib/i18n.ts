@@ -160,7 +160,7 @@ const ru = {
   "explain.liked": "Понравилось {n} {people} с похожим вкусом",
   "explain.also": "; они же высоко оценили {titles}",
   "explain.and": "и",
-  "explain.taste": "Вы часто лайкаете {name}",
+  "explain.taste": "Вы часто лайкаете: {name}",
   "explain.twin":
     "Понравилось зрителю, у которого совпало {common} из {of} ваших лайков",
   "explain.nextPart.one": "Следующая часть: вы оценили часть {parts}",

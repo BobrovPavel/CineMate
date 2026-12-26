@@ -63,7 +63,7 @@ def test_get_lists_triggered_categories_with_counts(client):
         "share_percent": 80,
     }
     assert views[("genre", "28")]["name"] == "Action"
-    assert views[("genre", "28")]["name_ru"] == "боевик"
+    assert views[("genre", "28")]["name_ru"] == "Боевик"
     ru = client.get("/api/category-prefs", headers={"Accept-Language": "ru"}).json()
     assert {v["name"] for v in ru if v["kind"] == "genre"} == {
         "Action"

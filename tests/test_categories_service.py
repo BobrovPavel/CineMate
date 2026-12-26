@@ -128,7 +128,7 @@ def test_genre_needs_five_dislikes_and_is_named_in_both_languages(factory):
         "genre",
         "28",
         "Action",
-        "боевик",
+        "Боевик",
         5,
         5,
         False,
