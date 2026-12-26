@@ -58,16 +58,18 @@ def test_get_lists_triggered_categories_with_counts(client):
         "name_ru": "Marvel Studios",
         "disliked": 5,
         "rated": 5,
-        "show": False,
         "state": "hidden",
-        "share_percent": 80,
     }
+    # 5 dislikes are not enough for a genre (10): it is not listed, though it is not hidden
+    assert ("genre", "28") not in views
+
+
+def test_genre_is_listed_with_both_names_once_its_threshold_is_reached(client, app):
+    app.state.recommender_settings = RecommenderSettings(**CF, hide_dislikes_genre=5)
+    views = {(v["kind"], v["key"]): v for v in client.get("/api/category-prefs").json()}
     assert views[("genre", "28")]["name"] == "Action"
     assert views[("genre", "28")]["name_ru"] == "Боевик"
-    ru = client.get("/api/category-prefs", headers={"Accept-Language": "ru"}).json()
-    assert {v["name"] for v in ru if v["kind"] == "genre"} == {
-        "Action"
-    }  # client picks the language
+    assert views[("genre", "28")]["state"] == "hidden"
 
 
 def test_hidden_then_shown_then_hidden_again(client, app):
@@ -81,15 +83,16 @@ def test_hidden_then_shown_then_hidden_again(client, app):
         body = {"kind": kind, "key": key, "show": True}
         assert client.post("/api/category-prefs", json=body).json()["ok"] is True
     assert sorted(position_of_candidates()) == [0, 1, 2]
-    shown = {(v["kind"], v["key"]): v["show"] for v in client.get("/api/category-prefs").json()}
-    assert shown == {("studio", "1"): True, ("genre", "28"): True}
+    assert client.get("/api/category-prefs").json() == []  # returned: not listed
     with app.state.session_factory() as session:
         assert session.scalar(select(UserCategoryPref.mode)) == "show"
 
     for kind, key in (("studio", "1"), ("genre", "28")):
         client.post("/api/category-prefs", json={"kind": kind, "key": key, "show": False})
     assert min(position_of_candidates()) >= len(OTHER) - 2
-    assert {v["show"] for v in client.get("/api/category-prefs").json()} == {False}
+    assert [(v["kind"], v["key"]) for v in client.get("/api/category-prefs").json()] == [
+        ("studio", "1")
+    ]
 
 
 def test_rejects_unknown_kind_and_empty_key(client):
@@ -101,13 +104,13 @@ def test_rejects_unknown_kind_and_empty_key(client):
         assert client.post("/api/category-prefs", json=body).status_code == 422
 
 
-def test_control_variant_sees_no_triggered_categories_but_keeps_overrides(client, app):
+def test_control_variant_sees_no_rule_categories_but_keeps_manual_ones(client, app):
     assert client.get("/api/category-prefs").json()  # rule on: categories triggered
-    body = {"kind": "studio", "key": "1", "show": True}
+    body = {"kind": "studio", "key": "1", "mode": "hide"}
     client.post("/api/category-prefs", json=body)
     app.state.recommender_settings = RecommenderSettings(**CF, ab_variants=("control",))
     views = client.get("/api/category-prefs").json()
-    assert [(v["kind"], v["key"], v["show"]) for v in views] == [("studio", "1", True)]
+    assert [(v["kind"], v["key"], v["state"]) for v in views] == [("studio", "1", "hidden_manual")]
 
 
 def _rate_at(app, user_id, movie_id, value, minute):
@@ -292,24 +295,22 @@ def test_a_liked_movie_does_not_lift_the_rule_above_the_share(client, app):
     studio = views[("studio", "1")]
     assert (studio["disliked"], studio["rated"]) == (5, 6)
     assert studio["state"] == "hidden"
-    assert all(v["state"] in ("hidden", "shown") for v in views.values())
     client.post("/api/category-prefs", json={"kind": "studio", "key": "1", "show": True})
-    shown = {(v["kind"], v["key"]): v for v in client.get("/api/category-prefs").json()}
-    assert shown[("studio", "1")]["state"] == "shown"
+    assert ("studio", "1") not in _states(client)  # returned: gone from the list at once
 
 
 def _states(client):
     return {(v["kind"], v["key"]): v["state"] for v in client.get("/api/category-prefs").json()}
 
 
-def test_kept_category_is_listed_and_hide_moves_it_down_then_auto_restores(client, app):
+def test_not_hidden_category_is_not_listed_and_hide_by_hand_lists_it(client, app):
     user_id = client.get("/api/me").json()["user_id"]
     with app.state.session_factory() as session:
         session.query(Rating).filter(
             Rating.user_id == user_id, Rating.movie_id.in_(MARVEL[:2])
         ).update({"value": 1})
-        session.commit()  # 3 dislikes of 5: kept
-    assert _states(client)[("studio", "1")] == "kept"
+        session.commit()  # 3 dislikes of 5: the share rule does not lower it
+    assert ("studio", "1") not in _states(client)
     assert set(MARVEL_CANDIDATES) & set(ids(client)[:3])
 
     body = {"kind": "studio", "key": "1", "mode": "hide"}
@@ -320,8 +321,18 @@ def test_kept_category_is_listed_and_hide_moves_it_down_then_auto_restores(clien
 
     body["mode"] = "auto"
     client.post("/api/category-prefs", json=body)
-    assert _states(client)[("studio", "1")] == "kept"
+    assert ("studio", "1") not in _states(client)
     assert set(MARVEL_CANDIDATES) & set(ids(client)[:3])
+
+
+def test_every_listed_category_is_lowered_in_the_feed(client):
+    """The list and the feed use one function: a listed category's movies are not on top."""
+    states = _states(client)
+    assert ("studio", "1") in states
+    assert min(ids(client).index(m) for m in MARVEL_CANDIDATES) >= len(OTHER) - 2
+    client.post("/api/category-prefs", json={"kind": "studio", "key": "1", "show": True})
+    assert ("studio", "1") not in _states(client)
+    assert sorted(ids(client).index(m) for m in MARVEL_CANDIDATES) == [0, 1, 2]
 
 
 def test_kept_is_absent_below_the_dislike_threshold(client, app):
@@ -342,4 +353,4 @@ def test_mode_and_show_are_exclusive(client):
         assert client.post("/api/category-prefs", json=body).status_code == 422
     body = {"kind": "studio", "key": "1", "mode": "show"}
     assert client.post("/api/category-prefs", json=body).json()["ok"] is True
-    assert _states(client)[("studio", "1")] == "shown"
+    assert ("studio", "1") not in _states(client)

@@ -832,8 +832,8 @@ def category_prefs(
     session: Annotated[Session, Depends(get_db_session)],
     store: Annotated[MatrixStore, Depends(get_matrix_store)],
 ) -> list[CategoryPrefOut]:
-    """Categories lowered in the feed (by the rule or by hand), those the user chose to show and
-    those the share rule keeps (``state`` ``hidden``, ``hidden_manual``, ``shown``, ``kept``).
+    """Categories lowered in the feed right now: by the rule (``hidden``) or by hand
+    (``hidden_manual``). A returned or not lowered category is not listed.
 
     Settings are those of the user's A/B variant, as in ``GET /api/recommendations``."""
     settings = request.app.state.recommender_settings
