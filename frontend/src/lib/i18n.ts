@@ -17,7 +17,7 @@ const ru = {
   "nav.profile": "Профиль",
   "nav.language": "Язык интерфейса",
   "nav.theme": "Светлая тема",
-  "nav.snow": "Снег",
+  "nav.snow": "Новогоднее оформление",
 
   "footer.privacy": "Конфиденциальность",
   "footer.data": "Данные о фильмах и оценках —",
@@ -556,7 +556,7 @@ const en: Record<MessageKey, string> = {
   "nav.profile": "Profile",
   "nav.language": "Interface language",
   "nav.theme": "Light theme",
-  "nav.snow": "Snow",
+  "nav.snow": "New Year look",
 
   "footer.privacy": "Privacy",
   "footer.data": "Movie data and ratings —",

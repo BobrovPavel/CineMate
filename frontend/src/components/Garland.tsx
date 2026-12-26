@@ -1,7 +1,5 @@
 "use client";
 
-import type { CSSProperties } from "react";
-
 import { useNewYear } from "@/components/NewYearProvider";
 
 const BULBS = 24;
@@ -25,7 +23,7 @@ function wirePath(): string {
   return d;
 }
 
-/** A string of lights under the header: decorative, never takes events, twinkles by CSS. */
+/** A string of lights under the header: decorative, never takes events, lit steadily (nothing moves). */
 export function Garland() {
   const { enabled } = useNewYear();
   if (!enabled) return null;
@@ -41,13 +39,7 @@ export function Garland() {
             key={i}
             className="ny-bulb"
             data-c={i % 4}
-            style={
-              {
-                left: `${x.toFixed(2)}%`,
-                top: `${y.toFixed(1)}px`,
-                animationDelay: `${((i * 0.37) % 2.4).toFixed(2)}s`,
-              } as CSSProperties
-            }
+            style={{ left: `${x.toFixed(2)}%`, top: `${y.toFixed(1)}px` }}
           />
         );
       })}
