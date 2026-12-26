@@ -16,22 +16,79 @@ export function categoryCount(lang: Lang, c: CategoryPref): string {
 /** What the user sees for a category; the API decides it, the frontend never recomputes the rule. */
 export type CategoryState = CategoryPref["state"];
 
-export function categoryState(c: CategoryPref): CategoryState {
-  return c.state;
+/** A listed category. `inFeed` is set locally once it stopped being hidden while its movie list
+ * is open: the row stays until the list is closed, so it does not vanish under the hand. */
+export type ListedCategory = CategoryPref & { inFeed?: boolean };
+
+export type RowState = CategoryState | "in_feed";
+
+export function categoryState(c: ListedCategory): RowState {
+  return c.inFeed ? "in_feed" : c.state;
 }
 
-const STATE_ORDER: Record<CategoryState, number> = {
+const STATE_ORDER: Record<RowState, number> = {
   hidden: 0,
   hidden_manual: 1,
-  shown: 2,
-  kept: 3,
+  in_feed: 2,
 };
 
-/** The section order: by the rule, by hand, returned by hand, kept. Stable; does not mutate. */
-export function orderCategories(prefs: CategoryPref[]): CategoryPref[] {
+/** The section order: by the rule, by hand, then rows left open. Stable; does not mutate. */
+export function orderCategories<T extends ListedCategory>(prefs: T[]): T[] {
   return [...prefs].sort(
     (a, b) => STATE_ORDER[categoryState(a)] - STATE_ORDER[categoryState(b)],
   );
+}
+
+/**
+ * The category went back to the feed: its row leaves the list, unless its movie list is open,
+ * then it stays (marked `inFeed`) until the list is closed. Does not mutate.
+ */
+export function returnToFeed(
+  prefs: ListedCategory[],
+  id: CategoryId,
+  open: boolean,
+): ListedCategory[] {
+  const key = categoryId(id);
+  if (!open) return prefs.filter((c) => categoryId(c) !== key);
+  return prefs.map((c) => (categoryId(c) === key ? { ...c, inFeed: true } : c));
+}
+
+/** Puts one row back after "Undo" or a failed request (in place, with its `inFeed` mark off). */
+export function restoreRow(
+  prefs: ListedCategory[],
+  row: ListedCategory,
+  index: number,
+): ListedCategory[] {
+  const key = categoryId(row);
+  if (prefs.some((c) => categoryId(c) === key && !c.inFeed)) return prefs;
+  const rest = prefs.filter((c) => categoryId(c) !== key);
+  rest.splice(Math.max(0, Math.min(index, rest.length)), 0, row);
+  return rest;
+}
+
+/**
+ * The list after a reload: what the API says, plus rows that left the API's list while their
+ * movie list is open (kept as `inFeed` until it is closed).
+ */
+export function mergeLoaded(
+  loaded: CategoryPref[],
+  current: ListedCategory[],
+  open: ReadonlySet<string>,
+): ListedCategory[] {
+  const ids = new Set(loaded.map(categoryId));
+  const kept = current
+    .filter((c) => !ids.has(categoryId(c)) && open.has(categoryId(c)))
+    .map((c) => ({ ...c, inFeed: true }));
+  return orderCategories([...loaded, ...kept]);
+}
+
+/** The movie list of a row was closed: a row that is already back in the feed goes. */
+export function dropInFeed(
+  prefs: ListedCategory[],
+  id: CategoryId,
+): ListedCategory[] {
+  const key = categoryId(id);
+  return prefs.filter((c) => !(categoryId(c) === key && c.inFeed));
 }
 
 /** The movie list is fetched on the first expansion only, never while loading or loaded. */
@@ -57,23 +114,14 @@ export function toggleLabelKey(
   return open ? "categories.close" : "categories.open";
 }
 
-/** The explanation, the action button and the mode it sets, shown above the movie list. */
-export function stateAction(state: CategoryState): {
+/** The explanation and the action button (none for a row already back in the feed). */
+export function stateAction(state: RowState): {
   explain:
     | "categories.explainHidden"
     | "categories.explainShown"
-    | "categories.explainManual"
-    | "categories.explainKept";
-  button:
-    | "categories.bringBack"
-    | "categories.moveDown"
-    | "categories.stopHide"
-    | "categories.hideNow";
-  label:
-    | "categories.bringBackLabel"
-    | "categories.moveDownLabel"
-    | "categories.stopHideLabel"
-    | "categories.hideNowLabel";
+    | "categories.explainManual";
+  button: "categories.bringBack" | "categories.stopHide" | null;
+  label: "categories.bringBackLabel" | "categories.stopHideLabel" | null;
   mode: CategoryMode;
 } {
   switch (state) {
@@ -85,25 +133,19 @@ export function stateAction(state: CategoryState): {
         mode: "show",
       };
     case "hidden_manual":
+      // "show", not "auto": the rule could lower the category again at once
       return {
         explain: "categories.explainManual",
         button: "categories.stopHide",
         label: "categories.stopHideLabel",
-        mode: "auto",
-      };
-    case "kept":
-      return {
-        explain: "categories.explainKept",
-        button: "categories.hideNow",
-        label: "categories.hideNowLabel",
-        mode: "hide",
+        mode: "show",
       };
     default:
       return {
         explain: "categories.explainShown",
-        button: "categories.moveDown",
-        label: "categories.moveDownLabel",
-        mode: "auto",
+        button: null,
+        label: null,
+        mode: "show",
       };
   }
 }
@@ -141,11 +183,11 @@ export function withCategoryMovieAt(
  * «Скрыть» / «Смотрел» drop the rating (`rated` also falls). `undo` reverses it (rollback).
  */
 export function withDislikeGone(
-  prefs: CategoryPref[],
+  prefs: ListedCategory[],
   id: CategoryId,
   action: DislikeAction,
   undo = false,
-): CategoryPref[] {
+): ListedCategory[] {
   const step = undo ? -1 : 1;
   return prefs.map((c) => {
     if (categoryId(c) !== categoryId(id)) return c;
@@ -198,15 +240,15 @@ export const DISLIKE_TOAST: Record<DislikeAction, MessageKey> = {
  */
 export function leaveCategory(
   lists: Record<string, { movies: CategoryMovie[] } | undefined>,
-  prefs: CategoryPref[],
+  prefs: ListedCategory[],
   category: CategoryId,
   movieId: number,
   action: DislikeAction,
 ): {
   nextMovies: CategoryMovie[];
-  nextPrefs: CategoryPref[];
+  nextPrefs: ListedCategory[];
   backMovies: (current: CategoryMovie[]) => CategoryMovie[];
-  backPrefs: (current: CategoryPref[]) => CategoryPref[];
+  backPrefs: (current: ListedCategory[]) => ListedCategory[];
 } | null {
   const list = lists[categoryId(category)];
   const index = list

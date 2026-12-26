@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy.orm import sessionmaker
 
@@ -24,7 +26,7 @@ def factory():
 
 
 def settings(**changes):
-    return RecommenderSettings(**{**CF, **changes})
+    return RecommenderSettings(**{**CF, "hide_dislikes_genre": 5, **changes})
 
 
 def feed(factory, **changes):
@@ -74,7 +76,7 @@ def test_a_like_below_the_share_cancels_the_rule(factory):
     build(factory, dislikes=3, target_likes=[MARVEL[4]])  # 3 of 4 = 75 %
     ids = feed(factory)
     assert set(ids[:3]) <= set(MARVEL_CANDIDATES + MARVEL[3:4])
-    assert {v.state for v in prefs(factory)} == {"kept"}  # shown, but not moved down
+    assert prefs(factory) == []  # not moved down, so not listed
 
 
 def test_a_like_above_the_share_keeps_the_rule(factory):
@@ -87,9 +89,8 @@ def test_a_like_above_the_share_keeps_the_rule(factory):
 
 def test_share_setting_changes_the_outcome_without_code(factory):
     build(factory, dislikes=4, target_likes=[MARVEL[4]])
-    views = prefs(factory, hide_min_dislike_share=0.9)
-    assert {v.state for v in views} == {"kept"}
-    assert {v.share_percent for v in views} == {90}
+    assert {v.state for v in prefs(factory)} == {"hidden"}
+    assert prefs(factory, hide_min_dislike_share=0.9) == []
 
 
 def test_big_studio_is_not_recognisable(factory):
@@ -124,14 +125,13 @@ def test_genre_needs_five_dislikes_and_is_named_in_both_languages(factory):
         s.add(Rating(user_id=1, movie_id=MARVEL[4], value=-1))
         s.commit()
     [view] = prefs(factory, **only_genre)
-    assert (view.kind, view.key, view.name, view.name_ru, view.disliked, view.rated, view.show) == (
+    assert (view.kind, view.key, view.name, view.name_ru, view.disliked, view.rated) == (
         "genre",
         "28",
         "Action",
         "Боевик",
         5,
         5,
-        False,
     )
 
 
@@ -139,12 +139,7 @@ def test_counts_n_of_n_and_names(factory):
     build(factory, dislikes=5, company=True)
     views = {(v.kind, v.key): v for v in prefs(factory)}
     studio = views[("studio", "1")]
-    assert (studio.name, studio.disliked, studio.rated, studio.show) == (
-        "Marvel Studios",
-        5,
-        5,
-        False,
-    )
+    assert (studio.name, studio.disliked, studio.rated) == ("Marvel Studios", 5, 5)
     assert ("genre", "28") in views
 
 
@@ -158,15 +153,13 @@ def test_override_restores_places_and_removing_it_restores_the_rule(factory):
             set_category_pref(s, s.get(User, 1), kind, key, True)
         s.commit()
     assert set(feed(factory)[:3]) == set(MARVEL_CANDIDATES)
-    shown = {(v.kind, v.key): v for v in prefs(factory)}
-    assert shown[("studio", "1")].show is True
-    assert shown[("studio", "1")].disliked == 5
+    assert prefs(factory) == []  # returned: not listed
 
-    # new dislikes do not cancel the override
+    # a few new dislikes do not lower it again
     with factory() as s:
         s.add_all([Rating(user_id=1, movie_id=m, value=-1) for m in MARVEL_CANDIDATES[:1]])
         s.commit()
-    assert prefs(factory)[0].show is True
+    assert prefs(factory) == []
 
     with factory() as s:
         for kind, key in (("studio", "1"), ("genre", "28")):
@@ -246,40 +239,31 @@ def test_rule_never_lifts_and_show_is_not_lower_than_rule_with_taste(factory):
         assert shown.index(m) <= with_rule.index(m)
 
 
-def test_kept_needs_the_dislike_threshold_and_is_listed_after_the_others(factory):
+def test_below_the_dislike_threshold_or_share_nothing_is_listed(factory):
     build(factory, dislikes=2, target_likes=[MARVEL[4]])  # 2 of 3: below 3 dislikes
     assert prefs(factory) == []
     with factory() as s:
-        s.query(Rating).filter(Rating.user_id == 1, Rating.movie_id == MARVEL[2]).delete()
         s.add(Rating(user_id=1, movie_id=MARVEL[2], value=-1))
+        s.commit()
+    assert prefs(factory) == []  # 3 of 4: 75 %
+    with factory() as s:
         s.add(Rating(user_id=1, movie_id=MARVEL[3], value=-1))
         s.commit()
-    views = prefs(factory)  # 4 of 5... now 80 %: hidden
-    assert {v.state for v in views} == {"hidden"}
+    assert {v.state for v in prefs(factory)} == {"hidden"}  # 4 of 5: 80 %
 
 
-def test_kept_category_shows_counts_and_percent(factory):
-    build(factory, dislikes=3, target_likes=[MARVEL[3], MARVEL[4]])  # 3 of 5 = 60 %
-    studio = next(v for v in prefs(factory) if v.kind == "studio")
-    assert (studio.state, studio.disliked, studio.rated, studio.share_percent) == (
-        "kept",
-        3,
-        5,
-        80,
-    )
-    assert not studio.show
-
-
-def test_hide_moves_a_kept_category_down_at_any_share(factory):
+def test_hide_moves_a_category_down_at_any_share_and_lists_it(factory):
     build(factory, dislikes=3, target_likes=[MARVEL[4]])
     assert set(MARVEL_CANDIDATES) & set(feed(factory)[:3])  # the rule keeps it on top
+    assert prefs(factory) == []
     with factory() as s:
         set_category_mode(s, s.get(User, 1), "studio", "1", "hide")
         set_category_mode(s, s.get(User, 1), "genre", "28", "hide")
         s.commit()
     assert not set(MARVEL_CANDIDATES) & set(feed(factory)[:20])
     studio = next(v for v in prefs(factory) if v.kind == "studio")
-    assert studio.state == "hidden_manual" and not studio.show
+    assert studio.state == "hidden_manual"
+    assert (studio.disliked, studio.rated) == (3, 4)
 
 
 def test_hide_works_without_any_dislikes_and_with_the_rule_off(factory):
@@ -300,7 +284,7 @@ def test_auto_removes_hide_and_the_rule_decides_again(factory):
         set_category_mode(s, s.get(User, 1), "studio", "1", "auto")
         s.commit()
         assert s.query(UserCategoryPref).count() == 0
-    assert {v.state for v in prefs(factory)} == {"kept"}
+    assert prefs(factory) == []
 
 
 def test_mode_switches_between_show_and_hide_and_validates(factory):
@@ -316,11 +300,85 @@ def test_mode_switches_between_show_and_hide_and_validates(factory):
             set_category_mode(s, user, "actor", "1", "hide")
 
 
-def test_states_are_ordered_rule_manual_shown_kept(factory):
+def test_states_are_ordered_rule_then_manual(factory):
     build(factory, dislikes=5, collection=True)
     with factory() as s:
         user = s.get(User, 1)
         set_category_mode(s, user, "genre", "28", "show")
         set_category_mode(s, user, "collection", "1", "hide")
         s.commit()
-    assert [v.state for v in prefs(factory)] == ["hidden", "hidden_manual", "shown"]
+    assert [(v.kind, v.state) for v in prefs(factory)] == [
+        ("studio", "hidden"),
+        ("collection", "hidden_manual"),
+    ]
+
+
+def _genre_ratings(factory, dislikes, likes, start, at):
+    """Ratings of ``dislikes`` + ``likes`` new Action movies of user 1 made at ``at``."""
+    from cinemate.db.models import Movie, MovieGenre
+
+    with factory() as s:
+        ids = range(start, start + dislikes + likes)
+        s.add_all([Movie(id=i, title=f"g{i}", tmdb_type="movie") for i in ids])
+        s.flush()
+        for n, i in enumerate(ids):
+            s.add(MovieGenre(movie_id=i, genre_id=28))
+            s.add(Rating(user_id=1, movie_id=i, value=-1 if n < dislikes else 1, created_at=at))
+            s.add_all([Rating(user_id=u, movie_id=i, value=1) for u in range(2, 9)])
+        s.commit()
+
+
+@pytest.mark.parametrize(
+    ("dislikes", "likes", "listed"),
+    [(9, 0, False), (10, 0, True), (11, 1, True), (10, 3, False)],
+)
+def test_genre_rule_uses_ten_dislikes_by_default(factory, dislikes, likes, listed):
+    with factory() as s:
+        seed(s, dislikes=0, company=False)
+        s.commit()
+    _genre_ratings(factory, dislikes, likes, 200, datetime(2026, 1, 1, tzinfo=UTC))
+    with factory() as s:
+        views = get_category_prefs(
+            s,
+            MatrixStore(factory),
+            s.get(User, 1),
+            settings=RecommenderSettings(**CF),
+        )
+    assert [v.key for v in views if v.kind == "genre" and v.key == "28"] == (
+        ["28"] if listed else []
+    )
+
+
+def test_returned_category_is_counted_anew(factory):
+    """After the return only newer ratings count: 9 new dislikes do nothing, 10 lower it again,
+    and the old dislikes do not count."""
+    with factory() as s:
+        seed(s, dislikes=0, company=False)
+        s.commit()
+    old = datetime(2026, 1, 1, tzinfo=UTC)
+    _genre_ratings(factory, 10, 0, 200, old)  # the rule lowers Action
+    assert [(v.kind, v.key) for v in prefs(factory, hide_dislikes_genre=10)] == [("genre", "28")]
+    with factory() as s:
+        set_category_mode(s, s.get(User, 1), "genre", "28", "show")
+        s.get(UserCategoryPref, (1, "genre", "28")).updated_at = datetime(2026, 2, 1, tzinfo=UTC)
+        s.commit()
+    assert prefs(factory, hide_dislikes_genre=10) == []
+    _genre_ratings(factory, 9, 0, 300, datetime(2026, 3, 1, tzinfo=UTC))
+    assert prefs(factory, hide_dislikes_genre=10) == []  # 9 new: as usual
+    _genre_ratings(factory, 1, 0, 400, datetime(2026, 3, 2, tzinfo=UTC))
+    [view] = prefs(factory, hide_dislikes_genre=10)
+    assert (view.kind, view.key, view.state) == ("genre", "28", "hidden")
+    assert (view.disliked, view.rated) == (10, 10)  # the old ones are not counted
+
+
+def test_returned_category_with_new_likes_stays_in_the_feed(factory):
+    with factory() as s:
+        seed(s, dislikes=0, company=False)
+        s.commit()
+    _genre_ratings(factory, 10, 0, 200, datetime(2026, 1, 1, tzinfo=UTC))
+    with factory() as s:
+        set_category_mode(s, s.get(User, 1), "genre", "28", "show")
+        s.get(UserCategoryPref, (1, "genre", "28")).updated_at = datetime(2026, 2, 1, tzinfo=UTC)
+        s.commit()
+    _genre_ratings(factory, 10, 3, 300, datetime(2026, 3, 1, tzinfo=UTC))  # 10 of 13
+    assert prefs(factory, hide_dislikes_genre=10) == []

@@ -6,6 +6,7 @@ No web framework is used here. The session is only read from.
 import random
 from bisect import bisect_left
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal
 
 import numpy as np
@@ -25,6 +26,8 @@ from cinemate.db.models import (
     UserCategoryPref,
 )
 from cinemate.recommender.categories import (
+    CategoryKey,
+    CategoryStats,
     category_stats,
     column_categories,
     demote,
@@ -46,6 +49,7 @@ from cinemate.recommender.taste import (
     LANGUAGE,
     TYPE,
     FeatureKey,
+    TasteData,
     diversify_candidates,
     rerank_candidates,
     taste_reason,
@@ -148,6 +152,91 @@ def _reason_name(
     else:
         return None
     return (names[1], names[0]) if names else None
+
+
+@dataclass(frozen=True)
+class LoweredCategory:
+    """A category moved down in the feed: ``state`` is ``hidden`` (the rule) or
+    ``hidden_manual`` (the user), ``stat`` the user's counts the rule saw."""
+
+    state: Literal["hidden", "hidden_manual"]
+    stat: CategoryStats
+
+
+def _utc(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def lowered_categories(
+    session: Session,
+    data: RatingsMatrix,
+    taste: TasteData,
+    row: csr_matrix,
+    user: User,
+    settings: RecommenderSettings,
+) -> dict[CategoryKey, LoweredCategory]:
+    """The categories moved down for ``user``: the one place the feed and the profile list use.
+
+    By hand (``hide`` override) always; by the rule when dislikes reach the threshold of the kind
+    and make ``min_dislike_share`` of the ratings in it, unless the user returned the category
+    (``show`` override). A returned category is counted anew: only ratings made after the return
+    (``ratings.created_at`` later than ``user_category_prefs.updated_at``) count, so enough new
+    dislikes lower it again. ``row`` is the user's matrix row (see :func:`with_fresh_row`).
+    """
+    prefs = {
+        (kind, key): (mode, _utc(updated))
+        for kind, key, mode, updated in session.execute(
+            select(
+                UserCategoryPref.kind,
+                UserCategoryPref.key,
+                UserCategoryPref.mode,
+                UserCategoryPref.updated_at,
+            ).where(UserCategoryPref.user_id == user.id)
+        )
+    }
+    thresholds = settings.category_thresholds
+    studio_max = thresholds.studio_max_movies
+    stats = category_stats(taste, row, studio_max)
+    lowered: dict[CategoryKey, LoweredCategory] = {}
+    if settings.hide_categories:
+        returned = {key: at for key, (mode, at) in prefs.items() if mode == "show"}
+        for key in triggered_categories(
+            {k: v for k, v in stats.items() if k not in returned}, thresholds
+        ):
+            lowered[key] = LoweredCategory("hidden", stats[key])
+        if returned:
+            rated = [
+                (bisect_left(data.movie_ids, movie_id), movie_id, value, _utc(created))
+                for movie_id, value, created in session.execute(
+                    select(Rating.movie_id, Rating.value, Rating.created_at).where(
+                        Rating.user_id == user.id, Rating.created_at.is_not(None)
+                    )
+                )
+            ]
+            for key, at in returned.items():
+                columns = [
+                    (col, value)
+                    for col, movie_id, value, created in rated
+                    if created > at
+                    and col < len(data.movie_ids)
+                    and data.movie_ids[col] == movie_id
+                ]
+                fresh = csr_matrix(
+                    (
+                        np.array([v for _, v in columns], dtype=row.dtype),
+                        (np.zeros(len(columns), dtype=int), np.array([c for c, _ in columns])),
+                    ),
+                    shape=row.shape,
+                )
+                since = category_stats(taste, fresh, studio_max)
+                if key in triggered_categories(
+                    {key: since[key]} if key in since else {}, thresholds
+                ):
+                    lowered[key] = LoweredCategory("hidden", since[key])
+    for key, (mode, _) in prefs.items():
+        if mode == "hide":
+            lowered[key] = LoweredCategory("hidden_manual", stats.get(key, CategoryStats()))
+    return lowered
 
 
 def with_fresh_row(session: Session, data: RatingsMatrix, user: User) -> tuple[csr_matrix, int]:
@@ -321,21 +410,20 @@ def get_recommendations(
 
     taste = data.taste
     row = matrix[user_index]
-    hidden: set[tuple[str, str]] = set()
-    shown: set[tuple[str, str]] = set()
-    manual: set[tuple[str, str]] = set()
-    for kind, key, mode in session.execute(
-        select(UserCategoryPref.kind, UserCategoryPref.key, UserCategoryPref.mode).where(
-            UserCategoryPref.user_id == user.id
-        )
-    ):
-        (shown if mode == "show" else manual).add((kind, key))
+    hidden: set[CategoryKey] = set()
+    shown: set[CategoryKey] = set()
     if taste is not None:
-        hidden = set(manual)  # moved down by hand, whatever the share
-        if settings.hide_categories:
-            thresholds = settings.category_thresholds
-            stats = category_stats(taste, row, thresholds.studio_max_movies)
-            hidden |= triggered_categories(stats, thresholds) - shown
+        lowered = lowered_categories(session, data, taste, row, user, settings)
+        hidden = set(lowered)
+    shown = {
+        (kind, key)
+        for kind, key, mode in session.execute(
+            select(UserCategoryPref.kind, UserCategoryPref.key, UserCategoryPref.mode).where(
+                UserCategoryPref.user_id == user.id
+            )
+        )
+        if mode == "show"
+    }
     disliked_cols = disliked_columns(row)
     penalty_on = (
         settings.dislike_item_weight > 0

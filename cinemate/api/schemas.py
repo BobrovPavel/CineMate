@@ -365,8 +365,8 @@ class CategoryPrefIn(BaseModel):
 
 
 class CategoryPrefOut(BaseModel):
-    """A category moved down by the rule or by hand, shown by the user, or kept by the share
-    rule; ``disliked`` of ``rated`` is the "N of N", ``share_percent`` the rule's threshold."""
+    """A category moved down in the feed by the rule or by hand; ``disliked`` of ``rated`` is
+    the "N of N". Categories that are not moved down are not listed."""
 
     kind: Literal["collection", "studio", "genre", "anime"]
     key: str
@@ -374,9 +374,7 @@ class CategoryPrefOut(BaseModel):
     name_ru: str
     disliked: int
     rated: int
-    show: bool
-    state: Literal["hidden", "hidden_manual", "shown", "kept"]
-    share_percent: int
+    state: Literal["hidden", "hidden_manual"]
 
 
 class CategoryMovieOut(BaseModel):

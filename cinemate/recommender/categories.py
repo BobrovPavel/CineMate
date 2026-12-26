@@ -31,7 +31,7 @@ class CategoryThresholds:
     collection: int = 3
     studio: int = 3
     anime: int = 3
-    genre: int = 5
+    genre: int = 10  # 5 was wrong for 46 % of people, 10 for 22 %: docs/EVALUATION.md
     studio_max_movies: int = 150  # a studio with more rated movies in the pool is not recognisable
     min_dislike_share: float = 0.8  # disliked / rated needed besides the count
 
@@ -103,16 +103,6 @@ def triggered_categories(
         if stat.disliked >= thresholds.min_dislikes(key[0])
         and stat.disliked >= thresholds.min_dislike_share * stat.rated - 1e-9
     }
-
-
-def kept_categories(
-    stats: dict[CategoryKey, CategoryStats], thresholds: CategoryThresholds
-) -> set[CategoryKey]:
-    """Categories with enough dislikes that the share rule still keeps in the feed: the likes
-    make dislikes less than ``min_dislike_share`` of the ratings."""
-    return {
-        key for key, stat in stats.items() if stat.disliked >= thresholds.min_dislikes(key[0])
-    } - triggered_categories(stats, thresholds)
 
 
 def demote[T](items: Sequence[T], is_hidden: Callable[[T], bool], keep: int = KEEP_TOP) -> list[T]:

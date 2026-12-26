@@ -21,22 +21,17 @@ from cinemate.recommender.categories import (
     KINDS,
     STUDIO_KIND,
     CategoryKey,
-    category_stats,
     column_categories,
-    kept_categories,
-    triggered_categories,
 )
-from cinemate.services.recommendations import with_fresh_row
+from cinemate.services.recommendations import lowered_categories, with_fresh_row
 
 CATEGORY_MODES = ("show", "hide", "auto")
 
 
 @dataclass(frozen=True)
 class CategoryView:
-    """A category with the user's counts. ``state`` is ``hidden`` (moved down by the rule),
-    ``hidden_manual`` (moved down by the user), ``shown`` (the user overrode the rule) or
-    ``kept`` (enough dislikes, but under ``share_percent`` of the ratings: not moved down).
-    ``show`` is ``True`` only for ``shown``. ``disliked`` of ``rated`` is the "N of N"."""
+    """A category moved down in the feed: ``state`` is ``hidden`` (by the rule) or
+    ``hidden_manual`` (by the user). ``disliked`` of ``rated`` is the "N of N"."""
 
     kind: str
     key: str
@@ -44,12 +39,10 @@ class CategoryView:
     name_ru: str
     disliked: int
     rated: int
-    show: bool
     state: str
-    share_percent: int
 
 
-_STATE_ORDER = {"hidden": 0, "hidden_manual": 1, "shown": 2, "kept": 3}
+_STATE_ORDER = {"hidden": 0, "hidden_manual": 1}
 
 
 def set_category_mode(session: Session, user: User, kind: str, key: str, mode: str) -> None:
@@ -84,52 +77,29 @@ def get_category_prefs(
     user: User,
     settings: RecommenderSettings | None = None,
 ) -> list[CategoryView]:
-    """Categories moved down by the rule or by the user, those the user overrode and those with
-    enough dislikes the share rule keeps. Order: by the rule, by hand, shown by hand, kept; most
+    """Only the categories that are moved down in the feed right now, decided by the same
+    function as the feed (:func:`lowered_categories`). Order: by the rule, then by hand; most
     disliked first within a state. Names in both languages (collections and studios as stored
     from TMDB)."""
     settings = settings or RecommenderSettings()
-    modes: dict[CategoryKey, str] = {
-        (kind, key): mode
-        for kind, key, mode in session.execute(
-            select(UserCategoryPref.kind, UserCategoryPref.key, UserCategoryPref.mode).where(
-                UserCategoryPref.user_id == user.id
-            )
-        )
-    }
     data = store.get(user.pool)
-    stats = {}
-    states: dict[CategoryKey, str] = {}
-    thresholds = settings.category_thresholds
-    if data.taste is not None:
-        matrix, index = with_fresh_row(session, data, user)
-        stats = category_stats(data.taste, matrix[index], thresholds.studio_max_movies)
-        if settings.hide_categories:
-            for key in triggered_categories(stats, thresholds):
-                states[key] = "hidden"
-            for key in kept_categories(stats, thresholds):
-                states[key] = "kept"
-    for key, mode in modes.items():
-        if mode == "hide":
-            states[key] = "hidden_manual"
-        elif mode == "show":
-            states[key] = "shown"
-    names = _names(session, set(states))
-    percent = round(thresholds.min_dislike_share * 100)
+    if data.taste is None:
+        return []
+    matrix, index = with_fresh_row(session, data, user)
+    lowered = lowered_categories(session, data, data.taste, matrix[index], user, settings)
+    names = _names(session, set(lowered))
     views = []
-    for key, state in states.items():
-        stat = stats.get(key)
+    for key, item in lowered.items():
+        en, ru = names.get(key, (key[1], key[1]))
         views.append(
             CategoryView(
                 kind=key[0],
                 key=key[1],
-                name=names.get(key, (key[1], key[1]))[0],
-                name_ru=names.get(key, (key[1], key[1]))[1],
-                disliked=stat.disliked if stat else 0,
-                rated=stat.rated if stat else 0,
-                show=state == "shown",
-                state=state,
-                share_percent=percent,
+                name=en,
+                name_ru=ru,
+                disliked=item.stat.disliked,
+                rated=item.stat.rated,
+                state=item.state,
             )
         )
     return sorted(views, key=lambda v: (_STATE_ORDER[v.state], -v.disliked, v.kind, v.key))

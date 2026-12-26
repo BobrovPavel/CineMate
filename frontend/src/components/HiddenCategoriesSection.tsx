@@ -18,8 +18,6 @@ import {
   postClearRating,
   postRating,
   type CategoryMovie,
-  type CategoryMode,
-  type CategoryPref,
 } from "@/lib/api";
 import {
   categoryCount,
@@ -27,9 +25,12 @@ import {
   categoryState,
   DISLIKE_TOAST,
   dislikedMovies,
+  dropInFeed,
   leaveCategory,
   MARKS_CHANGED_EVENT,
-  orderCategories,
+  mergeLoaded,
+  restoreRow,
+  returnToFeed,
   sendDislikeAction,
   shouldLoadMovies,
   stateAction,
@@ -38,6 +39,7 @@ import {
   withDislikeGone,
   withoutCategoryMovie,
   type DislikeAction,
+  type ListedCategory,
 } from "@/lib/categories";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
@@ -54,21 +56,28 @@ type MoviesState = {
   movies: CategoryMovie[];
 };
 
-/** Profile section: categories moved down by the rule or shown by the user, with a switch. */
+/**
+ * Profile section: the categories moved down in the feed right now (by the rule or by hand).
+ * A returned category leaves the list at once ("Undo" for 5 s). A category that stops being
+ * hidden because of the user's changes in its open movie list stays, saying so, until the list
+ * is closed.
+ */
 export function HiddenCategoriesSection() {
   const t = useT();
   const deferred = useDeferredAction();
   const locale = useLocale();
-  const [prefs, setPrefs] = useState<CategoryPref[] | null>(null);
-  const [pending, setPending] = useState<Set<string>>(new Set());
+  const [prefs, setPrefs] = useState<ListedCategory[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [lists, setLists] = useState<Record<string, MoviesState>>({});
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const openRef = useRef(openIds);
+  openRef.current = openIds;
   const started = useRef(false);
 
   const load = useCallback(async () => {
     try {
-      setPrefs(orderCategories(await fetchCategoryPrefs()));
+      const loaded = await fetchCategoryPrefs();
+      setPrefs((current) => mergeLoaded(loaded, current ?? [], openRef.current));
     } catch {
       setMessage(t("categories.loadError"));
     }
@@ -80,27 +89,37 @@ export function HiddenCategoriesSection() {
     void load();
   }, [load]);
 
-  /** Sets the mode; the state and the explanation come from the API once it is saved. */
-  async function changeMode(category: CategoryPref, mode: CategoryMode) {
+  /** The row leaves the list at once; "Undo" puts it back, with no request. */
+  function bringBack(category: ListedCategory) {
     const id = categoryId(category);
-    if (pending.has(id)) return;
+    const index = (prefs ?? []).findIndex((c) => categoryId(c) === id);
+    const wasOpen = openRef.current.has(id);
     setMessage(null);
-    setPending((s) => new Set(s).add(id));
-    try {
-      await postCategoryMode(category.kind, category.key, mode);
-      await load();
-    } catch {
-      setMessage(t("categories.saveError"));
-    } finally {
-      setPending((s) => {
-        const copy = new Set(s);
-        copy.delete(id);
-        return copy;
-      });
-    }
+    deferred.run({
+      message: t("categories.toastBack", {
+        name: displayName(category, locale),
+      }),
+      errorMessage: t("categories.saveError"),
+      apply: () => {
+        setOpenIds((s) => {
+          const copy = new Set(s);
+          copy.delete(id); // a closed row is not kept by the reload after the request
+          return copy;
+        });
+        setPrefs((p) => (p ? returnToFeed(p, category, false) : p));
+      },
+      rollback: () => {
+        if (wasOpen) setOpenIds((s) => new Set(s).add(id));
+        setPrefs((p) => (p ? restoreRow(p, category, index) : p));
+      },
+      send: async ({ keepalive }) => {
+        await postCategoryMode(category.kind, category.key, "show", keepalive);
+        await load();
+      },
+    });
   }
 
-  async function loadMovies(category: CategoryPref) {
+  async function loadMovies(category: ListedCategory) {
     const id = categoryId(category);
     setLists((l) => ({ ...l, [id]: { status: "loading", movies: [] } }));
     try {
@@ -115,10 +134,11 @@ export function HiddenCategoriesSection() {
     }
   }
 
-  function toggleRow(category: CategoryPref) {
+  function toggleRow(category: ListedCategory) {
     const id = categoryId(category);
     const open = !openIds.has(id);
     setOpenIds((s) => toggleOpen(s, id));
+    if (!open) setPrefs((p) => (p ? dropInFeed(p, category) : p));
     setLists((l) => {
       const copy = { ...l };
       delete copy[`${id}:error`];
@@ -129,7 +149,7 @@ export function HiddenCategoriesSection() {
 
   /** The movie leaves the list and the count drops at once, with "Undo"; the request is deferred. */
   function act(
-    category: CategoryPref,
+    category: ListedCategory,
     movie: CategoryMovie,
     action: DislikeAction,
   ) {
@@ -214,8 +234,7 @@ export function HiddenCategoriesSection() {
                 category={c}
                 open={openIds.has(categoryId(c))}
                 onToggleOpen={() => toggleRow(c)}
-                busy={pending.has(categoryId(c))}
-                onChangeMode={(mode) => void changeMode(c, mode)}
+                onBringBack={() => bringBack(c)}
               >
                 <MovieList
                   state={
@@ -236,15 +255,13 @@ function CategoryRow({
   category,
   open,
   onToggleOpen,
-  busy,
-  onChangeMode,
+  onBringBack,
   children,
 }: {
-  category: CategoryPref;
+  category: ListedCategory;
   open: boolean;
   onToggleOpen: () => void;
-  busy: boolean;
-  onChangeMode: (mode: CategoryMode) => void;
+  onBringBack: () => void;
   children: ReactNode;
 }) {
   const locale = useLocale();
@@ -264,7 +281,7 @@ function CategoryRow({
         className="group flex min-h-14 w-full min-w-0 items-center gap-2 rounded-lg p-2 pl-3 text-left"
       >
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-          <Chip selected={category.show}>{name}</Chip>
+          <Chip>{name}</Chip>
           <span className="min-w-0 text-small break-words text-ink-2">
             {categoryCount(locale, category)}
           </span>
@@ -285,15 +302,14 @@ function CategoryRow({
       <div id={panelId} hidden={!open} className="min-w-0 px-3 pb-3">
         <div className="flex flex-col items-start gap-2 py-2">
           <p className="text-small text-ink-2">
-            {t(action.explain, { percent: category.share_percent ?? 80 })}
+            {t(action.explain)}
           </p>
           {action.button && action.label && (
             <Button
               variant="secondary"
               size="sm"
-              disabled={busy}
               aria-label={t(action.label, { name })}
-              onClick={() => onChangeMode(action.mode)}
+              onClick={onBringBack}
             >
               {t(action.button)}
             </Button>

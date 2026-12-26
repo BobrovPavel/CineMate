@@ -96,13 +96,10 @@ def test_triggers_by_kind_thresholds_and_a_like_cancels():
 
     assert triggered([-1, -1, 0, 0, 0, 0]) == set()
     assert triggered([-1, -1, -1, 0, 0, 0]) == {("collection", "1"), ("studio", "1")}
-    assert triggered([-1] * 5 + [0]) == {("collection", "1"), ("studio", "1"), ("genre", "35")}
+    # a genre needs 10 dislikes, not 5
+    assert triggered([-1] * 5 + [0]) == {("collection", "1"), ("studio", "1")}
     # 5 dislikes and 1 like: 83 % >= 80 %, so the like no longer cancels the rule
-    assert triggered([-1, -1, -1, -1, -1, 1]) == {
-        ("collection", "1"),
-        ("studio", "1"),
-        ("genre", "35"),
-    }
+    assert triggered([-1, -1, -1, -1, -1, 1]) == {("collection", "1"), ("studio", "1")}
     assert triggered([-1, -1, -1, 1, 1, 1]) == set()  # 50 %
 
 
@@ -114,9 +111,12 @@ def _kinds(disliked, liked, kind):
 @pytest.mark.parametrize(
     ("kind", "disliked", "liked", "expected"),
     [
-        ("genre", 9, 0, True),
-        ("genre", 11, 1, True),  # 92 %
-        ("genre", 8, 2, True),  # exactly 80 %
+        ("genre", 9, 0, False),  # 9 of 9: too few dislikes for a genre
+        ("genre", 10, 0, True),  # 10 of 10
+        ("genre", 11, 1, True),  # 11 of 12: 92 %
+        ("genre", 10, 3, False),  # 10 of 13: 77 %
+        ("genre", 8, 2, False),  # 80 %, but only 8 dislikes
+        ("genre", 12, 3, True),  # exactly 80 %
         ("genre", 7, 3, False),  # 70 %
         ("genre", 4, 0, False),  # too few dislikes
         ("collection", 3, 0, True),
@@ -129,7 +129,7 @@ def test_share_rule_table(kind, disliked, liked, expected):
 
 
 def test_share_is_configurable():
-    stats = {("genre", "1"): CategoryStats(3, 7)}
+    stats = {("collection", "1"): CategoryStats(3, 7)}
     assert not triggered_categories(stats, CategoryThresholds())
     assert triggered_categories(stats, CategoryThresholds(min_dislike_share=0.7))
 

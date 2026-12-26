@@ -163,7 +163,7 @@ def test_category_rule_and_dislike_item_settings():
         s.category_thresholds.studio,
         s.category_thresholds.anime,
         s.category_thresholds.genre,
-    ) == (3, 3, 3, 5)
+    ) == (3, 3, 3, 10)
     parsed = RecommenderSettings.from_env(
         {
             "REC_DISLIKE_ITEM_WEIGHT": "0",
