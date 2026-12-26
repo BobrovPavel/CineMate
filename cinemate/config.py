@@ -42,7 +42,7 @@ class RecommenderSettings:
     hide_dislikes_collection: int = 3
     hide_dislikes_studio: int = 3
     hide_dislikes_anime: int = 3
-    hide_dislikes_genre: int = 5
+    hide_dislikes_genre: int = 10
     hide_min_dislike_share: float = 0.8
     hide_categories: bool = True
     similar_min_support: int = 5
