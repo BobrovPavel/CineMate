@@ -26,6 +26,22 @@ export function themeCookie(theme: Theme): string {
   return `${THEME_COOKIE}=${theme}; path=/; max-age=${THEME_COOKIE_MAX_AGE}; SameSite=Lax`;
 }
 
+/** The theme saved in a `document.cookie` string; dark without a valid one. */
+export function themeFromCookieString(cookies: string): Theme {
+  const m = cookies.match(new RegExp(`(?:^|; )${THEME_COOKIE}=([^;]*)`));
+  return pickTheme(m?.[1]);
+}
+
+/** Re-apply the saved theme. For pages the browser renders itself (the 404): the inline script of
+ *  the layout does not run there, so `data-theme` would stay at the default. */
+export function applySavedTheme(): void {
+  const theme = themeFromCookieString(document.cookie);
+  if (document.documentElement.dataset.theme !== theme) {
+    document.documentElement.dataset.theme = theme;
+  }
+  if (theme !== DEFAULT_THEME) syncThemeColor(theme);
+}
+
 /** Remember the choice for a year and apply it at once, without a reload. */
 export function setTheme(theme: Theme): void {
   document.cookie = themeCookie(theme);

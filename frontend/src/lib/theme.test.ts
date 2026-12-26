@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, THEMES, isTheme, pickTheme, themeCookie, toggleTheme } from "./theme";
+import {
+  DEFAULT_THEME,
+  THEMES,
+  isTheme,
+  pickTheme,
+  themeCookie,
+  themeFromCookieString,
+  toggleTheme,
+} from "./theme";
 
 describe("pickTheme", () => {
   it("defaults to dark without a valid cookie", () => {
@@ -39,5 +47,18 @@ describe("isTheme / themeCookie", () => {
     expect(themeCookie("light")).toBe(
       "cinemate_theme=light; path=/; max-age=31536000; SameSite=Lax",
     );
+  });
+});
+
+describe("themeFromCookieString", () => {
+  it("reads the saved theme among other cookies", () => {
+    expect(themeFromCookieString("a=1; cinemate_theme=light; b=2")).toBe("light");
+    expect(themeFromCookieString("cinemate_theme=dark")).toBe("dark");
+  });
+
+  it("falls back to dark", () => {
+    expect(themeFromCookieString("")).toBe("dark");
+    expect(themeFromCookieString("cinemate_theme=neon")).toBe("dark");
+    expect(themeFromCookieString("x_cinemate_theme=light")).toBe("dark");
   });
 });
