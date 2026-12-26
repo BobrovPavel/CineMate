@@ -59,7 +59,8 @@ def set_category_mode(session: Session, user: User, kind: str, key: str, mode: s
             session.delete(pref)
     elif pref is None:
         session.add(UserCategoryPref(user_id=user.id, kind=kind, key=key, mode=mode))
-    elif pref.mode != mode:
+    elif pref.mode != mode or mode == "show":
+        # Every return to the feed restarts the count, even when the mode is already ``show``.
         pref.mode = mode
         pref.updated_at = datetime.now(UTC)
     session.flush()

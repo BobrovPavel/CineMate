@@ -382,3 +382,22 @@ def test_returned_category_with_new_likes_stays_in_the_feed(factory):
         s.commit()
     _genre_ratings(factory, 10, 3, 300, datetime(2026, 3, 1, tzinfo=UTC))  # 10 of 13
     assert prefs(factory, hide_dislikes_genre=10) == []
+
+
+def test_second_return_counts_ratings_anew(factory):
+    """The category can be returned again: each return stores a new date, even in mode show."""
+    with factory() as s:
+        seed(s, dislikes=0, company=False)
+        s.commit()
+    _genre_ratings(factory, 10, 0, 200, datetime(2026, 1, 1, tzinfo=UTC))
+    with factory() as s:
+        set_category_mode(s, s.get(User, 1), "genre", "28", "show")
+        s.get(UserCategoryPref, (1, "genre", "28")).updated_at = datetime(2026, 2, 1, tzinfo=UTC)
+        s.commit()
+    _genre_ratings(factory, 10, 0, 300, datetime(2026, 3, 1, tzinfo=UTC))
+    assert [v.key for v in prefs(factory, hide_dislikes_genre=10)] == ["28"]
+    for _ in range(2):  # the second request is a retry and changes nothing
+        with factory() as s:
+            set_category_mode(s, s.get(User, 1), "genre", "28", "show")
+            s.commit()
+        assert prefs(factory, hide_dislikes_genre=10) == []
