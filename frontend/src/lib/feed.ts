@@ -1,5 +1,6 @@
 // Pure logic of the infinite recommendations feed: paging, dedup, saved state.
 
+import type { MovieDetail } from "./api";
 import type { FeedOptions } from "./feedFilters";
 
 export const MIN_VISIBLE = 8;
@@ -49,6 +50,8 @@ export type SavedFeed<T> = {
   filters?: string;
   /** What the API offered for filters, so the row of chips needs no wait after "Back". */
   options?: FeedOptions;
+  /** Reactions of the cards by movie id, so "Back" shows the same pressed buttons. */
+  marks?: Record<number, Pick<MovieDetail, "id" | "user_value" | "user_mark">>;
 };
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;

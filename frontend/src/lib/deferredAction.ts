@@ -64,6 +64,20 @@ export class DeferredActions {
     return true;
   }
 
+  /**
+   * Drops the pending action `spec` with no request and no rollback: a newer action on the same
+   * movie replaces it, so only the last one is sent. `false` when it was not pending.
+   */
+  supersede(spec: DeferredSpec): boolean {
+    const dropped = this.queue.cancel();
+    if (dropped === null) return false;
+    if (dropped !== spec) {
+      this.queue.enqueue(dropped);
+      return false;
+    }
+    return true;
+  }
+
   /** Sends the pending action now; resolves to `false` if a request failed. */
   flush(options: SendOptions = { keepalive: false }): Promise<boolean> {
     return this.queue.flush(options);

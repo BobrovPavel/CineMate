@@ -27,6 +27,21 @@ describe("DeferredActions", () => {
     expect(spec.send).toHaveBeenCalledExactlyOnceWith({ keepalive: false });
   });
 
+  it("supersede убирает ожидающее действие без запроса и без отката", () => {
+    const { actions, make } = setup();
+    const first = make();
+    const second = make();
+    actions.run(first);
+    expect(actions.supersede(second)).toBe(false);
+    expect(actions.hasPending).toBe(true);
+    expect(actions.supersede(first)).toBe(true);
+    actions.run(second);
+    vi.advanceTimersByTime(5000);
+    expect(first.send).not.toHaveBeenCalled();
+    expect(first.rollback).not.toHaveBeenCalled();
+    expect(second.send).toHaveBeenCalledOnce();
+  });
+
   it("отменённое действие не отправляется и откатывает интерфейс", () => {
     const { actions, make } = setup();
     const spec = make();
