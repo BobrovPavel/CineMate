@@ -19,5 +19,8 @@
 # must not write to the database at once; an IMDb error does not cancel the Kinopoisk run).
 # Off unless KINOPOISK_SYNC=on (docs/DEPLOY.md, section 10).
 0 5 * * 0 flock -n /tmp/import-imdb-ratings.lock cinemate import-imdb-ratings; flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-ratings
+# Sundays 09:00 - add popular Kinopoisk movies the catalog lacks (search in TMDB for the cases the
+# sync could not match, docs/DEPLOY.md); after the Kinopoisk run above. Same lock: never together
+0 9 * * 0 flock -n /tmp/kinopoisk-ratings.lock cinemate kinopoisk-review find-missing --rps 30
 # Monday-Saturday 06:00 - continue a Kinopoisk run stopped by a captcha or a deploy (same lock)
 0 6 * * 1-6 flock -n /tmp/kinopoisk-ratings.lock cinemate sync-kinopoisk-ratings --resume-only

@@ -379,6 +379,7 @@ $DC logs --tail 100 caddy
 | пн–сб 04:00             | `cinemate enrich-movies --extended --workers 8 --rps 30`, затем `cinemate fill-russian-names --workers 8 --rps 30` |
 | воскресенье 05:00       | `cinemate import-imdb-ratings`, затем `cinemate sync-kinopoisk-ratings` |
 | пн–сб 06:00             | `cinemate sync-kinopoisk-ratings --resume-only`                 |
+| воскресенье 09:00       | `cinemate kinopoisk-review find-missing --rps 30`               |
 
 Если предыдущий запуск той же команды ещё идёт, новый пропускается (`flock`). Файл
 `deploy/crontab` подключён к контейнеру как том: после правки достаточно `$DC restart scheduler`.
@@ -508,6 +509,19 @@ $DC exec scheduler flock -n /tmp/sync-watch-providers.lock cinemate sync-watch-p
   $DC --profile tools run --rm app kinopoisk-review apply --file data/kinopoisk_review.csv
   ```
 
+- *Добавить в каталог популярные фильмы, которых в нём нет.* Каталог грузился с порогом
+  популярности TMDB, поэтому многие известные фильмы остались без пары. Команда ищет в TMDB
+  нерешённые `unmatched` (от самых оцениваемых) и добавляет только надёжные совпадения. Первый
+  запуск — вручную, после первого полного прогона `sync-kinopoisk-ratings`; сначала посмотреть
+  сводку, потом запустить по-настоящему (`TMDB_API_KEY` берётся из `.env`):
+  ```bash
+  $DC --profile tools run --rm app kinopoisk-review find-missing --dry-run --limit 100 --rps 30
+  $DC --profile tools run --rm app kinopoisk-review find-missing --rps 30
+  ```
+  Дальше команду запускает планировщик по воскресеньям в 09:00 UTC, через несколько часов после
+  сбора рейтингов (под тем же замком `/tmp/kinopoisk-ratings.lock`). Один случай ищется не чаще
+  раза в 30 дней, так что повторные запуски берут только новые случаи. Остальное остаётся в
+  разборе (`kinopoisk-review export`, варианты TMDB — в колонке `tmdb_urls`).
 - *Включить сбор.* По умолчанию он выключен. Один раз проверьте на сервере:
   ```bash
   echo 'KINOPOISK_SYNC=on' >> .env

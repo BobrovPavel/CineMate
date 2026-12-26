@@ -6,6 +6,7 @@ The sync run writes every ``unmatched`` / ``ambiguous`` / ``duplicate`` card to
 """
 
 import csv
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -14,11 +15,12 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from cinemate.db.catalog import find_movie
+from cinemate.db.catalog import find_movie, movie_from_details
 from cinemate.db.external_ratings import upsert_external_ratings
 from cinemate.db.match import normalize_title
 from cinemate.db.models import ExternalRating, KinopoiskReview, Movie, MovieExternalId
 from cinemate.kinopoisk import KpItem
+from cinemate.tmdb import TmdbClient, TmdbError
 
 KINDS = ("unmatched", "ambiguous", "duplicate")
 SKIP = "skip"
@@ -45,7 +47,7 @@ COLUMNS = (
 YEAR_HINT = "год ±1"
 
 
-def _aware(moment: datetime) -> datetime:
+def aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
@@ -221,6 +223,15 @@ def export_review(
                 movies = _year_hints(session, row)
                 hint = YEAR_HINT if movies else ""
             cands = [_candidate(m) for m in movies]
+            if (
+                row.kind == "unmatched"
+            ):  # variants TMDB gave to ``find-missing``, not in the catalog
+                known = {c.tmdb_url for c in cands}
+                for tmdb_type, tmdb_id, title, year in load_candidates(row.tmdb_candidates):
+                    url = TMDB_URL.format(tmdb_type, tmdb_id)
+                    if url not in known:
+                        cands.append(_Candidate(0, title, year, url))
+                        known.add(url)
             writer.writerow(
                 [
                     row.kp_id,
@@ -232,7 +243,7 @@ def export_review(
                     row.media_type or "",
                     "" if row.rating is None else row.rating,
                     "" if row.votes is None else row.votes,
-                    SEPARATOR.join(str(c.movie_id) for c in cands),
+                    SEPARATOR.join("" if c.movie_id == 0 else str(c.movie_id) for c in cands),
                     SEPARATOR.join(c.title for c in cands),
                     SEPARATOR.join("" if c.year is None else str(c.year) for c in cands),
                     SEPARATOR.join(c.tmdb_url for c in cands),
@@ -244,6 +255,16 @@ def export_review(
 
 
 # ---------------------------------------------------------------- apply
+
+
+def load_candidates(text: str | None) -> list[tuple[str, int, str, int | None]]:
+    """The variants ``find-missing`` stored in ``tmdb_candidates``: ``(type, id, title, year)``;
+    anything unreadable gives ``[]``."""
+    try:
+        rows = json.loads(text) if text else []
+        return [(str(t), int(i), str(title), y) for t, i, title, y in rows]
+    except (ValueError, TypeError):
+        return []
 
 
 @dataclass
@@ -306,6 +327,20 @@ def unlink_kp(session: Session, kp_id: str, movie_id: int) -> None:
         )
 
 
+def _add_from_tmdb(session: Session, client: TmdbClient | None, pair: tuple[str, int]) -> Movie:
+    """Create the catalog movie of a TMDB pair; ``_RowError`` if that cannot be done."""
+    name = f"{pair[0]}/{pair[1]}"
+    if client is None:
+        raise _RowError(f"фильма {name} нет в каталоге (без TMDB_API_KEY он не добавляется)")
+    try:
+        details = client.fetch_details(*pair)
+    except TmdbError as exc:
+        raise _RowError(f"TMDB не ответил по {name}: {exc}") from None
+    if details is None:
+        raise _RowError(f"фильма {name} нет в TMDB (404)")
+    return movie_from_details(session, details)
+
+
 def _catalog_peer_row(session: Session, kp_id: int, movie: Movie, now: datetime) -> KinopoiskReview:
     reviews = load_reviews(session, [kp_id])
     record_duplicate_peer(session, reviews, kp_id, movie, now)
@@ -361,11 +396,18 @@ def _skip(session: Session, row: KinopoiskReview) -> None:
         unlink_kp(session, kp, link.movie_id)
 
 
-def apply_decisions(session: Session, path: Path, now: datetime | None = None) -> ApplyStats:
+def apply_decisions(
+    session: Session,
+    path: Path,
+    now: datetime | None = None,
+    client: TmdbClient | None = None,
+) -> ApplyStats:
     """Apply the ``decision`` column of an exported file; the caller commits.
 
     A row with an error is skipped (its line number is in ``errors``) and changes nothing.
-    A decision identical to the stored one is not applied again.
+    A decision identical to the stored one is not applied again. ``tmdb:<type>/<id>`` of a movie
+    that is not in the catalog adds it from TMDB when a ``client`` is given; without one, or if
+    TMDB does not know the pair, it is an error of that row.
     """
     now = now or datetime.now(UTC)
     rows = _read_rows(path)
@@ -385,7 +427,7 @@ def apply_decisions(session: Session, path: Path, now: datetime | None = None) -
             continue
         try:
             with session.begin_nested():
-                changed = _apply_row(session, raw, text, own, bound, now)
+                changed = _apply_row(session, raw, text, own, bound, now, client)
         except (_RowError, ValueError) as exc:
             stats.errors.append((line, str(exc)))
             continue
@@ -403,6 +445,7 @@ def _apply_row(
     own: set[int],
     bound: dict[int, int],
     now: datetime,
+    client: TmdbClient | None = None,
 ) -> bool:
     try:
         kp_id = int((raw.get("kp_id") or "").strip())
@@ -427,7 +470,7 @@ def _apply_row(
         else:
             movie = find_movie(session, tmdb=target)
             if movie is None:
-                raise _RowError(f"фильма {target[0]}/{target[1]} нет в каталоге")
+                movie = _add_from_tmdb(session, client, target)
         taken = bound.get(movie.id)
         if taken is not None and taken != kp_id:
             raise _RowError(f"фильм {movie.id} уже закреплён за kp_id {taken} в этом файле")
