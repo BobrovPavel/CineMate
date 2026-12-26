@@ -49,6 +49,8 @@ export type RandomSaved = {
   shown: number[];
   movie: RandomMovie;
   wanted: boolean;
+  /** The language the movie was loaded in; `null` for what was kept without it. */
+  lang: string | null;
 };
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -79,6 +81,7 @@ export function parseSaved(raw: string | null): RandomSaved | null {
       shown: data.shown.filter((x): x is number => typeof x === "number").slice(-MAX_SHOWN),
       movie: data.movie,
       wanted: data.wanted === true,
+      lang: typeof data.lang === "string" ? data.lang : null,
     };
   } catch {
     return null;

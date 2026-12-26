@@ -19,12 +19,7 @@ import type { FeedFilterState, FeedOptions } from "@/lib/feedFilters";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { formatRuntime } from "@/lib/movie";
 import { WANT_LIST_HREF } from "@/lib/profile";
-import {
-  addShown,
-  loadSaved,
-  save,
-  type RandomMovie,
-} from "@/lib/randomMovie";
+import { addShown, loadSaved, save, type RandomMovie } from "@/lib/randomMovie";
 import { planSearchAction } from "@/lib/search";
 import { useDeferredAction } from "@/lib/useDeferredAction";
 
@@ -101,7 +96,11 @@ export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
   // First paint: what the tab kept ("Back" from the movie), otherwise a new movie.
   useEffect(() => {
     const saved = loadSaved(window.sessionStorage);
-    if (saved) {
+    if (saved && saved.lang !== lang) {
+      // The movie was loaded in another language (or without one): keep the chips, ask anew.
+      setFilters(saved.filters);
+      draw(saved.filters, false);
+    } else if (saved) {
       shown.current = saved.shown;
       setFilters(saved.filters);
       setMovie(saved.movie);
@@ -116,9 +115,15 @@ export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
 
   useEffect(() => {
     if (status === "ready" && movie) {
-      save(window.sessionStorage, { filters, shown: shown.current, movie, wanted });
+      save(window.sessionStorage, {
+        filters,
+        shown: shown.current,
+        movie,
+        wanted,
+        lang,
+      });
     }
-  }, [status, movie, filters, wanted]);
+  }, [status, movie, filters, wanted, lang]);
 
   function change(next: FeedFilterState) {
     setFilters(next);
@@ -191,18 +196,31 @@ export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
           )}
         >
           <div className="relative row-span-1 md:row-span-3">
-            <Poster
-              path={movie.poster_path}
+            <AppLink
+              href={toHref(`/movies/${movie.id}`)}
+              tabIndex={-1}
+              aria-hidden="true"
+              className="block"
+            >
+              <Poster
+                path={movie.poster_path}
+                title={movie.title}
+                kind={movie.type}
+                width={176}
+                maxWidth={176}
+                decorative
+              />
+            </AppLink>
+            <BookmarkButton
               title={movie.title}
-              kind={movie.type}
-              width={176}
-              maxWidth={176}
-              decorative
+              pressed={wanted}
+              onClick={() => toggleWant(movie)}
             />
-            <BookmarkButton title={movie.title} pressed={wanted} onClick={() => toggleWant(movie)} />
           </div>
           <div className="min-w-0 md:self-start">
-            <h3 className="line-clamp-3 text-title font-semibold text-ink">{movie.title}</h3>
+            <h3 className="line-clamp-3 text-title font-semibold text-ink">
+              <AppLink href={toHref(`/movies/${movie.id}`)}>{movie.title}</AppLink>
+            </h3>
             <p className="mt-1 text-small text-ink-2">{meta(movie, t)}</p>
             {ratings.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">

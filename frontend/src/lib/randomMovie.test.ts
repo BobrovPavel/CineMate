@@ -70,8 +70,25 @@ describe("what the tab keeps", () => {
 
   it("brings the same movie, chips and shown back", () => {
     const s = storage();
-    save(s, { filters: { genre: 18 }, shown: [1, 7], movie, wanted: true });
-    expect(loadSaved(s)).toEqual({ filters: { genre: 18 }, shown: [1, 7], movie, wanted: true });
+    save(s, {
+      filters: { genre: 18 },
+      shown: [1, 7],
+      movie,
+      wanted: true,
+      lang: "ru",
+    });
+    expect(loadSaved(s)).toEqual({
+      filters: { genre: 18 },
+      shown: [1, 7],
+      movie,
+      wanted: true,
+      lang: "ru",
+    });
+  });
+
+  it("reads a record kept without a language as language-less", () => {
+    const raw = JSON.stringify({ movie, shown: [], filters: {} });
+    expect(parseSaved(raw)?.lang).toBeNull();
   });
 
   it("ignores anything unexpected", () => {
@@ -92,7 +109,15 @@ describe("what the tab keeps", () => {
       removeItem: () => {},
     };
     expect(loadSaved(blocked)).toBeNull();
-    expect(() => save(blocked, { filters: {}, shown: [], movie, wanted: false })).not.toThrow();
+    expect(() =>
+      save(blocked, {
+        filters: {},
+        shown: [],
+        movie,
+        wanted: false,
+        lang: "en",
+      }),
+    ).not.toThrow();
     expect(RANDOM_KEY).toContain("random");
   });
 });
