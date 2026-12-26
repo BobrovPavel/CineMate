@@ -662,3 +662,14 @@ def test_migration_0035_capitalizes_genre_names_and_downgrade_restores(db_url):
     command.downgrade(alembic_config(engine), "0034")
     assert names()[28] == "боевик"
     assert names()[10766] == "мыльная опера"
+
+
+def test_migration_0035_old_names_match_the_genre_dictionary():
+    import importlib
+
+    from cinemate.genres import GENRES
+
+    migration = importlib.import_module("migrations.versions.0035_genre_names_capitalized")
+    assert {g.id: g.name_ru for g in GENRES} == {
+        i: n[:1].upper() + n[1:] for i, n in migration.OLD_NAMES.items()
+    }
