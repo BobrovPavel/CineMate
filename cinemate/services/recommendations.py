@@ -111,7 +111,7 @@ class RecommendationsResult:
 
 
 _TYPE_NAMES = {"movie": ("фильмы", "movies"), "tv": ("сериалы", "TV shows")}
-_ANIMATION_NAMES = {"animation": ("мультфильмы", "animation"), "anime": ("аниме", "anime")}
+_ANIMATION_NAMES = {"animation": ("Мультфильмы", "animation"), "anime": ("Аниме", "anime")}
 # language code -> (Russian prepositional form, English name)
 _LANGUAGE_NAMES = {
     "en": ("английском", "English"),

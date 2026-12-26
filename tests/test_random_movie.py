@@ -105,7 +105,7 @@ def test_card_has_what_the_block_shows(anon):
     assert movie["year"] == 2001 and movie["runtime"] == 150
     assert movie["overview"] == "О фильме 2"
     assert movie["poster_path"] == "/p.jpg"
-    assert movie["genres"] == ["комедия"]
+    assert movie["genres"] == ["Комедия"]
     assert movie["ratings"][0]["source"] == "imdb" and movie["ratings"][0]["value"] == 8.0
 
 

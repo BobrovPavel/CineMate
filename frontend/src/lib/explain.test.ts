@@ -72,7 +72,7 @@ describe("explainCollaborative (en)", () => {
 
 describe("explainTaste", () => {
   it("говорит о вкусе на двух языках", () => {
-    expect(explainTaste("ru", "фэнтези")).toBe("Вы часто лайкаете фэнтези");
+    expect(explainTaste("ru", "Фэнтези")).toBe("Вы часто лайкаете: Фэнтези");
     expect(explainTaste("en", "fantasy")).toBe("You often like fantasy");
   });
 });

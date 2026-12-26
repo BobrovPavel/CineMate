@@ -107,7 +107,7 @@ def test_import_from_tmdb_writes_features():
     movie = import_from_tmdb(session, _client(MOVIE_PAYLOAD), "movie", 1726)
     session.commit()
     assert _names(session, movie) == ["Action", "Science Fiction"]
-    assert _names(session, movie, "ru") == ["боевик", "фантастика"]
+    assert _names(session, movie, "ru") == ["Боевик", "Фантастика"]
     assert movie.collection_id == 131292
     assert session.get(Collection, 131292).name == "Iron Man Collection"
     assert session.get(Company, 420).logo_path == "/m.png"
@@ -247,4 +247,19 @@ def test_api_genres_in_both_languages():
         for lang in ("en", "ru"):  # both languages whatever the request language
             body = client.get("/api/movies/1", headers={"accept-language": lang}).json()
             assert body["genres"] == ["Drama", "Comedy"]
-            assert body["genres_ru"] == ["драма", "комедия"]
+            assert body["genres_ru"] == ["Драма", "Комедия"]
+
+
+def test_russian_genre_names_start_with_a_capital_letter():
+    from cinemate.genres import GENRES
+
+    assert all(g.name_ru[0].isupper() for g in GENRES)
+
+
+def test_legacy_genre_names_match_in_any_case():
+    from cinemate.genres import legacy_genre_ids
+
+    assert legacy_genre_ids(["боевик", "БОЕВИК", "Боевик", "Мыльная опера"]) == (
+        [28, 10766],
+        [],
+    )

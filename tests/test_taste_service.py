@@ -115,7 +115,7 @@ def test_reason_only_for_a_sure_feature(factory):
 def test_reason_name_in_both_languages(factory):
     build(factory, {DRAMA: [10, 11], FANTASY: [20, 21]})
     items = {i.movie.id: i for i in _ids(factory, _settings(taste_weight=2)).items}
-    assert (items[20].because_taste.name, items[20].because_taste.name_ru) == ("Fantasy", "фэнтези")
+    assert (items[20].because_taste.name, items[20].because_taste.name_ru) == ("Fantasy", "Фэнтези")
 
 
 def test_no_reason_with_fewer_than_three_likes(factory):
