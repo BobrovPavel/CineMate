@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -51,9 +51,23 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
+import { TOAST_DURATION_MS } from "@/components/ui/Toast";
+import { ACTIVE_MS, COLLAPSE_MS } from "@/lib/feedCard";
 import { LocaleProvider } from "@/lib/LocaleProvider";
 
 import RecommendationsPage from "./page";
+
+/** From the press to the moment the card is gone: the lit button, then the collapse. */
+const LEAVE_MS = ACTIVE_MS + COLLAPSE_MS;
+
+/** Every button of a card and the request it ends with (without the last argument, keepalive). */
+const ACTIONS = [
+  { name: "Like", lit: true, request: api.postReactionRating, args: [2, 1, "s1"] },
+  { name: "Dislike", lit: true, request: api.postReactionRating, args: [2, -1, "s1"] },
+  { name: "Watched", lit: true, request: api.postReactionSeen, args: [2, "watched", "s1"] },
+  { name: "Hide", lit: false, request: api.postReactionSeen, args: [2, "not_interested", "s1"] },
+  { name: "Watchlist: Movie 2", lit: true, request: api.postWatchlist, args: [2, "s1"] },
+];
 
 async function open() {
   const view = render(
@@ -61,20 +75,40 @@ async function open() {
       <RecommendationsPage />
     </LocaleProvider>,
   );
-  await screen.findAllByText("Movie 1");
+  await screen.findAllByRole("button", { name: "Like" });
   return view;
 }
 
-/** The button of the first card: the strip has "Like", "Dislike", "Watched", "Hide". */
-function press(name: string, card = 0) {
-  fireEvent.click(screen.getAllByRole("button", { name })[card]);
+const wait = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+/** The ids of the cards on the page, in order. */
+const cards = () =>
+  [...document.querySelectorAll("li[data-anchor-id]")].map((li) =>
+    Number(li.getAttribute("data-anchor-id")),
+  );
+
+function button(id: number, name: string): HTMLElement {
+  const card = document.querySelector<HTMLElement>(`li[data-anchor-id="${id}"]`);
+  return within(card!).getByRole("button", { name });
 }
 
-const undo = () => screen.queryByRole("button", { name: "Undo" });
+const press = (id: number, name: string) => fireEvent.click(button(id, name));
+const toastButton = (name: string) => screen.queryByRole("button", { name });
+const requests = () => Object.values(api).reduce((n, call) => n + call.mock.calls.length, 0);
 
 beforeEach(() => {
   window.sessionStorage.clear();
   window.localStorage.clear();
+  // jsdom has no `matchMedia`: motion is allowed.
+  window.matchMedia = ((media: string) => ({
+    matches: false,
+    media,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
   vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 
@@ -84,144 +118,102 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("reactions in the feed", () => {
-  it("a like keeps the card, lights the button and offers Undo", async () => {
+describe("reactions in the feed (DESIGN.md 18.3)", () => {
+  it.each(ACTIONS)(
+    "$name: the card leaves, Undo is offered, one request goes when the toast closes",
+    async ({ name, lit, request, args }) => {
+      await open();
+      press(2, name);
+      expect(cards()).toEqual([1, 2, 3]);
+      if (lit) expect(button(2, name).getAttribute("aria-pressed")).toBe("true");
+      await wait(LEAVE_MS);
+      expect(cards()).toEqual([1, 3]);
+      expect(toastButton("Undo")).not.toBeNull();
+      expect(requests()).toBe(0);
+      await wait(TOAST_DURATION_MS);
+      expect(toastButton("Undo")).toBeNull();
+      expect(request).toHaveBeenCalledWith(...args, false);
+      expect(requests()).toBe(1);
+    },
+  );
+
+  it.each(ACTIONS)(
+    "$name: Undo puts the card back in its place, sends nothing and leaves the buttons free",
+    async ({ name }) => {
+      await open();
+      press(2, name);
+      await wait(LEAVE_MS);
+      fireEvent.click(toastButton("Undo")!);
+      expect(cards()).toEqual([1, 2, 3]);
+      for (const action of ACTIONS.filter((a) => a.lit)) {
+        expect(button(2, action.name).getAttribute("aria-pressed")).toBe("false");
+      }
+      await wait(TOAST_DURATION_MS + LEAVE_MS);
+      expect(requests()).toBe(0);
+      press(2, "Dislike");
+      await wait(LEAVE_MS + TOAST_DURATION_MS);
+      expect(cards()).toEqual([1, 3]);
+      expect(api.postReactionRating).toHaveBeenCalledWith(2, -1, "s1", false);
+      expect(requests()).toBe(1);
+    },
+  );
+
+  it("Undo pressed while the card is still collapsing keeps it", async () => {
     await open();
-    press("Like");
-    expect(screen.getAllByText("Movie 1").length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Like" })[0].getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    expect(undo()).not.toBeNull();
-    // the popup stays: no request has left yet
-    expect(api.postReactionRating).not.toHaveBeenCalled();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5100);
-    });
-    expect(api.postReactionRating).toHaveBeenCalledTimes(1);
+    press(2, "Like");
+    await wait(ACTIVE_MS);
+    fireEvent.click(toastButton("Undo")!);
+    await wait(LEAVE_MS + TOAST_DURATION_MS);
+    expect(cards()).toEqual([1, 2, 3]);
+    expect(requests()).toBe(0);
   });
 
-  it("Undo puts the card back as it was, with no request", async () => {
+  it("the next reaction sends the previous one and offers its own Undo", async () => {
     await open();
-    press("Like");
-    fireEvent.click(undo()!);
-    expect(screen.getAllByRole("button", { name: "Like" })[0].getAttribute("aria-pressed")).toBe(
-      "false",
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000);
-    });
-    expect(api.postReactionRating).not.toHaveBeenCalled();
+    press(1, "Like");
+    await wait(LEAVE_MS);
+    press(3, "Hide");
+    await wait(LEAVE_MS);
+    expect(cards()).toEqual([2]);
+    expect(api.postReactionRating).toHaveBeenCalledWith(1, 1, "s1", false);
+    expect(requests()).toBe(1);
+    fireEvent.click(toastButton("Undo")!);
+    expect(cards()).toEqual([2, 3]);
+    await wait(TOAST_DURATION_MS);
+    expect(requests()).toBe(1);
   });
 
-  it("a like and at once a dislike send only the dislike", async () => {
-    await open();
-    press("Like");
-    press("Dislike");
-    expect(screen.getAllByRole("button", { name: "Like" })[0].getAttribute("aria-pressed")).toBe(
-      "false",
-    );
-    expect(screen.getAllByRole("button", { name: "Dislike" })[0].getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000);
-    });
-    expect(api.postReactionRating).toHaveBeenCalledTimes(1);
-    expect(api.postReactionRating).toHaveBeenCalledWith(1, -1, "s1", false);
-  });
-
-  it("the bookmark pressed twice is taken off", async () => {
-    await open();
-    const bookmark = () => screen.getAllByRole("button", { name: /Movie 1/ }).find(
-      (b) => b.getAttribute("aria-pressed") !== null,
-    )!;
-    fireEvent.click(bookmark());
-    expect(bookmark().getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(bookmark());
-    expect(bookmark().getAttribute("aria-pressed")).toBe("false");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000);
-    });
-    expect(api.postWatchlist).not.toHaveBeenCalled();
-    expect(api.deleteWatchlist).not.toHaveBeenCalled();
-  });
-
-  it("Undo after a like and a dislike goes back to the start", async () => {
-    await open();
-    press("Like");
-    press("Dislike");
-    fireEvent.click(undo()!);
-    for (const name of ["Like", "Dislike"]) {
-      expect(screen.getAllByRole("button", { name })[0].getAttribute("aria-pressed")).toBe("false");
-    }
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000);
-    });
-    expect(api.postReactionRating).not.toHaveBeenCalled();
-  });
-
-  it("a failed request rolls the card back", async () => {
-    api.postReactionRating.mockRejectedValueOnce(new Error("down"));
-    await open();
-    press("Like");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5100);
-    });
-    expect(screen.getAllByRole("button", { name: "Like" })[0].getAttribute("aria-pressed")).toBe(
-      "false",
-    );
-  });
-
-  it("Back shows the same cards with the same reactions", async () => {
+  it.each([
+    ["the toast is open", LEAVE_MS],
+    ["the button is still lit", 0],
+  ])("leaving the page while %s sends the reaction once", async (_, pause) => {
     const view = await open();
-    press("Like");
-    view.unmount();
-    cleanup();
-    await open();
-    expect(screen.getAllByRole("button", { name: "Like" })[0].getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-  });
-
-  it("an old saved feed without reactions still opens", async () => {
-    window.sessionStorage.setItem(
-      "cinemate.feed",
-      JSON.stringify({
-        savedAt: Date.now(),
-        sessionId: "s1",
-        items: [],
-        offset: 0,
-        hasMore: false,
-        strategy: "fallback",
-        scrollY: 0,
-      }),
-    );
-    render(
-      <LocaleProvider lang="en">
-        <RecommendationsPage />
-      </LocaleProvider>,
-    );
-    expect(await screen.findByText(/./, { selector: "h1" })).toBeTruthy();
-  });
-
-  it("Hide takes the card away at once and Undo brings it back to its place", async () => {
-    await open();
-    press("Hide", 1);
-    expect(screen.queryAllByText("Movie 2")).toHaveLength(0);
-    fireEvent.click(undo()!);
-    const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
-    const at = (id: number) => links.findIndex((h) => h?.endsWith(`/movies/${id}`));
-    expect(at(1)).toBeGreaterThanOrEqual(0);
-    expect(at(2)).toBeGreaterThan(at(1));
-    expect(at(2)).toBeLessThan(at(3));
-    expect(api.postReactionSeen).not.toHaveBeenCalled();
-  });
-
-  it("leaving the page sends the reaction", async () => {
-    const view = await open();
-    press("Like");
+    press(1, "Like");
+    await wait(pause);
     view.unmount();
     expect(api.postReactionRating).toHaveBeenCalledWith(1, 1, "s1", true);
+    await wait(LEAVE_MS + TOAST_DURATION_MS);
+    expect(requests()).toBe(1);
+  });
+
+  it("Back opens the same feed without the card", async () => {
+    const view = await open();
+    press(1, "Like");
+    await wait(LEAVE_MS);
+    view.unmount();
+    await open();
+    expect(cards()).toEqual([2, 3]);
+  });
+
+  it("a failed request offers Retry, which sends it again", async () => {
+    api.postReactionRating.mockRejectedValueOnce(new Error("down"));
+    await open();
+    press(1, "Like");
+    await wait(LEAVE_MS + TOAST_DURATION_MS);
+    expect(requests()).toBe(1);
+    fireEvent.click(toastButton("Retry")!);
+    await wait(0);
+    expect(requests()).toBe(2);
+    expect(cards()).toEqual([2, 3]);
   });
 });

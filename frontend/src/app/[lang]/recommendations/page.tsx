@@ -2,7 +2,7 @@
 
 import { Popcorn } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { FeedFilters } from "@/components/FeedFilters";
 import { MovieCard, MovieCardSkeleton } from "@/components/MovieCard";
@@ -35,15 +35,18 @@ import {
   restoreItem,
   saveFeed,
 } from "@/lib/feed";
-import { cardExplanation, cardMeta, cardRatings } from "@/lib/feedCard";
 import {
-  isWanted,
-  canWant,
-  planMovieAction,
-  reactionState,
-  type Marked,
-  type MovieAction,
-} from "@/lib/movieView";
+  ACTIVE_MS,
+  activeState,
+  cardExplanation,
+  cardMeta,
+  cardRatings,
+  COLLAPSE_MS,
+  reactionRequest,
+  TOAST_KEY,
+  type CardAction,
+  type ReactionRequest,
+} from "@/lib/feedCard";
 import { plural } from "@/lib/i18n";
 import { clearAnchor } from "@/lib/scrollAnchor";
 import { useScrollAnchor } from "@/lib/useScrollAnchor";
@@ -51,6 +54,7 @@ import { GOALS, trackGoal, trackGoalOnce } from "@/lib/analytics";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { WANT_LIST_HREF } from "@/lib/profile";
 import { displayTitle } from "@/lib/titles";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useSavePrompt } from "@/lib/useSavePrompt";
 
 const LIMIT = 20;
@@ -61,15 +65,15 @@ const GRID = "grid grid-cols-1 md:grid-cols-3 md:gap-x-6 xl:grid-cols-4";
 type Status = "loading" | "ready" | "error";
 type MoreState = "idle" | "loading" | "error";
 type Shown = RecommendationItem & { sessionId: string };
-/** The reactions of a card (what the buttons show) and the id the plans need. */
-type Marks = Marked;
-/** The pending request of a card, which a newer action of the same kind replaces. */
-type Pending = { id: number; slot: "rating" | "mark"; spec: DeferredSpec; base: Marks };
-
-/** Like and dislike replace each other; "Watched", "Hide" and the bookmark share the mark. */
-function slotOf(action: MovieAction): Pending["slot"] {
-  return action === "like" || action === "dislike" ? "rating" : "mark";
-}
+/** A reaction between the click and the moment the card is gone. */
+type Entry = {
+  item: Shown;
+  reaction: CardAction;
+  timer: ReturnType<typeof setTimeout> | null;
+  committed: boolean;
+  /** "Undo" was pressed: the card must stay. */
+  cancelled: boolean;
+};
 
 export default function RecommendationsPage() {
   return (
@@ -107,6 +111,7 @@ function Feed() {
   const toHref = useHref();
   const toast = useToast();
   const params = useSearchParams();
+  const reducedMotion = useReducedMotion();
   const [status, setStatus] = useState<Status>("loading");
   const [strategy, setStrategy] = useState<"collaborative" | "fallback">(
     "collaborative",
@@ -128,27 +133,38 @@ function Feed() {
   const profile = useRef({ rated: 0, saved: true });
   const [more, setMore] = useState<MoreState>("idle");
   const [hasMore, setHasMore] = useState(true);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
   const started = useRef(false);
   const inflight = useRef(false);
   const sessionId = useRef<string | null>(null);
   const offset = useRef(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
-  // Movies hidden in this page lifetime; never re-added by a later page or the saved feed.
+  // Movies reacted to in this page lifetime; never re-added by a later page or the saved feed.
   const reacted = useRef<Set<number>>(new Set());
-  // What each card shows (liked, bookmarked...), by movie id; kept with the saved feed.
-  const [marks, setMarks] = useState<Record<number, Marks>>({});
-  const marksRef = useRef(marks);
-  const pending = useRef<Pending | null>(null);
+  const entries = useRef<Map<number, Entry>>(new Map());
+  const collapsing = useRef<Set<number>>(new Set());
   const latest = useRef({ items, hasMore, strategy, options, ready: false });
   latest.current = { items, hasMore, strategy, options, ready: status === "ready" };
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const tRef = useRef(t);
   tRef.current = t;
+  const reducedRef = useRef(reducedMotion);
+  reducedRef.current = reducedMotion;
 
   // The deferred queue and its failure toast ("Retry") are shared with the other pages.
   const deferred = useDeferredAction();
   const queue = deferred.actions;
+  /** The deferred request of one reaction. */
+  const specFor = useCallback(
+    (request: ReactionRequest): DeferredSpec =>
+      deferred.register(
+        { send: (options) => sendMovieRequest(request, options) },
+        tRef.current("recommendations.reactError"),
+      ),
+    [deferred],
+  );
+
   // One request at a time. ``reset`` starts a new feed session (and drops the one in flight).
   const fetchPage = useCallback(
     async (reset: boolean) => {
@@ -167,9 +183,6 @@ function Feed() {
         sessionId.current = null;
         offset.current = 0;
         reacted.current = new Set();
-        marksRef.current = {};
-        pending.current = null;
-        setMarks({});
         // An old "Undo" must not bring a card of the previous feed back.
         toastRef.current.dismiss();
         setItems([]);
@@ -246,8 +259,6 @@ function Feed() {
       offset.current = saved.offset;
       setStrategy(saved.strategy);
       setItems(saved.items);
-      marksRef.current = saved.marks ?? {};
-      setMarks(marksRef.current);
       setHasMore(saved.hasMore);
       setStatus("ready");
       return;
@@ -270,7 +281,6 @@ function Feed() {
         scrollY: window.scrollY,
         filters: feedQuery(filtersRef.current),
         options: cur.options ?? undefined,
-        marks: marksRef.current,
       });
     }
     let timer: number | undefined;
@@ -287,7 +297,7 @@ function Feed() {
       window.removeEventListener("pagehide", save);
       save();
     };
-  }, [items, hasMore, status, strategy, options, marks]);
+  }, [items, hasMore, status, strategy, options]);
 
   const canLoad = canRequestPage({
     loading: status !== "ready" || more === "loading",
@@ -315,86 +325,167 @@ function Feed() {
     if (canLoad && needsRefill(items.length)) loadMore();
   }, [canLoad, items.length, loadMore]);
 
-  const writeMarks = useCallback((id: number, next: Marks) => {
-    marksRef.current = { ...marksRef.current, [id]: next };
-    setMarks(marksRef.current);
-  }, []);
-
-  /**
-   * A press on a card (DESIGN.md 11 and 18.3): the button changes at once and the "Undo" toast
-   * opens; the request waits for the toast to close. Only "Hide" takes the card out of the list.
-   * A newer action of the same kind on the same movie replaces the one still waiting.
-   */
-  const act = useCallback(
-    (item: Shown, index: number, action: MovieAction) => {
+  // The card leaves: the reaction goes to the deferred queue and "Undo" is offered.
+  const commit = useCallback(
+    (entry: Entry, index: number) => {
+      if (entry.committed) return;
+      entry.committed = true;
+      const { item, reaction } = entry;
       const id = item.movie.id;
-      const current = marksRef.current[id] ?? { id, user_value: null, user_mark: null };
-      const plan = planMovieAction(current, action, item.sessionId);
-      if (!plan) return;
-      const slot = slotOf(action);
-      const waiting = pending.current;
-      const same = waiting !== null && waiting.id === id && waiting.slot === slot;
-      const chained = same && queue.supersede(waiting.spec) ? waiting : null;
-      // The state the server still has: "Undo" and a failure go back to it.
-      const base = chained ? chained.base : current;
-      const back = chained
-        ? (planMovieAction(base, action, item.sessionId)?.back ?? (() => base))
-        : plan.back;
-      // The action undid the one still waiting: the server has nothing to learn.
-      const nothingToSend =
-        chained !== null &&
-        plan.next.user_value === base.user_value &&
-        plan.next.user_mark === base.user_mark;
-      const hides = plan.next.user_mark === "not_interested";
       const title = displayTitle(item.movie, locale).primary;
-      const spec = deferred.run({
-        message: tRef.current(plan.toast, { title }),
-        link: plan.wantLink
-          ? { text: tRef.current("feed.toastWantLink"), href: WANT_LIST_HREF }
-          : undefined,
-        errorMessage: tRef.current("recommendations.reactError"),
-        apply: () => {
-          writeMarks(id, plan.next);
-          if (hides) {
-            reacted.current.add(id);
-            setItems((prev) => prev.filter((p) => p.movie.id !== id));
-          }
-        },
-        rollback: () => {
-          if (item.sessionId !== sessionId.current) return;
-          writeMarks(id, back(marksRef.current[id] ?? plan.next));
-          if (hides) {
-            reacted.current.delete(id);
-            setItems((prev) => restoreItem(prev, item, index));
-          }
-        },
-        send: (options) => (nothingToSend ? undefined : sendMovieRequest(plan.request, options)),
-      });
-      pending.current = { id, slot, spec, base };
+      const spec = specFor(reactionRequest(reaction, id, item.sessionId));
+      queue.enqueue(spec);
       trackGoalOnce(GOALS.firstReaction, locale);
-      if (plan.request.kind === "rating") {
+      if (reaction === "like" || reaction === "dislike") {
         profile.current.rated += 1;
         savePromptRef.current.request({
           ...profile.current,
-          justLiked: plan.request.value === 1,
+          justLiked: reaction === "like",
         });
       }
+      toastRef.current.show({
+        message: tRef.current(TOAST_KEY[reaction], { title }),
+        // The list opens only after the reaction has reached the server (DESIGN.md 18.3).
+        link:
+          reaction === "want"
+            ? {
+                text: tRef.current("feed.toastWantLink"),
+                href: WANT_LIST_HREF,
+                beforeNavigate: () => queue.flush(),
+              }
+            : undefined,
+        actionLabel: tRef.current("ui.undo"),
+        onAction: () => {
+          // Nothing was sent yet: no request and no event (DESIGN.md 18.3).
+          if (!queue.undo(spec) || item.sessionId !== sessionId.current) {
+            // Too late: say so (after this toast has closed, which would close a new one).
+            setTimeout(
+              () =>
+                toastRef.current.show({
+                  message: tRef.current("feed.undoLate"),
+                }),
+              0,
+            );
+            return;
+          }
+          entry.cancelled = true;
+          reacted.current.delete(id);
+          setItems((prev) => restoreItem(prev, item, index));
+          if (!collapsing.current.has(id)) {
+            entries.current.delete(id);
+            rerender();
+          }
+        },
+      });
     },
-    [deferred, locale, queue, writeMarks],
+    [locale, queue, specFor],
   );
 
+  const react = useCallback(
+    (item: Shown, reaction: CardAction) => {
+      const id = item.movie.id;
+      if (entries.current.has(id)) return;
+      reacted.current.add(id);
+      const entry: Entry = {
+        item,
+        reaction,
+        timer: null,
+        committed: false,
+        cancelled: false,
+      };
+      entries.current.set(id, entry);
+      rerender();
+      // 300 ms of the active state (the pulse of "Like"), then the card collapses.
+      entry.timer = setTimeout(() => {
+        entry.timer = null;
+        const index = latest.current.items.findIndex((i) => i.movie.id === id);
+        commit(entry, Math.max(index, 0));
+        const finish = () => {
+          collapsing.current.delete(id);
+          entries.current.delete(id);
+          if (entry.cancelled) {
+            rerender();
+            return;
+          }
+          setItems((prev) => prev.filter((p) => p.movie.id !== id));
+        };
+        if (reducedRef.current) {
+          finish();
+          return;
+        }
+        collapsing.current.add(id);
+        rerender();
+        setTimeout(finish, COLLAPSE_MS);
+      }, ACTIVE_MS);
+    },
+    [commit],
+  );
+
+  // Leaving the page: reactions still in their 300 ms are committed, then everything is sent.
+  useEffect(() => {
+    const live = entries.current;
+    function flushAll() {
+      for (const entry of live.values()) {
+        if (entry.timer) clearTimeout(entry.timer);
+        entry.timer = null;
+        if (!entry.committed) {
+          entry.committed = true;
+          queue.enqueue(
+            specFor(
+              reactionRequest(
+                entry.reaction,
+                entry.item.movie.id,
+                entry.item.sessionId,
+              ),
+            ),
+          );
+        }
+      }
+      void queue.flush({ keepalive: true });
+    }
+    // Back from the back/forward cache: the cards that were reacted to just go away.
+    function onShow(e: PageTransitionEvent) {
+      if (!e.persisted || live.size === 0) return;
+      const ids = new Set(live.keys());
+      live.clear();
+      collapsing.current.clear();
+      setItems((prev) => prev.filter((p) => !ids.has(p.movie.id)));
+    }
+    window.addEventListener("pagehide", flushAll);
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      window.removeEventListener("pagehide", flushAll);
+      window.removeEventListener("pageshow", onShow);
+      flushAll();
+    };
+  }, [queue, specFor]);
+
   // A chip was touched (or "Reset"): the address follows, the reactions still waiting are
-  // sent, and a new feed starts; a slower answer to the old filters is dropped on arrival.
+  // committed, and a new feed starts; a slower answer to the old filters is dropped on arrival.
   const changeFilters = useCallback(
     (next: FeedFilterState, turnedOn: FeedChip | null) => {
       if (feedQuery(next) === feedQuery(filtersRef.current)) return;
+      for (const entry of entries.current.values()) {
+        if (entry.timer) clearTimeout(entry.timer);
+        entry.timer = null;
+        if (!entry.committed) {
+          entry.committed = true;
+          queue.enqueue(
+            specFor(
+              reactionRequest(entry.reaction, entry.item.movie.id, entry.item.sessionId),
+            ),
+          );
+        }
+      }
+      entries.current.clear();
+      collapsing.current.clear();
       filtersRef.current = next;
       setFilters(next);
       window.history.replaceState(window.history.state, "", toHref(feedHref(next)));
       if (turnedOn) trackGoal(GOALS.feedFilter, locale, undefined, { filter: turnedOn });
       void fetchPage(true);
     },
-    [fetchPage, locale, toHref],
+    [fetchPage, locale, queue, specFor, toHref],
   );
 
   // Leaving the page: nothing in flight is of use any more.
@@ -483,18 +574,28 @@ function Feed() {
         <ul className={GRID}>
           {items.map((item, index) => {
             const id = item.movie.id;
-            const mark = marks[id] ?? { id, user_value: null, user_mark: null };
+            const entry = entries.current.get(id);
+            const gone = collapsing.current.has(id);
             const { primary, secondary } = displayTitle(item.movie, locale);
             return (
               <li
                 key={id}
                 data-anchor-id={id}
                 className={cx(
-                  "grid min-w-0 grid-cols-1 grid-rows-[1fr]",
+                  "grid min-w-0 grid-cols-1 transition-[grid-template-rows,opacity] duration-200",
+                  // Desktop: the card fades out, then the grid rebuilds; mobile collapses by height.
                   "sg:row-span-6 sg:grid-rows-subgrid sg:pb-6",
+                  gone
+                    ? "grid-rows-[0fr] opacity-0"
+                    : "grid-rows-[1fr] opacity-100",
                 )}
               >
-                <div className="min-h-0 pb-3 md:pb-6 sg:contents">
+                <div
+                  className={cx(
+                    "min-h-0 pb-3 md:pb-6 sg:contents",
+                    gone && "overflow-hidden",
+                  )}
+                >
                   <MovieCard
                     id={id}
                     title={primary}
@@ -509,16 +610,16 @@ function Feed() {
                       locale,
                       (b) => displayTitle(b, locale).primary,
                     )}
-                    state={reactionState(mark)}
+                    state={activeState(entry?.reaction)}
                     priority={index < 2}
                     snowCap
                     className="h-full"
-                    onLike={() => act(item, index, "like")}
-                    onDislike={() => act(item, index, "dislike")}
-                    onWatched={() => act(item, index, "watched")}
-                    onHide={() => act(item, index, "hide")}
-                    onWant={canWant(mark) ? () => act(item, index, "want") : undefined}
-                    wanted={isWanted(mark)}
+                    onLike={() => react(item, "like")}
+                    onDislike={() => react(item, "dislike")}
+                    onWatched={() => react(item, "watched")}
+                    onHide={() => react(item, "hide")}
+                    onWant={() => react(item, "want")}
+                    wanted={entry?.reaction === "want"}
                   />
                 </div>
               </li>
