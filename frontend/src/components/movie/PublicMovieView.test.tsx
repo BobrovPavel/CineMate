@@ -100,6 +100,36 @@ describe("public movie page franchise and age rating", () => {
     expect(html.indexOf("Part 1 (2001)")).toBeLessThan(html.indexOf("Part 7 (2009)"));
   });
 
+  it("frames only the poster of the current film, with room for the frame inside the row", () => {
+    const franchise = {
+      id: 1,
+      name: "Saga",
+      movies: [film(1, 2001, true), { ...film(5, 2005), poster_path: null }, film(7, 2009)],
+    };
+    const html = renderToStaticMarkup(<PublicMovieView movie={{ ...movie, franchise }} lang="en" />);
+    const current = html.slice(html.indexOf('aria-current="page"'));
+    const wrapper = current.slice(0, current.indexOf(">"));
+    expect(wrapper).not.toMatch(/outline|ring/);
+    expect(current.match(/<img[^>]*outline-offset-2[^>]*>/)).not.toBeNull();
+    expect((html.match(/outline-offset-2/g) ?? []).length).toBe(1);
+    expect(html).not.toContain("ring-2");
+    const textSpans = current.match(/<span[^>]*>[^<]*<\/span>/g) ?? [];
+    expect(textSpans.length).toBeGreaterThan(0);
+    for (const span of textSpans) expect(span).not.toContain("outline");
+    const row = html.match(/<ul class="([^"]*overflow-x-auto[^"]*)"/)?.[1] ?? "";
+    for (const c of ["pt-1", "px-4", "md:px-1", "md:-mx-1"]) expect(row.split(" ")).toContain(c);
+  });
+
+  it("frames a current film without a poster too", () => {
+    const franchise = {
+      id: 1,
+      name: "Saga",
+      movies: [{ ...film(1, 2001, true), poster_path: null }, film(7, 2009)],
+    };
+    const html = renderToStaticMarkup(<PublicMovieView movie={{ ...movie, franchise }} lang="en" />);
+    expect(html).toMatch(/<div class="[^"]*bg-surface-3[^"]*outline-offset-2/);
+  });
+
   it("shows no block for a series of one film or none", () => {
     const one = { id: 1, name: "Saga", movies: [film(5, 2005, true)] };
     expect(renderToStaticMarkup(<PublicMovieView movie={{ ...movie, franchise: one }} lang="en" />)).not.toContain(
