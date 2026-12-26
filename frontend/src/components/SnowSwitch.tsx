@@ -5,7 +5,7 @@ import { Snowflake } from "lucide-react";
 import { useNewYear } from "@/components/NewYearProvider";
 import { useT } from "@/lib/LocaleProvider";
 
-/** "Snow" button: turns the whole new-year look on and off. Shown only during the period. */
+/** New-year-look button: turns the whole new-year look on and off. Shown only during the period. */
 export function SnowSwitch() {
   const t = useT();
   const { available, enabled, toggle } = useNewYear();

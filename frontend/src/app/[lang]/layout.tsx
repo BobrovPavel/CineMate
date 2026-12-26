@@ -3,7 +3,6 @@ import localFont from "next/font/local";
 import { Analytics } from "@/components/Analytics";
 import { NewYearProvider } from "@/components/NewYearProvider";
 import { Nav } from "@/components/Nav";
-import { SnowLayer } from "@/components/SnowLayer";
 import { THEME_COLORS } from "@/lib/brand";
 import { translate } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/LocaleProvider";
@@ -124,7 +123,6 @@ export default async function RootLayout({ children, params }: Readonly<LayoutPr
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <LocaleProvider lang={lang}>
           <NewYearProvider>
-            <SnowLayer />
             <LangPromptGate />
             <Nav />
             <div className="relative flex-1">{children}</div>

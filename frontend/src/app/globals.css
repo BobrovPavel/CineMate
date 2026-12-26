@@ -481,51 +481,6 @@ body {
   }
 }
 
-/* Snow: a fixed layer that never takes events; only transform is animated. */
-.ny-snow {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  overflow: hidden;
-}
-
-/* Behind the page: the content wrapper and footer are positioned and come later in the DOM,
-   so they paint above this layer; header, menus, toasts and modals keep their own z-index. */
-.ny-snow--back {
-  z-index: 0;
-}
-
-.ny-flake {
-  position: absolute;
-  top: -30px;
-  line-height: 1;
-  user-select: none;
-  will-change: transform;
-  animation: ny-fall linear infinite;
-}
-
-[data-newyear="on"][data-theme="dark"] .ny-flake {
-  color: #ffffff;
-  text-shadow: 0 0 6px rgb(170 215 255 / 0.9);
-}
-
-[data-newyear="on"][data-theme="light"] .ny-flake {
-  color: #ffffff;
-  text-shadow:
-    0 0 1px rgb(30 90 170),
-    0 0 3px rgb(30 90 170 / 0.8);
-}
-
-@keyframes ny-fall {
-  from {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  to {
-    transform: translate3d(var(--ny-drift, 100px), calc(100vh + 60px), 0) rotate(360deg);
-  }
-}
-
 /* Garland under the header. */
 .ny-garland {
   pointer-events: none;
@@ -557,7 +512,6 @@ body {
   border-radius: 50% 50% 55% 55%;
   background: var(--bulb);
   box-shadow: 0 0 8px 2px var(--bulb);
-  animation: ny-twinkle 2.4s ease-in-out infinite;
 }
 
 .ny-bulb[data-c="0"] {
@@ -571,16 +525,6 @@ body {
 }
 .ny-bulb[data-c="3"] {
   --bulb: #5cc8ff;
-}
-
-@keyframes ny-twinkle {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
 }
 
 /* Snowdrift on the top edge of a card: an SVG stretched to the width, with two "tongues". */
@@ -605,14 +549,4 @@ body {
 
 [data-newyear="on"][data-theme="dark"] .snow-cap::before {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 20' preserveAspectRatio='none'><path fill='%23e3eefb' d='M0 10V7Q8 2 22 5T50 4T85 6Q105 1 130 5T175 5T215 3Q245 1 262 6T300 5V10H265Q262 18 256 18Q250 18 248 10H120Q118 15 112 15Q106 15 104 10H0Z'/></svg>");
-}
-
-/* Reduced motion: no falling snow, no twinkling. */
-@media (prefers-reduced-motion: reduce) {
-  .ny-snow {
-    display: none;
-  }
-  .ny-bulb {
-    animation: none;
-  }
 }
