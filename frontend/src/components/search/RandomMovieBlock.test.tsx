@@ -1,0 +1,183 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ replace: () => {}, push: () => {} }),
+}));
+
+const api = vi.hoisted(() => ({
+  getRandom: vi.fn(),
+  postWatchlist: vi.fn(async () => ({})),
+  deleteWatchlist: vi.fn(async () => ({})),
+}));
+
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  ...api,
+}));
+
+import { ToastProvider } from "@/components/ui/Toast";
+import { LocaleProvider } from "@/lib/LocaleProvider";
+import type { FeedOptions } from "@/lib/feedFilters";
+import { RANDOM_KEY, type RandomMovie } from "@/lib/randomMovie";
+
+import { RandomMovieBlock } from "./RandomMovieBlock";
+
+const options: FeedOptions = {
+  genres: [{ id: 35, name: "Comedy", name_ru: "комедия" }],
+  types: ["movie", "tv"],
+};
+
+const movie = (id: number): RandomMovie => ({
+  id,
+  type: "movie",
+  title: `Movie ${id}`,
+  original_title: null,
+  year: 2015,
+  runtime: 125,
+  genres: ["Drama", "Crime"],
+  overview: `About ${id}`,
+  poster_path: "/p.jpg",
+  ratings: [{ source: "imdb", label: "IMDb", value: 8.1, scale: "10", votes: 9000, url: null }],
+});
+
+const answer = (id: number) => ({ movie: movie(id), total: 10 });
+
+function open(lang: "ru" | "en" = "en") {
+  return render(
+    <LocaleProvider lang={lang}>
+      <ToastProvider>
+        <RandomMovieBlock options={options} />
+      </ToastProvider>
+    </LocaleProvider>,
+  );
+}
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  api.getRandom.mockReset();
+  api.postWatchlist.mockClear();
+  (window as unknown as { umami?: unknown }).umami = { track: vi.fn() };
+});
+afterEach(() => {
+  cleanup();
+  delete (window as unknown as { umami?: unknown }).umami;
+});
+
+describe("RandomMovieBlock", () => {
+  it("shows the heading, the hint and a card with what the issue lists", async () => {
+    api.getRandom.mockResolvedValue(answer(1));
+    open();
+    expect(await screen.findByText("Movie 1")).toBeTruthy();
+    expect(screen.getByText("Not sure what to watch?")).toBeTruthy();
+    expect(screen.getByText("A random movie rated 7 and up")).toBeTruthy();
+    expect(screen.getByText("About 1")).toBeTruthy();
+    expect(screen.getByText("2015 · 2 h 5 min · Drama, Crime")).toBeTruthy();
+    expect(screen.getByText("8.1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Another movie" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/movies/1");
+    expect(screen.getByRole("button", { name: /Watchlist/ })).toBeTruthy();
+  });
+
+  it("is in Russian on the Russian page", async () => {
+    api.getRandom.mockResolvedValue(answer(1));
+    open("ru");
+    expect(await screen.findByText("Не знаете, что посмотреть?")).toBeTruthy();
+    expect(screen.getByText("Случайный фильм с рейтингом от 7")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Другой фильм" })).toBeTruthy();
+  });
+
+  it("keeps the old card and the focus on the button while the next movie is asked for", async () => {
+    api.getRandom.mockResolvedValueOnce(answer(1));
+    open();
+    await screen.findByText("Movie 1");
+    let resolve: (v: unknown) => void = () => {};
+    api.getRandom.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    const button = screen.getByRole("button", { name: "Another movie" });
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.getByText("Movie 1")).toBeTruthy();
+    expect(document.activeElement).toBe(button);
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    await act(async () => resolve(answer(2)));
+    expect(await screen.findByText("Movie 2")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Another movie" }));
+    expect(screen.getByText("Suggested: Movie 2").getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("does not repeat: the shown movies go with the next request", async () => {
+    api.getRandom.mockResolvedValueOnce(answer(1)).mockResolvedValueOnce(answer(2));
+    open();
+    await screen.findByText("Movie 1");
+    fireEvent.click(screen.getByRole("button", { name: "Another movie" }));
+    await screen.findByText("Movie 2");
+    expect(api.getRandom.mock.calls[0][1]).toEqual([]);
+    expect(api.getRandom.mock.calls[1][1]).toEqual([1]);
+  });
+
+  it("a chip asks at once for another movie with the chip, and counts the goal", async () => {
+    api.getRandom.mockResolvedValueOnce(answer(1)).mockResolvedValueOnce(answer(2));
+    open();
+    await screen.findByText("Movie 1");
+    fireEvent.click(screen.getByRole("button", { name: "Up to 2 hours" }));
+    expect(await screen.findByText("Movie 2")).toBeTruthy();
+    expect(api.getRandom.mock.calls[1][0]).toEqual({ maxRuntime: 120 });
+    const track = (window as unknown as { umami: { track: ReturnType<typeof vi.fn> } }).umami
+      .track;
+    expect(track).toHaveBeenCalledWith("random_movie", { lang: "en" });
+    expect(track).toHaveBeenCalledTimes(1); // the first, automatic movie is not a use
+  });
+
+  it("says that nothing fits and resets the chips", async () => {
+    api.getRandom.mockResolvedValueOnce(answer(1));
+    open();
+    await screen.findByText("Movie 1");
+    api.getRandom.mockResolvedValueOnce({ movie: null, total: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Series" }));
+    expect(await screen.findByText("Nothing found for these filters")).toBeTruthy();
+    api.getRandom.mockResolvedValueOnce(answer(3));
+    const resets = screen.getAllByRole("button", { name: "Reset" });
+    fireEvent.click(resets[resets.length - 1]);
+    expect(await screen.findByText("Movie 3")).toBeTruthy();
+    expect(api.getRandom.mock.calls[2][0]).toEqual({});
+  });
+
+  it("brings the same movie back after a visit to its page", async () => {
+    api.getRandom.mockResolvedValueOnce(answer(1));
+    const first = open();
+    await screen.findByText("Movie 1");
+    await waitFor(() => expect(window.sessionStorage.getItem(RANDOM_KEY)).not.toBeNull());
+    first.unmount();
+    open();
+    expect(await screen.findByText("Movie 1")).toBeTruthy();
+    expect(api.getRandom).toHaveBeenCalledTimes(1);
+  });
+
+  it("the bookmark goes through the toast with Undo and sends after it closes", async () => {
+    api.getRandom.mockResolvedValueOnce(answer(1));
+    open();
+    await screen.findByText("Movie 1");
+    const bookmark = screen.getByRole("button", { name: /Movie 1/ });
+    expect(bookmark.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(bookmark);
+    expect(bookmark.getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeTruthy();
+    expect(screen.getByText(/^Added to/)).toBeTruthy();
+    expect(api.postWatchlist).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(bookmark.getAttribute("aria-pressed")).toBe("false");
+    expect(api.postWatchlist).not.toHaveBeenCalled();
+  });
+
+  it("tells a failure to the empty block with a retry", async () => {
+    api.getRandom.mockRejectedValueOnce(new Error("down"));
+    open();
+    expect(await screen.findByText("Could not pick a movie. Please try again.")).toBeTruthy();
+    api.getRandom.mockResolvedValueOnce(answer(4));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Movie 4")).toBeTruthy();
+  });
+});

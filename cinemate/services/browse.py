@@ -48,6 +48,9 @@ IMDB_MIN_VOTES = 1000
 IMDB_PRIOR_VOTES = 25_000
 #: z of the 95% Wilson interval for the share of likes.
 WILSON_Z = 1.96
+#: The bar of the random movie on the search page (``services.random_movie``).
+RANDOM_MIN_IMDB = 7.0
+RANDOM_MIN_VOTES = 5000
 SORTS = ("liked", "popular", "new", "imdb")
 TYPES = ("movie", "tv")
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
@@ -128,6 +131,8 @@ class _Entry:
     imdb_votes: int = 0
     release_date: date | None = None
     keywords: frozenset[int] = frozenset()  # TMDB keyword ids without the excluded ones
+    runtime: int | None = None  # minutes
+    has_overview: frozenset[str] = frozenset()  # page languages the movie has a description in
 
 
 @dataclass(frozen=True)
@@ -146,6 +151,17 @@ class CatalogSnapshot:
         return {e.id: i for i, e in enumerate(self.entries)}
 
     @cached_property
+    def random_pool(self) -> dict[str, tuple[_Entry, ...]]:
+        """Page language -> the movies "Not sure what to watch?" may offer: IMDb 7+ from 5000
+        votes and a description in that language (see ``random_movie``)."""
+        good = [
+            e
+            for e in self.entries
+            if e.imdb is not None and e.imdb >= RANDOM_MIN_IMDB and e.imdb_votes >= RANDOM_MIN_VOTES
+        ]
+        return {lang: tuple(e for e in good if lang in e.has_overview) for lang in ("en", "ru")}
+
+    @cached_property
     def wilson(self) -> dict[str, dict[int, float]]:
         """Pool -> movie id -> Wilson lower bound of the like share, computed once per snapshot."""
         return {
@@ -162,7 +178,16 @@ def build_snapshot(
     """Read the public set of size ``limit`` and the likes of its movies, per pool."""
     ids = _public_ids(limit).subquery()
     rows = session.execute(
-        select(Movie.id, Movie.year, Movie.countries, Movie.tmdb_type, Movie.release_date)
+        select(
+            Movie.id,
+            Movie.year,
+            Movie.countries,
+            Movie.tmdb_type,
+            Movie.release_date,
+            Movie.runtime,
+            func.length(func.trim(func.coalesce(Movie.overview, ""))) > 0,
+            func.length(func.trim(func.coalesce(Movie.overview_ru, ""))) > 0,
+        )
         .where(Movie.id.in_(select(ids.c.id)))
         .order_by(*POPULARITY_ORDER)
     ).all()
@@ -229,8 +254,10 @@ def build_snapshot(
             imdb_votes=imdb[movie_id][1] if movie_id in imdb else 0,
             release_date=release_date,
             keywords=frozenset(keywords.get(movie_id, ())),
+            runtime=runtime,
+            has_overview=frozenset(lang for lang, ok in (("en", has_en), ("ru", has_ru)) if ok),
         )
-        for movie_id, year, countries, tmdb_type, release_date in rows
+        for movie_id, year, countries, tmdb_type, release_date, runtime, has_en, has_ru in rows
     )
     return CatalogSnapshot(
         entries,

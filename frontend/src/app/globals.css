@@ -447,6 +447,12 @@ body {
   top: calc(4rem + 28px);
 }
 
+/* What follows a sticky bar: the bar stands 28px lower, so the content gets the same extra
+   space and its top is not covered. */
+[data-newyear="on"] .ny-below-bar {
+  margin-top: calc(1.5rem + 28px);
+}
+
 [data-newyear="on"] .ny-bar.glass {
   background: transparent;
   backdrop-filter: none;

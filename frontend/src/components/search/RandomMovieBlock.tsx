@@ -1,0 +1,256 @@
+"use client";
+
+import { Dices, SearchX } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { FeedFilters } from "@/components/FeedFilters";
+import { AppLink } from "@/components/ui/AppLink";
+import { BookmarkButton } from "@/components/ui/BookmarkButton";
+import { Button } from "@/components/ui/Button";
+import { Poster } from "@/components/ui/Poster";
+import { RatingBadge } from "@/components/ui/RatingBadge";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { useToast } from "@/components/ui/Toast";
+import { deleteWatchlist, getRandom, postWatchlist } from "@/lib/api";
+import { GOALS, trackGoal } from "@/lib/analytics";
+import { cx } from "@/lib/cx";
+import { cardRatings, ratingSource } from "@/lib/feedCard";
+import type { FeedFilterState, FeedOptions } from "@/lib/feedFilters";
+import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
+import { formatRuntime } from "@/lib/movie";
+import { WANT_LIST_HREF } from "@/lib/profile";
+import {
+  addShown,
+  loadSaved,
+  save,
+  type RandomMovie,
+} from "@/lib/randomMovie";
+import { planSearchAction } from "@/lib/search";
+import { useDeferredAction } from "@/lib/useDeferredAction";
+
+type Status = "loading" | "ready" | "empty" | "error";
+
+/** "Series · 2021 · 2 h 35 min · Drama, Thriller": parts without data are left out. */
+function meta(movie: RandomMovie, t: ReturnType<typeof useT>): string {
+  return [
+    movie.type === "tv" ? t("ui.seriesBadge") : null,
+    movie.year,
+    formatRuntime(movie.runtime, t),
+    movie.genres.slice(0, 3).join(", ") || null,
+  ]
+    .filter((part) => part !== null && part !== "")
+    .join(" · ");
+}
+
+/**
+ * "Not sure what to watch?" on the empty search page: one random good movie with the chips of
+ * the feed above it. The previous card stays on the screen while the next one is asked for, so
+ * nothing jumps; the focus stays on "Another movie" and a polite live region reads the new
+ * title. The movie shown (and the chips) are kept in the tab, so "Back" from the movie page
+ * brings the same one. Must be used under a `ToastProvider`.
+ */
+export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
+  const t = useT();
+  const lang = useLocale();
+  const toHref = useHref();
+  const toast = useToast();
+  const deferred = useDeferredAction();
+  const [filters, setFilters] = useState<FeedFilterState>({});
+  const [movie, setMovie] = useState<RandomMovie | null>(null);
+  const [wanted, setWanted] = useState(false);
+  const [status, setStatus] = useState<Status>("loading");
+  const [busy, setBusy] = useState(false);
+  const [announce, setAnnounce] = useState("");
+  const shown = useRef<number[]>([]);
+  const controller = useRef<AbortController | null>(null);
+  const seq = useRef(0);
+
+  function draw(next: FeedFilterState, byUser: boolean) {
+    controller.current?.abort();
+    const abort = new AbortController();
+    controller.current = abort;
+    const id = ++seq.current;
+    setBusy(true);
+    if (byUser) trackGoal(GOALS.randomMovie, lang);
+    getRandom(next, shown.current, abort.signal)
+      .then((answer) => {
+        if (id !== seq.current) return;
+        setBusy(false);
+        if (!answer.movie) {
+          setMovie(null);
+          setStatus("empty");
+          return;
+        }
+        shown.current = addShown(shown.current, answer.movie.id);
+        setMovie(answer.movie);
+        setWanted(false);
+        setStatus("ready");
+        if (byUser) setAnnounce(t("search.random.announce", { title: answer.movie.title }));
+      })
+      .catch(() => {
+        if (abort.signal.aborted || id !== seq.current) return;
+        setBusy(false);
+        // A card that is on the screen stays; a failure while it is shown is only told.
+        setStatus((s) => {
+          if (s === "ready") toast.show({ message: t("search.random.error") });
+          return s === "ready" ? s : "error";
+        });
+      });
+  }
+
+  // First paint: what the tab kept ("Back" from the movie), otherwise a new movie.
+  useEffect(() => {
+    const saved = loadSaved(window.sessionStorage);
+    if (saved) {
+      shown.current = saved.shown;
+      setFilters(saved.filters);
+      setMovie(saved.movie);
+      setWanted(saved.wanted);
+      setStatus("ready");
+    } else {
+      draw({}, false);
+    }
+    return () => controller.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (status === "ready" && movie) {
+      save(window.sessionStorage, { filters, shown: shown.current, movie, wanted });
+    }
+  }, [status, movie, filters, wanted]);
+
+  function change(next: FeedFilterState) {
+    setFilters(next);
+    draw(next, true);
+  }
+
+  function again() {
+    // `aria-busy` instead of `disabled`: a disabled button would lose the keyboard focus.
+    if (!busy) draw(filters, true);
+  }
+
+  function toggleWant(item: RandomMovie) {
+    const plan = planSearchAction({ user_value: null, wanted }, "want");
+    if (!plan) return;
+    deferred.run({
+      message: t(plan.toast, { title: item.title }),
+      link: plan.wantLink ? { text: t("feed.toastWantLink"), href: WANT_LIST_HREF } : undefined,
+      errorMessage: t("search.saveError"),
+      apply: () => setWanted(plan.patch.wanted === true),
+      rollback: () => setWanted(plan.back.wanted === true),
+      send: async ({ keepalive }) => {
+        if (plan.request.kind === "want") await postWatchlist(item.id, undefined, keepalive);
+        else await deleteWatchlist(item.id, keepalive);
+      },
+    });
+  }
+
+  const ratings = movie ? cardRatings(movie.ratings) : [];
+
+  return (
+    <section aria-labelledby="random-title" className="mb-6 max-w-180">
+      <h2 id="random-title" className="text-title font-semibold text-ink">
+        {t("search.random.title")}
+      </h2>
+      <p className="mb-3 text-small text-ink-2">{t("search.random.hint")}</p>
+      <FeedFilters state={filters} options={options} onChange={(next) => change(next)} />
+
+      <p role="status" aria-live="polite" className="sr-only">
+        {announce}
+      </p>
+
+      {status === "loading" && <CardSkeleton />}
+
+      {status === "error" && (
+        <div className="flex flex-col items-start gap-3 py-4">
+          <p className="text-body text-ink-2">{t("search.random.error")}</p>
+          <Button variant="secondary" icon={Dices} onClick={() => draw(filters, true)}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      )}
+
+      {status === "empty" && (
+        <div className="flex flex-col items-center gap-3 rounded-lg bg-surface-2 px-4 py-8 text-center">
+          <SearchX size={24} aria-hidden="true" className="text-ink-2" />
+          <p className="text-body font-medium text-ink">{t("feed.filter.emptyTitle")}</p>
+          <Button variant="secondary" onClick={() => change({})}>
+            {t("feed.filter.reset")}
+          </Button>
+        </div>
+      )}
+
+      {status === "ready" && movie && (
+        <article
+          aria-busy={busy || undefined}
+          className={cx(
+            "grid grid-cols-[112px_1fr] gap-x-4 gap-y-3 md:grid-cols-[176px_1fr] md:gap-x-6",
+            "transition-opacity duration-150",
+            busy && "opacity-60",
+          )}
+        >
+          <div className="relative row-span-1 md:row-span-3">
+            <Poster
+              path={movie.poster_path}
+              title={movie.title}
+              kind={movie.type}
+              width={176}
+              maxWidth={176}
+              decorative
+            />
+            <BookmarkButton title={movie.title} pressed={wanted} onClick={() => toggleWant(movie)} />
+          </div>
+          <div className="min-w-0 md:self-start">
+            <h3 className="line-clamp-3 text-title font-semibold text-ink">{movie.title}</h3>
+            <p className="mt-1 text-small text-ink-2">{meta(movie, t)}</p>
+            {ratings.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                {ratings.map((r) => (
+                  <RatingBadge key={r.source} source={ratingSource(r, lang)} value={r.value} />
+                ))}
+              </div>
+            )}
+          </div>
+          <p className="col-span-2 line-clamp-3 min-h-18 text-body leading-6 text-ink-2 md:col-span-1 md:col-start-2 md:line-clamp-4 md:min-h-24">
+            {movie.overview}
+          </p>
+          <div className="col-span-2 flex flex-wrap items-center gap-3 md:col-span-1 md:col-start-2 md:self-end">
+            <Button
+              variant="primary"
+              icon={Dices}
+              aria-busy={busy || undefined}
+              onClick={again}
+              className={cx(busy && "[&_svg]:animate-spin-fast")}
+            >
+              {t("search.random.again")}
+            </Button>
+            <AppLink
+              href={toHref(`/movies/${movie.id}`)}
+              className="press inline-flex h-11 items-center rounded-full bg-surface-3 px-5 text-body font-medium text-ink hover:bg-hover"
+            >
+              {t("search.random.open")}
+            </AppLink>
+          </div>
+        </article>
+      )}
+    </section>
+  );
+}
+
+function CardSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="grid grid-cols-[112px_1fr] gap-x-4 gap-y-3 md:grid-cols-[176px_1fr] md:gap-x-6"
+    >
+      <Skeleton className="row-span-1 aspect-[2/3] w-full md:row-span-3" />
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-6 w-2/3" />
+        <Skeleton className="h-4 w-1/2" />
+      </div>
+      <Skeleton className="col-span-2 h-18 md:col-span-1 md:col-start-2 md:h-24" />
+      <Skeleton className="col-span-2 h-11 w-48 md:col-span-1 md:col-start-2" />
+    </div>
+  );
+}

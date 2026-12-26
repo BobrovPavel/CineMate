@@ -230,6 +230,11 @@ describe("sticky bars in the new-year look", () => {
     expect(css).toMatch(/\[data-newyear="on"\] \.ny-bar \{\s*top: calc\(4rem \+ 28px\);/);
     expect(css).toContain("left: calc(50% - 50vw)");
   });
+  it("то, что идёт за липкой полосой, получает отступ в 28px гирлянды", () => {
+    expect(css).toMatch(
+      /\[data-newyear="on"\] \.ny-below-bar \{\s*margin-top: calc\(1\.5rem \+ 28px\);/,
+    );
+  });
   it("при reduced-transparency и без backdrop-filter фон полосы непрозрачный", () => {
     const block = css.split('.ny-bar.glass::before {')[1].split("/* Snow")[0];
     expect(block).toMatch(/background: var\(--surface\);\s*\n\s*@supports/);

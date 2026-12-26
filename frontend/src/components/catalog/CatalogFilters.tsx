@@ -72,7 +72,7 @@ export function CatalogFilters({
     `${selectClass} ${highlight && chosen ? chosenBorder : plainBorder}`;
   const field = (label: string, control: React.ReactNode) => (
     <label
-      className={`flex flex-col gap-1 text-caption text-ink-2 ${stacked ? "w-full" : "min-w-36 flex-1"}`}
+      className={`flex flex-col gap-1 text-caption text-ink-2 ${stacked ? "w-full" : "min-w-32 flex-1"}`}
     >
       {label}
       {control}

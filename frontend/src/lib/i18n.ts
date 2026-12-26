@@ -321,6 +321,12 @@ const ru = {
   "search.loadingMore": "Загружаем ещё…",
   "search.tv": "Сериал",
   "search.watched": "Смотрел",
+  "search.random.title": "Не знаете, что посмотреть?",
+  "search.random.hint": "Случайный фильм с рейтингом от 7",
+  "search.random.again": "Другой фильм",
+  "search.random.open": "Открыть",
+  "search.random.announce": "Предлагаем: {title}",
+  "search.random.error": "Не удалось подобрать фильм. Попробуйте ещё раз.",
 
   "movie.back": "Назад",
   "movie.loadError":
@@ -852,6 +858,12 @@ const en: Record<MessageKey, string> = {
   "search.loadingMore": "Loading more…",
   "search.tv": "TV show",
   "search.watched": "Seen",
+  "search.random.title": "Not sure what to watch?",
+  "search.random.hint": "A random movie rated 7 and up",
+  "search.random.again": "Another movie",
+  "search.random.open": "Open",
+  "search.random.announce": "Suggested: {title}",
+  "search.random.error": "Could not pick a movie. Please try again.",
 
   "movie.back": "Back",
   "movie.loadError":
