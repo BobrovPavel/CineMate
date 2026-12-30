@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from cinemate.api.email_routes import router as email_router
@@ -35,6 +36,7 @@ from cinemate.services.search import (
 )
 from cinemate.services.showcase import ShowcaseCache
 from cinemate.services.similar import SimilarCache
+from cinemate.services.similar_pages import SimilarSitemapCache
 from cinemate.services.title_index import TitleIndexCache
 from cinemate.tmdb import TmdbClient
 
@@ -118,6 +120,12 @@ def resolve_matrix_max_age_seconds(
     return _resolve_seconds("MATRIX_MAX_AGE_SECONDS", value, DEFAULT_MAX_AGE_SECONDS, environ)
 
 
+def _warm_caches(engine: Engine) -> bool:
+    """Whether startup builds the sitemap-feeding caches in background threads (PostgreSQL only:
+    the shared in-memory SQLite cannot serve several threads)."""
+    return engine.dialect.name == "postgresql"
+
+
 def create_app(
     database_url: str | None = None,
     cookie_secure: bool = False,
@@ -172,7 +180,10 @@ def create_app(
             threading.Thread(
                 target=app.state.matrix_store.warm, args=(POOLS,), daemon=True, name="matrix-warm"
             ).start()
-            if engine.dialect.name == "postgresql":  # not on the shared in-memory SQLite
+            if _warm_caches(engine):  # not on the shared in-memory SQLite
+                threading.Thread(
+                    target=app.state.similar_sitemap.warm, daemon=True, name="similar-sitemap-warm"
+                ).start()
                 threading.Thread(
                     target=app.state.catalog_cache.warm, daemon=True, name="catalog-warm"
                 ).start()
@@ -208,6 +219,9 @@ def create_app(
     app.state.showcase_cache = ShowcaseCache()
     app.state.similar_cache = SimilarCache(
         settings.similar_min_support, settings.similar_pop_exponent
+    )
+    app.state.similar_sitemap = SimilarSitemapCache(
+        session_factory, app.state.matrix_store, app.state.similar_cache
     )
     app.state.public_set = PublicSetCache(session_factory)
     app.state.catalog_cache = CatalogCache(session_factory)
