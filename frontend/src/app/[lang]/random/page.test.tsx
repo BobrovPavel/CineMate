@@ -71,7 +71,7 @@ async function html(lang: "en" | "ru", answer: PublicRandom | null = data) {
 describe("/random without JavaScript", () => {
   it.each([
     ["en", "Random movie generator", "/movies/5", "/onboarding", "from 7,600 films"],
-    ["ru", "Случайный фильм", "/ru/movies/5", "/ru/onboarding", "7"],
+    ["ru", "Случайный фильм", "/ru/movies/5", "/ru/onboarding", "7\u00a0600 фильмов"],
   ] as const)("%s: h1, the movie with a link, 12 films, the way to onboarding", async (lang, h1, href, onboarding, n) => {
     const out = await html(lang);
     expect(out).toMatch(new RegExp(`<h1[^>]*>${h1}</h1>`));
