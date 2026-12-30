@@ -134,3 +134,85 @@ def test_movie_page_says_whether_the_similar_page_exists(monkeypatch):
     with _client(monkeypatch) as client:
         assert client.get("/api/public/movies/1?lang=en").json()["similar_page"] is True
         assert client.get("/api/public/movies/5?lang=en").json()["similar_page"] is False
+
+
+def _sitemap_cache(client, clock, ttl=3600):
+    from cinemate.services.similar_pages import SimilarSitemapCache
+
+    state = client.app.state
+    return SimilarSitemapCache(
+        state.session_factory, state.matrix_store, state.similar_cache, ttl=ttl, clock=clock
+    )
+
+
+def test_stale_sitemap_is_served_at_once_and_rebuilt_once_in_background(monkeypatch):
+    import threading
+
+    from cinemate.services import similar_pages
+
+    now = [0.0]
+    with _client(monkeypatch, pages_limit="10") as client:
+        cache = _sitemap_cache(client, lambda: now[0])
+        assert [e.id for e in cache.sitemap()] == [1, 2, 3, 4]
+        now[0] = 4000.0  # expired
+        gate = threading.Event()
+        calls = []
+        real = similar_pages.similar_page_movies
+
+        def slow(*args):
+            calls.append(1)
+            gate.wait(5)
+            return real(*args)
+
+        monkeypatch.setattr(similar_pages, "similar_page_movies", slow)
+        # served without waiting while the rebuild is blocked; repeated asks start no second one
+        assert [e.id for e in cache.sitemap()] == [1, 2, 3, 4]
+        first = cache.thread
+        assert [e.id for e in cache.sitemap()] == [1, 2, 3, 4]
+        assert cache.thread is first
+        gate.set()
+        first.join(5)
+        assert len(calls) == 1
+        assert [e.id for e in cache.sitemap()] == [1, 2, 3, 4]
+        assert len(calls) == 1  # fresh again, no more rebuilds
+
+
+def test_failed_rebuild_keeps_the_old_sitemap(monkeypatch):
+    from cinemate.services import similar_pages
+
+    now = [0.0]
+    with _client(monkeypatch, pages_limit="10") as client:
+        cache = _sitemap_cache(client, lambda: now[0])
+        assert [e.id for e in cache.sitemap()] == [1, 2, 3, 4]
+        now[0] = 4000.0
+
+        def boom(*args):
+            raise RuntimeError("db down")
+
+        monkeypatch.setattr(similar_pages, "similar_page_movies", boom)
+        assert [e.id for e in cache.sitemap()] == [1, 2, 3, 4]
+        cache.thread.join(5)
+        assert [e.id for e in cache.sitemap()] == [1, 2, 3, 4]  # old list, backed off one ttl
+
+
+def test_sitemap_is_prepared_at_startup(monkeypatch, tmp_path):
+    import threading
+
+    from cinemate.api import app as app_module
+    from cinemate.services import similar_pages
+
+    monkeypatch.setenv("PUBLIC_MOVIES_LIMIT", "10")
+    monkeypatch.setattr(app_module, "_warm_caches", lambda engine: True)
+    calls = []
+    real = similar_pages.similar_page_movies
+    monkeypatch.setattr(
+        similar_pages, "similar_page_movies", lambda *a: calls.append(1) or real(*a)
+    )
+    app = create_app(f"sqlite:///{tmp_path / 'db.sqlite'}", warm_matrices=True)
+    with TestClient(app):  # the lifespan starts the warm-up threads
+        for t in threading.enumerate():
+            if t.name.endswith("-warm"):
+                t.join(10)
+        assert calls == [1]  # built before any request
+        assert app.state.similar_sitemap.sitemap() == []  # served from the warmed list
+        assert calls == [1]

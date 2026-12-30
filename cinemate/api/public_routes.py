@@ -15,6 +15,7 @@ from cinemate.api.deps import (
     get_people_cache,
     get_public_set,
     get_similar_cache,
+    get_similar_sitemap,
     language_from_request,
 )
 from cinemate.api.routes import NO_GENRES, _credits, _genre_names, _titles, franchise_out
@@ -74,10 +75,9 @@ from cinemate.services.public_movies import (
 from cinemate.services.ratings import card_ratings, cinemate_rating, movie_ratings
 from cinemate.services.similar import SimilarCache
 from cinemate.services.similar_pages import (
+    SimilarSitemapCache,
     has_similar_page,
     similar_min_items,
-    similar_page_movies,
-    similar_pages_limit,
 )
 from cinemate.services.users import pool_for_language
 from cinemate.services.watch import SOURCE as WATCH_SOURCE
@@ -322,34 +322,19 @@ def sitemap_movies(
     ]
 
 
-SITEMAP_SIMILAR_TTL_SECONDS = 600
-
-
 @router.get("/sitemap/similar", response_model=list[PublicSitemapItem])
 def sitemap_similar(
-    request: Request,
-    session: Annotated[Session, Depends(get_db_session)],
-    store: Annotated[MatrixStore, Depends(get_matrix_store)],
-    cache: Annotated[SimilarCache, Depends(get_similar_cache)],
+    similar: Annotated[SimilarSitemapCache, Depends(get_similar_sitemap)],
 ) -> list[PublicSitemapItem]:
-    """Movies that have a «Movies like X» page (most popular first), for the sitemap. Cached
-    briefly: it asks the similar-taste data for every candidate."""
-    key = (public_limit(), similar_pages_limit(), similar_min_items())
-    cached = getattr(request.app.state, "sitemap_similar", None)
-    now = time.monotonic()
-    if cached and cached[0] == key and now - cached[1] < SITEMAP_SIMILAR_TTL_SECONDS:
-        return cached[2]
-    out = [
+    """Movies that have a «Movies like X» page (most popular first), for the sitemap. Served from
+    a list built at startup and rebuilt in the background at most hourly: it asks the
+    similar-taste data for every candidate."""
+    return [
         PublicSitemapItem(
-            id=m.id,
-            title=m.title,
-            original_title=m.original_title,
-            lastmod=m.details_fetched_at or m.tmdb_fetched_at,
+            id=e.id, title=e.title, original_title=e.original_title, lastmod=e.lastmod
         )
-        for m in similar_page_movies(session, store, cache)
+        for e in similar.sitemap()
     ]
-    request.app.state.sitemap_similar = (key, now, out)
-    return out
 
 
 FACETS_TTL_SECONDS = 600
