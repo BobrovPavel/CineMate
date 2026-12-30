@@ -32,6 +32,7 @@ const STARTED_AT = new Date();
 /** The home page changes with a release: the start of this server process is the best date. */
 const homeSource: SitemapSource = () => [
   { path: "/", lastmod: STARTED_AT },
+  { path: "/random", lastmod: STARTED_AT },
   { path: "/privacy", lastmod: STARTED_AT },
 ];
 

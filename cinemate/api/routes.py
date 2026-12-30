@@ -969,23 +969,25 @@ def random_movie_route(
     movie = session.get(Movie, pick.movie_id) if pick is not None and pick.movie_id else None
     if pick is None or movie is None or not movie.poster_path:  # deleted since the snapshot
         return RandomOut(movie=None, total=0)
+    return RandomOut(movie=random_card(session, movie, language), total=pick.total)
+
+
+def random_card(session: Session, movie: Movie, language: str) -> RandomMovieOut:
+    """What the card of "Not sure what to watch?" shows for ``movie`` (it must have a poster)."""
     overview, _ = pick_text(movie.overview, movie.overview_ru, language)
     title, second = _titles(movie, language)
     ratings = card_ratings(session, [movie], language).get(movie.id, [])
-    return RandomOut(
-        movie=RandomMovieOut(
-            id=movie.id,
-            type="tv" if movie.tmdb_type == "tv" else "movie",
-            title=title,
-            original_title=second,
-            year=movie.year,
-            runtime=movie.runtime,
-            genres=genre_names_by_movie(session, [movie.id], language).get(movie.id, []),
-            overview=overview or "",
-            poster_path=movie.poster_path,
-            ratings=[RatingSourceOut(**vars(r)) for r in ratings],
-        ),
-        total=pick.total,
+    return RandomMovieOut(
+        id=movie.id,
+        type="tv" if movie.tmdb_type == "tv" else "movie",
+        title=title,
+        original_title=second,
+        year=movie.year,
+        runtime=movie.runtime,
+        genres=genre_names_by_movie(session, [movie.id], language).get(movie.id, []),
+        overview=overview or "",
+        poster_path=movie.poster_path,
+        ratings=[RatingSourceOut(**vars(r)) for r in ratings],
     )
 
 

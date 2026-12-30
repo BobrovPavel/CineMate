@@ -198,3 +198,24 @@ def test_pick_random_is_uniform_over_what_fits(app):
     rng = random.Random(1)
     seen = {pick_random(snapshot, "en", RandomFilter(), rng=rng).movie_id for _ in range(100)}
     assert seen == {1, 2, 3, 7, 8}
+
+
+def test_public_random_gives_a_card_the_pool_size_and_the_best_known(anon):
+    data = anon.get("/api/public/random", params={"lang": "en"}).json()
+    assert data["total"] == 5  # ids 1, 2, 3, 7, 8: the good ones with an English description
+    assert data["movie"]["id"] in {1, 2, 3, 7, 8}
+    assert data["movie"]["poster_path"] == "/p.jpg"
+    # popularity order, at most 12
+    assert [m["id"] for m in data["top"]] == [1, 2, 3, 7, 8]
+    assert data["top"][0]["title"] == "Title 1" and data["top"][2]["type"] == "tv"
+
+
+def test_public_random_uses_the_page_language(anon):
+    data = anon.get("/api/public/random", params={"lang": "ru"}).json()
+    assert data["total"] == 5  # 6 has a Russian description, 7 does not (ids 1, 2, 3, 6, 8)
+    assert data["top"][0]["title"] == "Название 1" and data["top"][0]["title_en"] == "Title 1"
+    assert data["movie"]["overview"].startswith(("О фильме", "только"))
+
+
+def test_public_random_ignores_the_visitor(client):
+    assert client.get("/api/public/random", params={"lang": "en"}).status_code == 200

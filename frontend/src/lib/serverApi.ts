@@ -11,6 +11,7 @@ import type { PublicPerson } from "./publicPerson";
 import type { WatchData } from "./watch";
 import type { PublicSimilarPage } from "./similarPage";
 import type { Showcase } from "./showcase";
+import type { PublicRandom } from "./publicRandom";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
 
@@ -160,5 +161,19 @@ export async function fetchPublicPerson(id: number, lang: Lang): Promise<PublicP
     return { status: "ok", person: (await response.json()) as PublicPerson };
   } catch {
     return { status: "error" };
+  }
+}
+
+/** The movie of the open `/random` page, the size of its pool and the best-known movies in it, in
+ *  the page language; `null` on any failure. The same answer for every visitor for an hour. */
+export async function fetchPublicRandom(lang: Lang): Promise<PublicRandom | null> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/random?lang=${lang}`, {
+      headers: publicHeaders(lang),
+      next: { revalidate: MOVIE_REVALIDATE_SECONDS },
+    });
+    return response.ok ? ((await response.json()) as PublicRandom) : null;
+  } catch {
+    return null;
   }
 }

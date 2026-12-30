@@ -669,3 +669,23 @@ class RandomOut(BaseModel):
 
     movie: RandomMovieOut | None
     total: int
+
+
+class RandomTopOut(BaseModel):
+    """One of the best-known movies of the random pool, for the list under the open page."""
+
+    id: int
+    type: Literal["movie", "tv"]
+    title: str  # in the page language
+    title_en: str  # for the address of the movie page
+    original_title: str | None
+    year: int | None
+
+
+class PublicRandomOut(BaseModel):
+    """The open ``/random`` page: one random movie (``null`` when the pool is empty), how many
+    movies the pool holds, and the ``top`` best-known of them."""
+
+    movie: RandomMovieOut | None
+    total: int
+    top: list[RandomTopOut]

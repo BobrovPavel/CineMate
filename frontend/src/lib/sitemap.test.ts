@@ -158,6 +158,7 @@ describe("sources", () => {
     const entries = await collectEntries(sitemapSources);
     expect(entries.map((e) => e.path)).toEqual([
       "/",
+      "/random",
       "/privacy",
       "/movies/7-interstellar",
       "/movies/8-spirited-away",
@@ -174,7 +175,7 @@ describe("sources", () => {
       "/movies/keyword/4565-time-travel",
     ]);
     expect(entries.at(-1)?.langs).toEqual(["en"]);
-    expect(entries[2].lastmod?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
+    expect(entries[3].lastmod?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
   });
 
   it("never puts more than 50 000 addresses in one file, people included", () => {
@@ -190,6 +191,7 @@ describe("sources", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("down")));
     expect((await collectEntries(sitemapSources)).map((e) => e.path)).toEqual([
       "/",
+      "/random",
       "/privacy",
     ]);
   });

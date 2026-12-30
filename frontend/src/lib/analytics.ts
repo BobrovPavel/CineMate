@@ -12,6 +12,7 @@ export const GOALS = {
   feedFilter: "feed_filter",
   watchOpen: "watch_open",
   randomMovie: "random_movie",
+  randomOnboarding: "random_onboarding",
 } as const;
 export type Goal = (typeof GOALS)[keyof typeof GOALS];
 

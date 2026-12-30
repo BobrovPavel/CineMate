@@ -287,7 +287,10 @@ export function CatalogOverviewView({
           >
             {t("catalog.overview.search")}
           </AppLink>
-          .
+          .{" "}
+          <AppLink href={localePath(lang, "/random")} className="text-link underline">
+            {t("random.link")}
+          </AppLink>
         </p>
       </header>
       <div className="mb-10 flex flex-col gap-6">

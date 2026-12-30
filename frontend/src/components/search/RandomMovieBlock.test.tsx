@@ -135,7 +135,7 @@ describe("RandomMovieBlock", () => {
     expect(await screen.findByText("Movie 2")).toBeTruthy();
     expect(api.getRandom.mock.calls[1][0]).toEqual({ maxRuntime: 120 });
     const track = (window as unknown as { umami: { track: ReturnType<typeof vi.fn> } }).umami.track;
-    expect(track).toHaveBeenCalledWith("random_movie", { lang: "en" });
+    expect(track).toHaveBeenCalledWith("random_movie", { lang: "en", page: "search" });
     expect(track).toHaveBeenCalledTimes(1); // the first, automatic movie is not a use
   });
 
@@ -221,5 +221,70 @@ describe("RandomMovieBlock", () => {
     api.getRandom.mockResolvedValueOnce(answer(4));
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Movie 4")).toBeTruthy();
+  });
+
+  describe("on /random (the movie comes from the server HTML)", () => {
+    function openRandom(initial: RandomMovie | null, lang: "ru" | "en" = "en") {
+      return render(
+        <LocaleProvider lang={lang}>
+          <ToastProvider>
+            <RandomMovieBlock options={options} page="random" initial={initial} />
+          </ToastProvider>
+        </LocaleProvider>,
+      );
+    }
+
+    it("shows the given movie at once, without asking and without the search heading", () => {
+      openRandom(movie(1));
+      expect(screen.getByText("Movie 1")).toBeTruthy();
+      expect(screen.queryByText("Not sure what to watch?")).toBeNull();
+      expect(api.getRandom).not.toHaveBeenCalled();
+    });
+
+    it("the next movie does not repeat the one from the server, and the goal has the page", async () => {
+      api.getRandom.mockResolvedValueOnce(answer(2));
+      openRandom(movie(1));
+      fireEvent.click(screen.getByRole("button", { name: "Another movie" }));
+      expect(await screen.findByText("Movie 2")).toBeTruthy();
+      expect(api.getRandom.mock.calls[0][1]).toEqual([1]);
+      const track = (window as unknown as { umami: { track: ReturnType<typeof vi.fn> } }).umami
+        .track;
+      expect(track).toHaveBeenCalledWith("random_movie", { lang: "en", page: "random" });
+    });
+
+    it("a chip asks with the chip", async () => {
+      api.getRandom.mockResolvedValueOnce(answer(2));
+      openRandom(movie(1));
+      fireEvent.click(screen.getByRole("button", { name: "Up to 2 hours" }));
+      expect(await screen.findByText("Movie 2")).toBeTruthy();
+      expect(api.getRandom.mock.calls[0][0]).toEqual({ maxRuntime: 120 });
+    });
+
+    it("\"Back\" brings the saved movie in place of the server one", async () => {
+      window.sessionStorage.setItem(
+        RANDOM_KEY,
+        JSON.stringify({
+          filters: {},
+          shown: [3, 4],
+          movie: movie(4),
+          wanted: false,
+          lang: "en",
+        }),
+      );
+      openRandom(movie(1));
+      expect(await screen.findByText("Movie 4")).toBeTruthy();
+      expect(screen.queryByText("Movie 1")).toBeNull();
+      expect(api.getRandom).not.toHaveBeenCalled();
+    });
+
+    it("without a movie from the server it asks itself and shows the retry button if that fails", async () => {
+      api.getRandom.mockRejectedValue(new Error("down"));
+      openRandom(null);
+      expect(screen.getByText("Could not pick a movie. Please try again.")).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Retry" })).toBeTruthy();
+      api.getRandom.mockResolvedValueOnce(answer(7));
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Movie 7")).toBeTruthy();
+    });
   });
 });
