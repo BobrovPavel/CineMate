@@ -260,7 +260,7 @@ describe("RandomMovieBlock", () => {
       expect(api.getRandom.mock.calls[0][0]).toEqual({ maxRuntime: 120 });
     });
 
-    it("\"Back\" brings the saved movie in place of the server one", async () => {
+    it('"Back" brings the saved movie in place of the server one', async () => {
       window.sessionStorage.setItem(
         RANDOM_KEY,
         JSON.stringify({
@@ -286,5 +286,42 @@ describe("RandomMovieBlock", () => {
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       expect(await screen.findByText("Movie 7")).toBeTruthy();
     });
+  });
+});
+
+describe("RandomMovieBlock on /random/<genre>", () => {
+  function openFixed(fixed: { type: "movie" | "tv"; genre?: number }) {
+    return render(
+      <LocaleProvider lang="en">
+        <ToastProvider>
+          <RandomMovieBlock
+            page="random"
+            options={options}
+            fixed={fixed}
+            label="Random Horror Movie Generator"
+          />
+        </ToastProvider>
+      </LocaleProvider>,
+    );
+  }
+
+  it("has no chips and keeps the genre in every request", async () => {
+    api.getRandom.mockResolvedValue(answer(1));
+    openFixed({ type: "movie", genre: 27 });
+    expect(await screen.findByText("Movie 1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Genre/ })).toBeNull();
+    expect(api.getRandom.mock.calls[0][0]).toEqual({ type: "movie", genre: 27 });
+    api.getRandom.mockResolvedValue(answer(2));
+    fireEvent.click(screen.getByRole("button", { name: "Another movie" }));
+    expect(await screen.findByText("Movie 2")).toBeTruthy();
+    expect(api.getRandom.mock.calls[1][0]).toEqual({ type: "movie", genre: 27 });
+  });
+
+  it("keeps its movie apart from the other pages", async () => {
+    api.getRandom.mockResolvedValue(answer(1));
+    openFixed({ type: "movie", genre: 27 });
+    await screen.findByText("Movie 1");
+    expect(window.sessionStorage.getItem(RANDOM_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(`${RANDOM_KEY}.type=movie&genre=27`)).not.toBeNull();
   });
 });

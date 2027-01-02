@@ -334,6 +334,22 @@ const ru = {
   "random.cta.text": "Надоело наугад? Оцените несколько фильмов, и подберём под ваш вкус.",
   "random.cta.link": "Подобрать по моему вкусу",
   "random.link": "Случайный фильм",
+  "random.page.seriesH1": "Случайный сериал",
+  "random.page.genreH1": "Случайный фильм жанра «{genre}»",
+  "random.page.metaTitle": "{h1}: рандомайзер, что посмотреть",
+  "random.page.seriesDescription":
+    "Нажмите кнопку и получите случайный сериал с рейтингом IMDb от 7. Без регистрации.",
+  "random.page.genreDescription":
+    "Нажмите кнопку и получите случайный фильм жанра «{genre}» с рейтингом IMDb от 7. Без регистрации.",
+  "random.page.seriesSub": "Один хороший сериал наугад: {n} сериалов с рейтингом IMDb от 7",
+  "random.page.genreSub": "Один хороший фильм наугад: {n} фильмов жанра «{genre}» с рейтингом IMDb от 7",
+  "random.page.topSeries": "Самые известные сериалы набора",
+  "random.page.topGenre": "Самые известные фильмы жанра в наборе",
+  "random.page.more": "Случайный выбор по жанрам",
+  "random.page.all": "Случайный фильм из любого жанра",
+  "random.page.catalogSeries": "Все сериалы в каталоге",
+  "random.page.catalogGenre": "Все фильмы жанра «{genre}» в каталоге",
+  "random.page.genreLink": "Случайный фильм этого жанра",
 
   "movie.back": "Назад",
   "movie.loadError":
@@ -878,6 +894,22 @@ const en: Record<MessageKey, string> = {
   "random.cta.text": "Tired of random? Rate a few films and we will pick for your taste.",
   "random.cta.link": "Pick by my taste",
   "random.link": "Random movie",
+  "random.page.seriesH1": "Random TV Show Generator",
+  "random.page.genreH1": "Random {genre} Movie Generator",
+  "random.page.metaTitle": "{h1}: Find Something Good to Watch",
+  "random.page.seriesDescription":
+    "Press the button and get a random TV show rated 7+ on IMDb. No sign-up.",
+  "random.page.genreDescription":
+    "Press the button and get a random {genre} film rated 7+ on IMDb. No sign-up.",
+  "random.page.seriesSub": "One good show at a time, from {n} series rated 7+ on IMDb",
+  "random.page.genreSub": "One good film at a time, from {n} {genre} films rated 7+ on IMDb",
+  "random.page.topSeries": "The best-known series of the pool",
+  "random.page.topGenre": "The best-known films of this genre in the pool",
+  "random.page.more": "Random picks by genre",
+  "random.page.all": "A random film of any genre",
+  "random.page.catalogSeries": "All series in the catalogue",
+  "random.page.catalogGenre": "All {genre} films in the catalogue",
+  "random.page.genreLink": "A random film of this genre",
 
   "movie.back": "Back",
   "movie.loadError":

@@ -5,11 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFacets } from "@/lib/catalog";
 import type { PublicRandom } from "@/lib/publicRandom";
 
-const { fetchPublicRandom, fetchCatalogFacets } = vi.hoisted(() => ({
+const { fetchPublicRandom, fetchCatalogFacets, fetchRandomPages } = vi.hoisted(() => ({
   fetchPublicRandom: vi.fn(),
   fetchCatalogFacets: vi.fn(),
+  fetchRandomPages: vi.fn(),
 }));
-vi.mock("@/lib/serverApi", () => ({ fetchPublicRandom, fetchCatalogFacets }));
+vi.mock("@/lib/serverApi", () => ({ fetchPublicRandom, fetchCatalogFacets, fetchRandomPages }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useRouter: () => ({ replace: () => {}, push: () => {} }),
@@ -59,11 +60,19 @@ const data: PublicRandom = {
 afterEach(() => {
   fetchPublicRandom.mockReset();
   fetchCatalogFacets.mockReset();
+  fetchRandomPages.mockReset();
 });
 
 async function html(lang: "en" | "ru", answer: PublicRandom | null = data) {
   fetchPublicRandom.mockResolvedValue(answer);
   fetchCatalogFacets.mockResolvedValue(facets);
+  fetchRandomPages.mockResolvedValue({
+    series: 3068,
+    genres: [
+      { id: 27, name_en: "Horror", name_ru: "ужасы", count: 300 },
+      { id: 99, name_en: "Documentary", name_ru: "документальный", count: 300 },
+    ],
+  });
   const page = await RandomPage({ params: Promise.resolve({ lang }) });
   return renderToString(<LocaleProvider lang={lang}>{page}</LocaleProvider>);
 }
@@ -82,6 +91,18 @@ describe("/random without JavaScript", () => {
     expect(out.match(/Top \d+ \(20\d\d\)/g)).toHaveLength(12);
     expect(out).toContain(`href="${onboarding}"`);
     expect(out).not.toContain("noindex");
+  });
+
+  it("links to the series and genre pages that exist, in the page language", async () => {
+    const en = await html("en");
+    expect(en).toContain('href="/random/series"');
+    expect(en).toContain(">Random TV Show Generator<");
+    expect(en).toContain('href="/random/horror"');
+    expect(en).toContain(">Random Horror Movie Generator<");
+    expect(en).not.toContain("/random/documentary"); // no text for it, so no page
+    const ru = await html("ru");
+    expect(ru).toContain('href="/ru/random/horror"');
+    expect(ru).toContain(">Случайный фильм ужасов<");
   });
 
   it("the answer of the API is the number in the sub-heading, not a fixed one", async () => {

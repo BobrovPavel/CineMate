@@ -12,6 +12,7 @@ import type { WatchData } from "./watch";
 import type { PublicSimilarPage } from "./similarPage";
 import type { Showcase } from "./showcase";
 import type { PublicRandom } from "./publicRandom";
+import type { RandomPages } from "./randomPages";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
 
@@ -173,6 +174,39 @@ export async function fetchPublicRandom(lang: Lang): Promise<PublicRandom | null
       next: { revalidate: MOVIE_REVALIDATE_SECONDS },
     });
     return response.ok ? ((await response.json()) as PublicRandom) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The page `/random/series` (`type` only) or `/random/<genre>` (`type` and `genre`): the same data
+ *  as `fetchPublicRandom`, narrowed. `"missing"` when the API has no such page (a genre with too
+ *  few films), `null` on any other failure. */
+export async function fetchRandomPage(
+  lang: Lang,
+  filter: { type: "movie" | "tv"; genre?: number },
+): Promise<PublicRandom | "missing" | null> {
+  const query = new URLSearchParams({ lang, type: filter.type });
+  if (filter.genre !== undefined) query.set("genre", String(filter.genre));
+  try {
+    const response = await fetch(`${apiBase()}/api/public/random?${query}`, {
+      headers: publicHeaders(lang),
+      next: { revalidate: MOVIE_REVALIDATE_SECONDS },
+    });
+    if (response.status === 404) return "missing";
+    return response.ok ? ((await response.json()) as PublicRandom) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The pages under `/random` that exist; `null` on any failure. */
+export async function fetchRandomPages(): Promise<RandomPages | null> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/random/pages`, {
+      next: { revalidate: MOVIE_REVALIDATE_SECONDS },
+    });
+    return response.ok ? ((await response.json()) as RandomPages) : null;
   } catch {
     return null;
   }

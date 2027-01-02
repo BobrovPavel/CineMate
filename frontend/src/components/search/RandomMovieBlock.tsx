@@ -1,7 +1,7 @@
 "use client";
 
 import { Dices, SearchX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FeedFilters } from "@/components/FeedFilters";
 import { AppLink } from "@/components/ui/AppLink";
@@ -19,7 +19,7 @@ import type { FeedFilterState, FeedOptions } from "@/lib/feedFilters";
 import { useHref, useLocale, useT } from "@/lib/LocaleProvider";
 import { formatRuntime } from "@/lib/movie";
 import { WANT_LIST_HREF } from "@/lib/profile";
-import { addShown, loadSaved, save, type RandomMovie } from "@/lib/randomMovie";
+import { addShown, loadSaved, randomKey, save, type RandomMovie } from "@/lib/randomMovie";
 import { planSearchAction } from "@/lib/search";
 import { useDeferredAction } from "@/lib/useDeferredAction";
 
@@ -48,6 +48,8 @@ export function RandomMovieBlock({
   options,
   page = "search",
   initial,
+  fixed,
+  label,
 }: {
   options: FeedOptions | null;
   /** Where the block stands; sent with the `random_movie` goal. */
@@ -58,13 +60,23 @@ export function RandomMovieBlock({
    * Without it the block starts empty, as on the search page.
    */
   initial?: RandomMovie | null;
+  /**
+   * `/random/series` and `/random/<genre>`: the type or genre the page is about. The chips are
+   * not shown (the choice is made), every draw keeps this filter, and what the tab keeps is
+   * kept apart from the other pages.
+   */
+  fixed?: FeedFilterState;
+  /** The accessible name of the block on a page of its own (the heading of the page). */
+  label?: string;
 }) {
   const t = useT();
   const lang = useLocale();
   const toHref = useHref();
   const toast = useToast();
   const deferred = useDeferredAction();
-  const [filters, setFilters] = useState<FeedFilterState>({});
+  const base = useMemo<FeedFilterState>(() => fixed ?? {}, [fixed]);
+  const storeKey = randomKey(fixed);
+  const [filters, setFilters] = useState<FeedFilterState>(base);
   const standalone = page === "random";
   const [movie, setMovie] = useState<RandomMovie | null>(initial ?? null);
   const [wanted, setWanted] = useState(false);
@@ -112,14 +124,15 @@ export function RandomMovieBlock({
 
   // First paint: what the tab kept ("Back" from the movie), otherwise a new movie.
   useEffect(() => {
-    const saved = loadSaved(window.sessionStorage);
+    const saved = loadSaved(window.sessionStorage, storeKey);
     if (saved && saved.lang !== lang) {
       // The movie was loaded in another language (or without one): keep the chips, ask anew.
-      setFilters(saved.filters);
-      draw(saved.filters, false);
+      const kept = { ...saved.filters, ...base };
+      setFilters(kept);
+      draw(kept, false);
     } else if (saved) {
       shown.current = saved.shown;
-      setFilters(saved.filters);
+      setFilters({ ...saved.filters, ...base });
       setMovie(saved.movie);
       setWanted(saved.wanted);
       setStatus("ready");
@@ -127,7 +140,7 @@ export function RandomMovieBlock({
       // The movie of the server HTML stays; it counts as shown.
       shown.current = addShown([], initial.id);
     } else {
-      draw({}, false);
+      draw(base, false);
     }
     return () => controller.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,15 +148,9 @@ export function RandomMovieBlock({
 
   useEffect(() => {
     if (status === "ready" && movie) {
-      save(window.sessionStorage, {
-        filters,
-        shown: shown.current,
-        movie,
-        wanted,
-        lang,
-      });
+      save(window.sessionStorage, { filters, shown: shown.current, movie, wanted, lang }, storeKey);
     }
-  }, [status, movie, filters, wanted, lang]);
+  }, [status, movie, filters, wanted, lang, storeKey]);
 
   function change(next: FeedFilterState) {
     setFilters(next);
@@ -176,7 +183,7 @@ export function RandomMovieBlock({
   return (
     <section
       aria-labelledby={standalone ? undefined : "random-title"}
-      aria-label={standalone ? t("random.h1") : undefined}
+      aria-label={standalone ? (label ?? t("random.h1")) : undefined}
       className={cx("max-w-180", !standalone && "mb-6")}
     >
       {!standalone && (
@@ -187,7 +194,9 @@ export function RandomMovieBlock({
           <p className="mb-3 text-small text-ink-2">{t("search.random.hint")}</p>
         </>
       )}
-      <FeedFilters state={filters} options={options} onChange={(next) => change(next)} />
+      {!fixed && (
+        <FeedFilters state={filters} options={options} onChange={(next) => change(next)} />
+      )}
 
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
@@ -208,7 +217,7 @@ export function RandomMovieBlock({
         <div className="flex flex-col items-center gap-3 rounded-lg bg-surface-2 px-4 py-8 text-center">
           <SearchX size={24} aria-hidden="true" className="text-ink-2" />
           <p className="text-body font-medium text-ink">{t("feed.filter.emptyTitle")}</p>
-          <Button variant="secondary" onClick={() => change({})}>
+          <Button variant="secondary" onClick={() => change(base)}>
             {t("feed.filter.reset")}
           </Button>
         </div>

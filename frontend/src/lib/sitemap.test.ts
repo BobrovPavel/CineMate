@@ -126,6 +126,11 @@ describe("sources", () => {
       vi.fn(async (url: string) =>
         String(url).includes("/catalog/facets")
           ? Response.json(String(url).includes("type=tv") ? seriesFacets : facets)
+          : String(url).includes("/random/pages")
+            ? Response.json({
+                series: 5,
+                genres: [{ id: 27, name_en: "Horror", name_ru: "ужасы", count: 300 }],
+              })
           : String(url).includes("/sitemap/people")
             ? Response.json([{ id: 31, name: "Tom Hanks" }])
           : String(url).includes("/sitemap/keywords")
@@ -160,6 +165,8 @@ describe("sources", () => {
       "/",
       "/random",
       "/privacy",
+      "/random/series",
+      "/random/horror",
       "/movies/7-interstellar",
       "/movies/8-spirited-away",
       "/movies/7-interstellar/similar",
@@ -175,7 +182,7 @@ describe("sources", () => {
       "/movies/keyword/4565-time-travel",
     ]);
     expect(entries.at(-1)?.langs).toEqual(["en"]);
-    expect(entries[3].lastmod?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
+    expect(entries[5].lastmod?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
   });
 
   it("never puts more than 50 000 addresses in one file, people included", () => {

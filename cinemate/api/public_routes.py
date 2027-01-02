@@ -2,6 +2,7 @@
 
 import math
 import time
+from collections import Counter
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -49,6 +50,7 @@ from cinemate.api.schemas import (
     PublicSimilarItem,
     PublicSimilarPageOut,
     PublicSitemapItem,
+    RandomPagesOut,
     RandomTopOut,
     RatingSourceOut,
     SimilarMovieOut,
@@ -57,7 +59,7 @@ from cinemate.api.schemas import (
 )
 from cinemate.db.details import certification_for
 from cinemate.db.matrix_store import MatrixStore
-from cinemate.db.models import Movie, MovieExternalId, Person
+from cinemate.db.models import Genre, Movie, MovieExternalId, Person
 from cinemate.services.browse import (
     MIN_INDEXABLE_MOVIES,
     PAGE_SIZE,
@@ -66,6 +68,7 @@ from cinemate.services.browse import (
     CatalogRow,
     facets,
     indexable_keywords,
+    is_type,
     keyword_info,
     movie_keywords,
     query_catalog,
@@ -81,7 +84,13 @@ from cinemate.services.public_movies import (
     is_public,
     public_limit,
 )
-from cinemate.services.random_movie import RandomFilter, eligible, pick_random
+from cinemate.services.random_movie import (
+    RANDOM_MIN_GENRE,
+    RandomFilter,
+    eligible,
+    fits,
+    pick_random,
+)
 from cinemate.services.ratings import card_ratings, cinemate_rating, movie_ratings
 from cinemate.services.similar import SimilarCache
 from cinemate.services.similar_pages import (
@@ -107,19 +116,31 @@ def public_random(
     session: Annotated[Session, Depends(get_db_session)],
     catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
     lang: Literal["en", "ru"] | None = None,
+    type: Annotated[Literal["movie", "tv"] | None, Query()] = None,
+    genre: Annotated[int | None, Query(ge=1)] = None,
 ) -> PublicRandomOut:
     """Data of the open ``/random`` page, the same for every visitor (no session is read).
 
     ``movie`` is one random good movie of the pool of "Not sure what to watch?" (the page
     caches it for an hour), ``total`` the size of the pool and ``top`` its ``RANDOM_TOP``
-    best-known movies in popularity order."""
+    best-known movies in popularity order. ``type`` and ``genre`` narrow the pool for the pages
+    ``/random/series`` and ``/random/<genre>``; a genre with fewer than ``RANDOM_MIN_GENRE``
+    films in the pool has no page and answers 404."""
     language = lang or language_from_request(request)
     limit = public_limit()
     if not limit:
+        if genre is not None:
+            raise HTTPException(status_code=404, detail="No random page for this genre")
         return PublicRandomOut(movie=None, total=0, top=[])
     snapshot = catalog.get(limit)
-    pool = eligible(snapshot, language)
-    pick = pick_random(snapshot, language, RandomFilter())
+    flt = RandomFilter(type=type, genre=genre)
+    pool = [e for e in eligible(snapshot, language) if fits(e, flt)]
+    if genre is not None:
+        # Whether the page exists does not depend on the language (as in ``/random/pages``).
+        en_pool = pool if language == "en" else eligible(snapshot, "en")
+        if sum(1 for e in en_pool if fits(e, flt)) < RANDOM_MIN_GENRE:
+            raise HTTPException(status_code=404, detail="No random page for this genre")
+    pick = pick_random(snapshot, language, flt)
     movie = session.get(Movie, pick.movie_id) if pick.movie_id else None
     card = (
         random_card(session, movie, language) if movie is not None and movie.poster_path else None
@@ -147,6 +168,35 @@ def public_random(
             )
         )
     return PublicRandomOut(movie=card, total=len(pool), top=top)
+
+
+@router.get("/random/pages", response_model=RandomPagesOut)
+def public_random_pages(
+    session: Annotated[Session, Depends(get_db_session)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
+) -> RandomPagesOut:
+    """The pages ``/random/series`` and ``/random/<genre>`` that exist: how many series the
+    English pool holds and the film genres with at least ``RANDOM_MIN_GENRE`` films in it (the
+    sitemap and the links between the pages read this)."""
+    limit = public_limit()
+    if not limit:
+        return RandomPagesOut(series=0, genres=[])
+    pool = eligible(catalog.get(limit), "en")
+    counts: Counter[int] = Counter()
+    series = 0
+    for entry in pool:
+        if is_type(entry.type, "tv"):
+            series += 1
+        else:
+            counts.update(entry.genres)
+    wanted = [g for g, n in counts.items() if n >= RANDOM_MIN_GENRE]
+    names = {g.id: g for g in session.scalars(select(Genre).where(Genre.id.in_(wanted)))}
+    genres = [
+        CatalogGenreOut(id=g, name_en=names[g].name_en, name_ru=names[g].name_ru, count=counts[g])
+        for g in sorted(wanted, key=lambda g: (-counts[g], g))
+        if g in names
+    ]
+    return RandomPagesOut(series=series, genres=genres)
 
 
 @router.get("/movies/{movie_id}", response_model=PublicMovieOut)

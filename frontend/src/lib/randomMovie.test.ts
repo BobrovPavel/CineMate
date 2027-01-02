@@ -5,6 +5,7 @@ import {
   loadSaved,
   MAX_SHOWN,
   parseSaved,
+  randomKey,
   randomQuery,
   RANDOM_KEY,
   save,
@@ -119,5 +120,41 @@ describe("what the tab keeps", () => {
       }),
     ).not.toThrow();
     expect(RANDOM_KEY).toContain("random");
+  });
+});
+
+describe("randomKey", () => {
+  it("is one place for the search page and /random, and one per fixed page", () => {
+    expect(randomKey()).toBe(RANDOM_KEY);
+    expect(randomKey({})).toBe(RANDOM_KEY);
+    expect(randomKey({ type: "tv" })).toBe(`${RANDOM_KEY}.type=tv`);
+    expect(randomKey({ type: "movie", genre: 27 })).not.toBe(
+      randomKey({ type: "movie", genre: 35 }),
+    );
+  });
+
+  it("saves and loads under the given key only", () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    };
+    const movie = {
+      id: 1,
+      type: "movie",
+      title: "A",
+      original_title: null,
+      year: null,
+      runtime: null,
+      genres: [],
+      overview: "o",
+      poster_path: "/p.jpg",
+      ratings: [],
+    } as RandomMovie;
+    const key = randomKey({ type: "tv" });
+    save(storage, { filters: { type: "tv" }, shown: [1], movie, wanted: false, lang: "en" }, key);
+    expect(loadSaved(storage, key)?.movie.id).toBe(1);
+    expect(loadSaved(storage)).toBeNull();
   });
 });
