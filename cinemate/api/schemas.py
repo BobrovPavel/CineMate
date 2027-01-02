@@ -689,3 +689,11 @@ class PublicRandomOut(BaseModel):
     movie: RandomMovieOut | None
     total: int
     top: list[RandomTopOut]
+
+
+class RandomPagesOut(BaseModel):
+    """The open pages under ``/random``: how many series the pool holds (the page
+    ``/random/series``) and the film genres with a page of their own (``/random/<genre>``)."""
+
+    series: int
+    genres: list[CatalogGenreOut]

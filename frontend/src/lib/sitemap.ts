@@ -5,11 +5,13 @@ import { catalogSitemapPaths } from "./catalog";
 import { similarPath } from "./similarPage";
 import { keywordPath } from "./keywords";
 import { personPath } from "./publicPerson";
+import { randomPagePaths } from "./randomPages";
 import {
   fetchSitemapFacets,
   fetchSitemapKeywords,
   fetchSitemapMovies,
   fetchSitemapPeople,
+  fetchSitemapRandomPages,
   fetchSitemapSimilar,
 } from "./serverFetch";
 
@@ -35,6 +37,13 @@ const homeSource: SitemapSource = () => [
   { path: "/random", lastmod: STARTED_AT },
   { path: "/privacy", lastmod: STARTED_AT },
 ];
+
+/** `/random/series` and `/random/<genre>`: only those the API says exist (a genre needs enough
+ *  films), so a page that answers 404 is never listed. */
+const randomSource: SitemapSource = async () => {
+  const pages = await fetchSitemapRandomPages();
+  return pages ? randomPagePaths(pages).map((path) => ({ path, lastmod: STARTED_AT })) : [];
+};
 
 /** The public set of movies (one rule for the sitemap and the pages, see the API). */
 const movieSource: SitemapSource = async () =>
@@ -76,6 +85,7 @@ const catalogSource: SitemapSource = async () => {
  */
 export const sitemapSources: SitemapSource[] = [
   homeSource,
+  randomSource,
   movieSource,
   similarSource,
   catalogSource,

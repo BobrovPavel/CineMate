@@ -219,3 +219,39 @@ def test_public_random_uses_the_page_language(anon):
 
 def test_public_random_ignores_the_visitor(client):
     assert client.get("/api/public/random", params={"lang": "en"}).status_code == 200
+
+
+def test_public_random_of_a_series_page_has_only_series(anon):
+    data = anon.get("/api/public/random", params={"lang": "en", "type": "tv"}).json()
+    assert data["total"] == 1
+    assert data["movie"]["id"] == 3 and data["movie"]["type"] == "tv"
+    assert [m["id"] for m in data["top"]] == [3]
+
+
+def test_public_random_of_a_genre_page_has_only_that_genre(anon, monkeypatch):
+    monkeypatch.setattr("cinemate.api.public_routes.RANDOM_MIN_GENRE", 1)
+    params = {"lang": "en", "type": "movie", "genre": DRAMA}
+    for _ in range(20):
+        data = anon.get("/api/public/random", params=params).json()
+        assert data["movie"]["id"] == 1  # 3 is a drama too, but a series
+    assert data["total"] == 1
+    assert [m["id"] for m in data["top"]] == [1]
+
+
+def test_genre_with_too_few_films_has_no_page(anon):
+    # The pool holds 1 drama and 1 comedy film, far below RANDOM_MIN_GENRE.
+    for genre in (DRAMA, COMEDY, 99999):
+        r = anon.get("/api/public/random", params={"lang": "en", "type": "movie", "genre": genre})
+        assert r.status_code == 404
+
+
+def test_random_pages_list_genres_above_the_bar_and_the_series(anon, monkeypatch):
+    monkeypatch.setattr("cinemate.api.public_routes.RANDOM_MIN_GENRE", 1)
+    data = anon.get("/api/public/random/pages").json()
+    assert data["series"] == 1
+    assert [(g["id"], g["name_en"], g["count"]) for g in data["genres"]] == [
+        (DRAMA, "Drama", 1),
+        (COMEDY, "Comedy", 1),
+    ]
+    monkeypatch.setattr("cinemate.api.public_routes.RANDOM_MIN_GENRE", 2)
+    assert anon.get("/api/public/random/pages").json()["genres"] == []

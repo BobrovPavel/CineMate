@@ -1,4 +1,5 @@
 import type { CatalogFacets, MovieType } from "./catalog";
+import type { RandomPages } from "./randomPages";
 
 const DEFAULT_API_INTERNAL_URL = "http://127.0.0.1:8000";
 
@@ -95,5 +96,16 @@ export async function fetchSitemapKeywords(): Promise<SitemapKeyword[]> {
     return response.ok ? ((await response.json()) as SitemapKeyword[]) : [];
   } catch {
     return [];
+  }
+}
+
+/** The pages under `/random` (series and genres with enough films) for the sitemap; `null` on any
+ *  failure. */
+export async function fetchSitemapRandomPages(): Promise<RandomPages | null> {
+  try {
+    const response = await fetch(`${apiBase()}/api/public/random/pages`, { cache: "no-store" });
+    return response.ok ? ((await response.json()) as RandomPages) : null;
+  } catch {
+    return null;
   }
 }

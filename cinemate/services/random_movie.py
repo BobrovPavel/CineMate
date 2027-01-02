@@ -19,6 +19,8 @@ from cinemate.services.browse import CatalogSnapshot, _Entry, is_type
 
 #: How many of the shown movies the browser passes back so that they do not repeat.
 MAX_SHOWN = 50
+#: A genre has its own page ``/random/<genre>`` with at least this many films in the pool.
+RANDOM_MIN_GENRE = 200
 #: Marks that take a movie away from a visitor with a profile (as in the feed).
 EXCLUDING_MARKS = ("watched", "not_interested", "want")
 
@@ -45,7 +47,8 @@ def eligible(snapshot: CatalogSnapshot, language: str) -> tuple[_Entry, ...]:
     return snapshot.random_pool.get(language, ())
 
 
-def _fits(entry: _Entry, flt: RandomFilter) -> bool:
+def fits(entry: _Entry, flt: RandomFilter) -> bool:
+    """Whether a movie of the pool passes the chips."""
     if flt.type is not None and not is_type(entry.type, flt.type):
         return False
     if flt.genre is not None and flt.genre not in entry.genres:
@@ -84,7 +87,7 @@ def pick_random(
     ``shown`` (the last ``MAX_SHOWN`` movies) is skipped too; when nothing else fits, they may
     come again, so a narrow set of chips never ends in an empty answer while it has movies.
     """
-    fitting = [e.id for e in eligible(snapshot, language) if _fits(e, flt) and e.id not in excluded]
+    fitting = [e.id for e in eligible(snapshot, language) if fits(e, flt) and e.id not in excluded]
     if not fitting:
         return RandomPick(None, 0)
     recent = set(shown)

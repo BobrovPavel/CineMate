@@ -7,6 +7,13 @@ import { feedQuery, type FeedFilterState } from "./feedFilters";
 export const MAX_SHOWN = 50;
 export const RANDOM_KEY = "cinemate.search.random";
 
+/** Where the tab keeps the movie: one place for the search page and `/random`, one for each page
+ *  of a fixed type or genre (their movies must not show up on the other pages). */
+export function randomKey(fixed?: FeedFilterState): string {
+  const query = fixed ? feedQuery(fixed) : "";
+  return query ? `${RANDOM_KEY}.${query}` : RANDOM_KEY;
+}
+
 export type RandomRating = {
   source: string;
   label: string;
@@ -88,17 +95,17 @@ export function parseSaved(raw: string | null): RandomSaved | null {
   }
 }
 
-export function loadSaved(storage: StorageLike | null): RandomSaved | null {
+export function loadSaved(storage: StorageLike | null, key = RANDOM_KEY): RandomSaved | null {
   try {
-    return parseSaved(storage?.getItem(RANDOM_KEY) ?? null);
+    return parseSaved(storage?.getItem(key) ?? null);
   } catch {
     return null;
   }
 }
 
-export function save(storage: StorageLike | null, value: RandomSaved): void {
+export function save(storage: StorageLike | null, value: RandomSaved, key = RANDOM_KEY): void {
   try {
-    storage?.setItem(RANDOM_KEY, JSON.stringify(value));
+    storage?.setItem(key, JSON.stringify(value));
   } catch {
     // Storage blocked: "Back" brings a new movie, which is not a failure.
   }

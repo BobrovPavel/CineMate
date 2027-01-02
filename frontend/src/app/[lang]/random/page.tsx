@@ -9,7 +9,8 @@ import { localePath } from "@/lib/langPath";
 import { isLang, type Lang } from "@/lib/locale";
 import { moviePath } from "@/lib/movieSlug";
 import { randomMetadata, randomOptions } from "@/lib/publicRandom";
-import { fetchCatalogFacets, fetchPublicRandom } from "@/lib/serverApi";
+import { randomPageH1, randomPagePath, randomPageSpecs } from "@/lib/randomPages";
+import { fetchCatalogFacets, fetchPublicRandom, fetchRandomPages } from "@/lib/serverApi";
 
 type Props = { params: Promise<{ lang: string }> };
 
@@ -26,15 +27,19 @@ export default async function RandomPage({ params }: Props) {
   const { lang: raw } = await params;
   const lang: Lang = isLang(raw) ? raw : "en";
   const t = translate(lang);
-  const [data, movies, series] = await Promise.all([
+  const [data, movies, series, pages] = await Promise.all([
     fetchPublicRandom(lang),
     fetchCatalogFacets("movie"),
     fetchCatalogFacets("tv"),
+    fetchRandomPages(),
   ]);
+  const kinds = pages ? randomPageSpecs(pages) : [];
   return (
     <main className="mx-auto w-full max-w-240 px-4 py-6 pb-24 md:px-6 md:py-8">
       <header className="mb-6 flex flex-col gap-3">
-        <h1 className="font-display text-h1 font-semibold break-words text-ink">{t("random.h1")}</h1>
+        <h1 className="font-display text-h1 font-semibold break-words text-ink">
+          {t("random.h1")}
+        </h1>
         {data && data.total > 0 && (
           <p className="text-body-lg text-ink-2">
             {t("random.sub", { n: data.total.toLocaleString(lang) })}
@@ -81,6 +86,26 @@ export default async function RandomPage({ params }: Props) {
             ))}
           </ul>
         </section>
+      )}
+
+      {kinds.length > 0 && (
+        <nav aria-labelledby="random-more" className="mt-10">
+          <h2 id="random-more" className="font-display text-h2 font-semibold text-ink">
+            {t("random.page.more")}
+          </h2>
+          <ul className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+            {kinds.map((kind) => (
+              <li key={kind.slug}>
+                <AppLink
+                  href={localePath(lang, randomPagePath(kind.slug))}
+                  className="text-body text-link underline"
+                >
+                  {randomPageH1(lang, kind)}
+                </AppLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
       )}
 
       <section aria-labelledby="random-cta" className="mt-10 flex max-w-180 flex-col gap-3">

@@ -25,6 +25,7 @@ import { translate } from "@/lib/i18n";
 import { localePath } from "@/lib/langPath";
 import type { Lang } from "@/lib/locale";
 import { jsonLdScript } from "@/lib/publicMovie";
+import { isKnownRandomSlug, randomPagePath } from "@/lib/randomPages";
 
 /** A catalogue page as the server renders it: heading, the intro with our numbers, filters, the
  *  list with infinite scroll, links to the other selections and structured data. */
@@ -124,6 +125,16 @@ export function CatalogView({
           lang={lang}
           className="mt-12"
         />
+      )}
+      {genre && request.type === "movie" && isKnownRandomSlug(genreSlug(genre)) && (
+        <p className="mt-8">
+          <AppLink
+            href={localePath(lang, randomPagePath(genreSlug(genre)))}
+            className="text-body font-medium text-link underline"
+          >
+            {t("random.page.genreLink")}
+          </AppLink>
+        </p>
       )}
       <p className="mt-8">
         <AppLink
