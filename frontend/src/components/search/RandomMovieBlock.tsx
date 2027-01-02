@@ -44,16 +44,33 @@ function meta(movie: RandomMovie, t: ReturnType<typeof useT>): string {
  * title. The movie shown (and the chips) are kept in the tab, so "Back" from the movie page
  * brings the same one. Must be used under a `ToastProvider`.
  */
-export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
+export function RandomMovieBlock({
+  options,
+  page = "search",
+  initial,
+}: {
+  options: FeedOptions | null;
+  /** Where the block stands; sent with the `random_movie` goal. */
+  page?: "search" | "random";
+  /**
+   * `/random` only: the movie that is already in the server HTML (a card, so nothing jumps when
+   * the script starts), or `null` when the server could not get one (the block asks itself).
+   * Without it the block starts empty, as on the search page.
+   */
+  initial?: RandomMovie | null;
+}) {
   const t = useT();
   const lang = useLocale();
   const toHref = useHref();
   const toast = useToast();
   const deferred = useDeferredAction();
   const [filters, setFilters] = useState<FeedFilterState>({});
-  const [movie, setMovie] = useState<RandomMovie | null>(null);
+  const standalone = page === "random";
+  const [movie, setMovie] = useState<RandomMovie | null>(initial ?? null);
   const [wanted, setWanted] = useState(false);
-  const [status, setStatus] = useState<Status>("loading");
+  const [status, setStatus] = useState<Status>(
+    initial ? "ready" : initial === null ? "error" : "loading",
+  );
   const [busy, setBusy] = useState(false);
   const [announce, setAnnounce] = useState("");
   const shown = useRef<number[]>([]);
@@ -66,7 +83,7 @@ export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
     controller.current = abort;
     const id = ++seq.current;
     setBusy(true);
-    if (byUser) trackGoal(GOALS.randomMovie, lang);
+    if (byUser) trackGoal(GOALS.randomMovie, lang, undefined, { page });
     getRandom(next, shown.current, abort.signal)
       .then((answer) => {
         if (id !== seq.current) return;
@@ -106,6 +123,9 @@ export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
       setMovie(saved.movie);
       setWanted(saved.wanted);
       setStatus("ready");
+    } else if (initial) {
+      // The movie of the server HTML stays; it counts as shown.
+      shown.current = addShown([], initial.id);
     } else {
       draw({}, false);
     }
@@ -154,11 +174,19 @@ export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
   const ratings = movie ? cardRatings(movie.ratings) : [];
 
   return (
-    <section aria-labelledby="random-title" className="mb-6 max-w-180">
-      <h2 id="random-title" className="text-title font-semibold text-ink">
-        {t("search.random.title")}
-      </h2>
-      <p className="mb-3 text-small text-ink-2">{t("search.random.hint")}</p>
+    <section
+      aria-labelledby={standalone ? undefined : "random-title"}
+      aria-label={standalone ? t("random.h1") : undefined}
+      className={cx("max-w-180", !standalone && "mb-6")}
+    >
+      {!standalone && (
+        <>
+          <h2 id="random-title" className="text-title font-semibold text-ink">
+            {t("search.random.title")}
+          </h2>
+          <p className="mb-3 text-small text-ink-2">{t("search.random.hint")}</p>
+        </>
+      )}
       <FeedFilters state={filters} options={options} onChange={(next) => change(next)} />
 
       <p role="status" aria-live="polite" className="sr-only">
@@ -218,9 +246,15 @@ export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
             />
           </div>
           <div className="min-w-0 md:self-start">
-            <h3 className="line-clamp-3 text-title font-semibold text-ink">
-              <AppLink href={toHref(`/movies/${movie.id}`)}>{movie.title}</AppLink>
-            </h3>
+            {standalone ? (
+              <h2 className="line-clamp-3 text-title font-semibold text-ink">
+                <AppLink href={toHref(`/movies/${movie.id}`)}>{movie.title}</AppLink>
+              </h2>
+            ) : (
+              <h3 className="line-clamp-3 text-title font-semibold text-ink">
+                <AppLink href={toHref(`/movies/${movie.id}`)}>{movie.title}</AppLink>
+              </h3>
+            )}
             <p className="mt-1 text-small text-ink-2">{meta(movie, t)}</p>
             {ratings.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
@@ -251,6 +285,14 @@ export function RandomMovieBlock({ options }: { options: FeedOptions | null }) {
             </AppLink>
           </div>
         </article>
+      )}
+      {!standalone && (
+        <AppLink
+          href={toHref("/random")}
+          className="mt-3 inline-block text-small font-medium text-link hover:underline"
+        >
+          {t("random.link")}
+        </AppLink>
       )}
     </section>
   );

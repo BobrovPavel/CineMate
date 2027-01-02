@@ -22,6 +22,11 @@ export async function FooterLinks({ lang }: { lang: Lang }) {
             {t("catalog.nav")}
           </AppLink>
         </li>
+        <li>
+          <AppLink className="text-accent underline" href={localePath(lang, "/random")}>
+            {t("random.link")}
+          </AppLink>
+        </li>
         {links.map((link) => (
           <li key={link.path}>
             <AppLink className="text-accent underline" href={localePath(lang, link.path)}>

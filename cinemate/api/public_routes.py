@@ -18,7 +18,14 @@ from cinemate.api.deps import (
     get_similar_sitemap,
     language_from_request,
 )
-from cinemate.api.routes import NO_GENRES, _credits, _genre_names, _titles, franchise_out
+from cinemate.api.routes import (
+    NO_GENRES,
+    _credits,
+    _genre_names,
+    _titles,
+    franchise_out,
+    random_card,
+)
 from cinemate.api.schemas import (
     CatalogFacetsOut,
     CatalogGenreOut,
@@ -38,9 +45,11 @@ from cinemate.api.schemas import (
     PublicPersonMovie,
     PublicPersonOut,
     PublicPersonSitemapItem,
+    PublicRandomOut,
     PublicSimilarItem,
     PublicSimilarPageOut,
     PublicSitemapItem,
+    RandomTopOut,
     RatingSourceOut,
     SimilarMovieOut,
     WatchOut,
@@ -72,6 +81,7 @@ from cinemate.services.public_movies import (
     is_public,
     public_limit,
 )
+from cinemate.services.random_movie import RandomFilter, eligible, pick_random
 from cinemate.services.ratings import card_ratings, cinemate_rating, movie_ratings
 from cinemate.services.similar import SimilarCache
 from cinemate.services.similar_pages import (
@@ -86,6 +96,57 @@ from cinemate.services.watch import normalize_country, watch_options
 router = APIRouter(prefix="/api/public")
 
 PUBLIC_CAST = 10
+
+
+RANDOM_TOP = 12
+
+
+@router.get("/random", response_model=PublicRandomOut)
+def public_random(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+    catalog: Annotated[CatalogCache, Depends(get_catalog_cache)],
+    lang: Literal["en", "ru"] | None = None,
+) -> PublicRandomOut:
+    """Data of the open ``/random`` page, the same for every visitor (no session is read).
+
+    ``movie`` is one random good movie of the pool of "Not sure what to watch?" (the page
+    caches it for an hour), ``total`` the size of the pool and ``top`` its ``RANDOM_TOP``
+    best-known movies in popularity order."""
+    language = lang or language_from_request(request)
+    limit = public_limit()
+    if not limit:
+        return PublicRandomOut(movie=None, total=0, top=[])
+    snapshot = catalog.get(limit)
+    pool = eligible(snapshot, language)
+    pick = pick_random(snapshot, language, RandomFilter())
+    movie = session.get(Movie, pick.movie_id) if pick.movie_id else None
+    card = (
+        random_card(session, movie, language) if movie is not None and movie.poster_path else None
+    )
+    by_id = {
+        m.id: m
+        for m in session.scalars(
+            select(Movie).where(Movie.id.in_([e.id for e in pool[:RANDOM_TOP]]))
+        )
+    }
+    top = []
+    for entry in pool[:RANDOM_TOP]:
+        item = by_id.get(entry.id)
+        if item is None:
+            continue
+        title, _ = _titles(item, language)
+        top.append(
+            RandomTopOut(
+                id=item.id,
+                type="tv" if item.tmdb_type == "tv" else "movie",
+                title=title,
+                title_en=item.title,
+                original_title=item.original_title,
+                year=item.year,
+            )
+        )
+    return PublicRandomOut(movie=card, total=len(pool), top=top)
 
 
 @router.get("/movies/{movie_id}", response_model=PublicMovieOut)

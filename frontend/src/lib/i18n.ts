@@ -322,6 +322,18 @@ const ru = {
   "search.random.open": "Открыть",
   "search.random.announce": "Предлагаем: {title}",
   "search.random.error": "Не удалось подобрать фильм. Попробуйте ещё раз.",
+  "random.metaTitle": "Случайный фильм: рандомайзер фильмов и сериалов",
+  "random.metaDescription":
+    "Нажмите кнопку и получите случайный фильм или сериал с рейтингом IMDb от 7. Фильтры по жанру, длительности и году. Без регистрации.",
+  "random.h1": "Случайный фильм",
+  "random.sub": "Один хороший фильм наугад: {n} фильмов и сериалов с рейтингом IMDb от 7",
+  "random.how.title": "Как мы выбираем",
+  "random.how.text":
+    "В набор входят фильмы и сериалы с рейтингом IMDb от 7 и не меньше чем 5000 оценок. Последние 50 фильмов не повторяются, пока в наборе есть другие.",
+  "random.top.title": "Самые известные фильмы набора",
+  "random.cta.text": "Надоело наугад? Оцените несколько фильмов, и подберём под ваш вкус.",
+  "random.cta.link": "Подобрать по моему вкусу",
+  "random.link": "Случайный фильм",
 
   "movie.back": "Назад",
   "movie.loadError":
@@ -854,6 +866,18 @@ const en: Record<MessageKey, string> = {
   "search.random.open": "Open",
   "search.random.announce": "Suggested: {title}",
   "search.random.error": "Could not pick a movie. Please try again.",
+  "random.metaTitle": "Random Movie Generator: Find Something Good to Watch",
+  "random.metaDescription":
+    "Press the button and get a random film or series rated 7+ on IMDb. Filter by genre, length and year. No sign-up.",
+  "random.h1": "Random movie generator",
+  "random.sub": "One good film at a time, from {n} films and series rated 7+ on IMDb",
+  "random.how.title": "How we pick",
+  "random.how.text":
+    "The pool holds films and series rated 7 or higher on IMDb with at least 5,000 votes. The last 50 films are not repeated while the pool has others.",
+  "random.top.title": "The best-known films of the pool",
+  "random.cta.text": "Tired of random? Rate a few films and we will pick for your taste.",
+  "random.cta.link": "Pick by my taste",
+  "random.link": "Random movie",
 
   "movie.back": "Back",
   "movie.loadError":
