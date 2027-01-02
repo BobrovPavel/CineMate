@@ -135,8 +135,11 @@ def public_random(
     snapshot = catalog.get(limit)
     flt = RandomFilter(type=type, genre=genre)
     pool = [e for e in eligible(snapshot, language) if fits(e, flt)]
-    if genre is not None and len(pool) < RANDOM_MIN_GENRE:
-        raise HTTPException(status_code=404, detail="No random page for this genre")
+    if genre is not None:
+        # Whether the page exists does not depend on the language (as in ``/random/pages``).
+        en_pool = pool if language == "en" else eligible(snapshot, "en")
+        if sum(1 for e in en_pool if fits(e, flt)) < RANDOM_MIN_GENRE:
+            raise HTTPException(status_code=404, detail="No random page for this genre")
     pick = pick_random(snapshot, language, flt)
     movie = session.get(Movie, pick.movie_id) if pick.movie_id else None
     card = (

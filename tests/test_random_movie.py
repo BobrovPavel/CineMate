@@ -255,3 +255,38 @@ def test_random_pages_list_genres_above_the_bar_and_the_series(anon, monkeypatch
     ]
     monkeypatch.setattr("cinemate.api.public_routes.RANDOM_MIN_GENRE", 2)
     assert anon.get("/api/public/random/pages").json()["genres"] == []
+
+
+def test_genre_bar_is_exact_and_the_same_in_both_languages(app, anon, monkeypatch):
+    """30 horror films (one without a Russian text), plus other genres and a horror series; the
+    page has 12 best-known of the genre only, and exists at exactly ``RANDOM_MIN_GENRE``."""
+    horror = 27
+    with app.state.session_factory() as s:
+        for i in range(100, 130):
+            movie, rating = _movie(i, overview_ru=None if i == 100 else f"О {i}")
+            s.add_all([movie, rating])
+            s.flush()
+            s.add(MovieGenre(movie_id=i, genre_id=horror))
+        for i in range(200, 205):  # other genres
+            movie, rating = _movie(i)
+            s.add_all([movie, rating])
+            s.flush()
+            s.add(MovieGenre(movie_id=i, genre_id=COMEDY))
+        movie, rating = _movie(300, tmdb_type="tv")  # a horror series
+        s.add_all([movie, rating])
+        s.flush()
+        s.add(MovieGenre(movie_id=300, genre_id=horror))
+        s.commit()
+    params = {"type": "movie", "genre": horror}
+    monkeypatch.setattr("cinemate.api.public_routes.RANDOM_MIN_GENRE", 30)
+    data = anon.get("/api/public/random", params={"lang": "en", **params}).json()
+    assert data["total"] == 30
+    assert [m["id"] for m in data["top"]] == list(range(100, 112))  # 12, popularity order
+    # Russian: 29 films with a text, but the page exists because the bar is counted in English
+    ru = anon.get("/api/public/random", params={"lang": "ru", **params})
+    assert ru.status_code == 200 and ru.json()["total"] == 29
+    assert [g["id"] for g in anon.get("/api/public/random/pages").json()["genres"]] == [horror]
+    monkeypatch.setattr("cinemate.api.public_routes.RANDOM_MIN_GENRE", 31)
+    for lang in ("en", "ru"):
+        assert anon.get("/api/public/random", params={"lang": lang, **params}).status_code == 404
+    assert anon.get("/api/public/random/pages").json()["genres"] == []

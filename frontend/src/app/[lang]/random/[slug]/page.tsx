@@ -63,6 +63,8 @@ export default async function RandomKindPage({ params }: Props) {
     fetchRandomPages(),
   ]);
   if (data === "missing") notFound();
+  // An API failure must not be cached for an hour as a page without a movie.
+  if (data === null || pages === null) throw new Error("The random page data is not available");
   const h1 = randomPageH1(lang, spec);
   const fixed =
     spec.type === "tv" ? { type: "tv" as const } : { type: "movie" as const, genre: spec.genre.id };

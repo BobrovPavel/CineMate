@@ -37,9 +37,7 @@ export default async function RandomPage({ params }: Props) {
   return (
     <main className="mx-auto w-full max-w-240 px-4 py-6 pb-24 md:px-6 md:py-8">
       <header className="mb-6 flex flex-col gap-3">
-        <h1 className="font-display text-h1 font-semibold break-words text-ink">
-          {t("random.h1")}
-        </h1>
+        <h1 className="font-display text-h1 font-semibold break-words text-ink">{t("random.h1")}</h1>
         {data && data.total > 0 && (
           <p className="text-body-lg text-ink-2">
             {t("random.sub", { n: data.total.toLocaleString(lang) })}
